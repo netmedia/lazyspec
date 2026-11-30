@@ -117,8 +117,8 @@ The answer is the project's default next time (`lazyspec: agent: here | backgrou
 `openspec/config.yaml`).
 
 **Out of date** — a change's documents are written from others (the workflow's `requires`: tasks from the specs
-and the design). When one is written, LazySpec notes what those were (`.lazyspec/sync.json`: a hash of each, a
-delta spec's requirements); when one changes after it, the change gets `!` in the plan and an *OUT OF DATE*
+and the design). When one is written, LazySpec notes what those were (the change's `.lazyspec-sync.json`: a hash
+of each, a delta spec's requirements); when one changes after it, the change gets `!` in the plan and an *OUT OF DATE*
 section in its details: which document, and what changed (`+` added, `~` changed, `-` removed requirements).
 `y` then: **update them** (the agent gets what changed, before and now; done tasks of a changed requirement are
 kept and marked for review) or **mark them as in sync**. Asked once per project whether to watch for it
@@ -147,7 +147,14 @@ documents the agent was asked to update count as they are now. So:
 file and by piece (a removed task, a changed requirement ...), the selected piece shown. `Enter` undoes the
 piece; on a file's row, the whole file as committed (a new file: deleted). A commit empties it. Needs git.
 
-Add `.lazyspec/` (the prompts, the out-of-date notes) to the project's `.gitignore`: it is your own.
+**Shared with the team** — the notes are kept in each change's folder (`openspec/changes/<change>/.lazyspec-sync.json`)
+and committed with the change. Whoever pulls a change that was updated - or marked as in sync - sees it in sync too,
+instead of `!` for work a teammate already did. LazySpec, the VS Code extension and LazySpec for Claude write the
+file byte for byte the same and only when it changes; Undo leaves it out (it isn't an edit). Before 0.9.0 the notes
+were one file per person, `.lazyspec/sync.json`: a change without a file of its own takes what that file noted, once.
+
+Add `.lazyspec/` (the agent's prompts) to the project's `.gitignore`: it is your own. Commit the changes'
+`.lazyspec-sync.json` with the specs.
 
 **Changes as one** (`m`) — the changes that go to the client as one whole. On top, the **saved wholes**
 (`lazyspec: bundles:` in `openspec/config.yaml`): `Enter` reads one, `Space` marks its changes (to change
@@ -196,7 +203,7 @@ with them (`+`); `Enter` reads the chosen ones as one, `x` exports them, `Esc` u
 It refreshes by itself when files under `openspec/` change (an editor, git, an agent).
 
 **In VS Code** (and Cursor, Windsurf): the extension in `vscode/` of the LazySpec repository does all of this in
-the editor's sidebar, on the same files and the same notes (`.lazyspec/`, `lazyspec:` in `config.yaml`):
+the editor's sidebar, on the same files and the same notes (`.lazyspec-sync.json`, `.lazyspec/`, `lazyspec:` in `config.yaml`):
 
 - the Plan by group, the Scope, the details
 - Read, formatted, with items to edit, tick, delete or hand to the agent

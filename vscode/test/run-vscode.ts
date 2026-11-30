@@ -10,7 +10,7 @@ import { runTests } from '@vscode/test-electron';
 async function main() {
   const ext = path.resolve(__dirname, '..', '..');
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-vscode-ws-'));
-  fs.cpSync(path.resolve(ext, '..', 'examples', 'acme-portal'), work, { recursive: true });
+  fs.cpSync(path.resolve(ext, '..', 'examples', 'acme-portal'), work, { recursive: true, filter: (s: string) => !s.endsWith('.lazyspec-sync.json') });
   fs.rmSync(path.join(work, '.lazyspec'), { recursive: true, force: true });
   // Groups: 01 in phase 1, 03 in phase 2 (requires 1); 02 ungrouped.
   const cfg = path.join(work, 'openspec', 'config.yaml');

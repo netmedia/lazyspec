@@ -1,6 +1,6 @@
 // What the extension does to a project's documents, checked against what LazySpec does: deleting items (the
 // main specs through a change), editing them, the agent's prompts, out-of-date documents (the same
-// .lazyspec/sync.json as lazyspec.ps1 writes), undo against git, config.yaml. node --test out/test/
+// .lazyspec-sync.json in each change as lazyspec.ps1 writes), undo against git, config.yaml. node --test out/test/
 
 import * as assert from 'assert';
 import * as cp from 'child_process';
@@ -21,7 +21,7 @@ const env = { PATH: '' } as NodeJS.ProcessEnv;
 
 function copyDemo(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-ops-'));
-  fs.cpSync(demo, dir, { recursive: true });
+  fs.cpSync(demo, dir, { recursive: true, filter: (s: string) => !s.endsWith('.lazyspec-sync.json') }); // a run's notes in the demo aren't the demo's
   fs.rmSync(path.join(dir, '.lazyspec'), { recursive: true, force: true });
   return dir;
 }
@@ -128,7 +128,13 @@ test('out of date: the baseline noted; a spec changed after the tasks; marked in
     setConfigValue(load(dir), 'syncCheck', 'on');
     let p = load(dir);
     assert.strictEqual(syncState(p).size, 0, 'the first time: the baseline');
-    assert.ok(fs.existsSync(path.join(dir, '.lazyspec', 'sync.json')));
+    const noted = path.join(dir, 'openspec', 'changes', '01-add-user-signup', '.lazyspec-sync.json');
+    assert.ok(fs.existsSync(noted), 'in the change\'s folder (committed with it)');
+    assert.ok(!fs.existsSync(path.join(dir, '.lazyspec', 'sync.json')), 'not the old per-person file');
+    const kept = JSON.parse(read(noted));
+    assert.strictEqual(kept.version, 1);
+    assert.ok(Object.keys(kept.docs.tasks.up).every((k: string) => !k.startsWith('openspec/')), 'paths from the change\'s folder');
+    assert.ok(read(noted).endsWith('}\n') && !read(noted).includes('\r'), 'LF, a newline at the end');
     const spec = path.join(dir, 'openspec', 'changes', '01-add-user-signup', 'specs', 'user-accounts', 'spec.md');
     fs.writeFileSync(spec, read(spec).replace('at least 12', 'at least 14') + '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n');
     p = load(dir);
@@ -142,18 +148,64 @@ test('out of date: the baseline noted; a spec changed after the tasks; marked in
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('out of date: the same .lazyspec/sync.json as lazyspec.ps1 (its baseline: in sync here)', { skip: process.platform !== 'win32' && !fs.existsSync('/usr/local/bin/pwsh') && !fs.existsSync('/opt/homebrew/bin/pwsh') }, () => {
+test('out of date: the same .lazyspec-sync.json as lazyspec.ps1, byte for byte (its baseline: in sync here)', { skip: process.platform !== 'win32' && !fs.existsSync('/usr/local/bin/pwsh') && !fs.existsSync('/opt/homebrew/bin/pwsh') }, () => {
   const dir = copyDemo();
+  const mine = copyDemo();
   try {
-    setConfigValue(load(dir), 'syncCheck', 'on');
+    for (const d of [dir, mine]) {
+      setConfigValue(load(d), 'syncCheck', 'on');
+      // user-accounts/ and user-accounts-audit/: Windows PowerShell 5.1's Sort-Object put the second first.
+      const audit = path.join(d, 'openspec', 'changes', '01-add-user-signup', 'specs', 'user-accounts-audit');
+      fs.mkdirSync(audit, { recursive: true });
+      fs.writeFileSync(path.join(audit, 'spec.md'), '## ADDED Requirements\n\n### Requirement: Audit "sign-up"\nThe system SHALL log each sign-up\tand its IP.\n\n#### Scenario: Logged\n- **WHEN** a customer signs up\n- **THEN** it is logged\n');
+    }
     const ps = process.platform === 'win32' ? 'powershell.exe' : 'pwsh';
     const frames = path.join(dir, 'frames.txt');
     cp.execFileSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(repo, 'tools', 'lazyspec', 'lazyspec.ps1'), '-Root', dir, '-Keys', 'snap', '-Frames', frames], { stdio: 'ignore', timeout: 120000 });
-    const written = read(path.join(dir, '.lazyspec', 'sync.json'));
-    assert.ok(written.includes('01-add-user-signup'), 'LazySpec noted the baseline');
+    const rel = path.join('openspec', 'changes', '01-add-user-signup', '.lazyspec-sync.json');
+    const written = read(path.join(dir, rel));
+    assert.ok(written.includes('"tasks"'), 'LazySpec noted the baseline');
     assert.strictEqual(syncState(load(dir)).size, 0, 'the extension reads it as in sync');
-    assert.strictEqual(read(path.join(dir, '.lazyspec', 'sync.json')), written, 'and has nothing to add to it');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    assert.strictEqual(read(path.join(dir, rel)), written, 'and has nothing to add to it');
+    syncState(load(mine));
+    assert.strictEqual(read(path.join(mine, rel)), written, 'the extension writes the same bytes as LazySpec');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(mine, { recursive: true, force: true }); }
+});
+
+test('out of date: a teammate\'s marks come with the change (pulled); the old .lazyspec/sync.json carried over', () => {
+  const ivan = copyDemo();
+  const me = copyDemo();
+  const ch = path.join('openspec', 'changes', '01-add-user-signup');
+  const spec = path.join(ch, 'specs', 'user-accounts', 'spec.md');
+  const nickname = '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n';
+  try {
+    for (const d of [ivan, me]) { setConfigValue(load(d), 'syncCheck', 'on'); syncState(load(d)); }
+    // He changes a spec and marks the change as in sync; I pull both files.
+    fs.appendFileSync(path.join(ivan, spec), nickname);
+    let p = load(ivan);
+    assert.ok(syncState(p).get('01-add-user-signup'), 'out of date for him');
+    setInSync(p, p.changes.find(c => c.name === '01-add-user-signup')!);
+    for (const f of [spec, path.join(ch, '.lazyspec-sync.json')]) { fs.copyFileSync(path.join(ivan, f), path.join(me, f)); }
+    assert.strictEqual(syncState(load(me)).size, 0, 'in sync for me too');
+  } finally { fs.rmSync(ivan, { recursive: true, force: true }); fs.rmSync(me, { recursive: true, force: true }); }
+  // Before 0.9.0: no file in the change, the old one in .lazyspec - what it noted is kept (still out of date).
+  const old = copyDemo();
+  try {
+    setConfigValue(load(old), 'syncCheck', 'on');
+    syncState(load(old));
+    const file = path.join(old, ch, '.lazyspec-sync.json');
+    const rec = JSON.parse(read(file));
+    const base = ch.split(path.sep).join('/');
+    const up: Record<string, unknown> = {};
+    for (const [k, h] of Object.entries(rec.docs.tasks.up as Record<string, string>)) { up[`${base}/${k}`] = { hash: h, reqs: rec.texts[h] || {} }; }
+    fs.mkdirSync(path.join(old, '.lazyspec'), { recursive: true });
+    fs.writeFileSync(path.join(old, '.lazyspec', 'sync.json'), JSON.stringify({ '01-add-user-signup': { tasks: { self: rec.docs.tasks.self, up } } }));
+    fs.rmSync(file);
+    fs.appendFileSync(path.join(old, spec), nickname);
+    const p = load(old);
+    assert.ok(syncState(p).get('01-add-user-signup')?.some(s => s.doc.id === 'tasks'), 'the old note still shows it out of date');
+    assert.ok(fs.existsSync(file), 'and is carried into the change\'s file');
+  } finally { fs.rmSync(old, { recursive: true, force: true }); }
 });
 
 test('the agent\'s sync: marked against the prompt\'s snapshot - left unchanged: in sync; its own edits: no; a spec edited meanwhile: shows', () => {

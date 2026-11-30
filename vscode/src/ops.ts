@@ -1,12 +1,12 @@
 // What LazySpec does to a project's documents, as lazyspec.ps1 does it, so that the two can be used side by
 // side: items edited and deleted (the main specs through a change), the agent's prompts, out-of-date
-// documents (.lazyspec/sync.json), undo against git, the project's settings in config.yaml. No VS Code here.
+// documents (each change's .lazyspec-sync.json), undo against git, the project's settings in config.yaml. No VS Code here.
 
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Change, Entry, plainInline, Project, readText } from './model';
+import { Change, CHANGE_SYNC_FILE, Entry, plainInline, Project, readText } from './model';
 
 const KIND_WORD: Record<Entry['kind'], string> = { task: 'task', req: 'requirement', scn: 'scenario', sec: 'section', item: 'item' };
 export function kindWord(k: Entry['kind']): string { return KIND_WORD[k]; }
@@ -229,7 +229,7 @@ export function savePrompt(p: Project, name: string, prompt: string): string {
 }
 export function agentInstruction(rel: string): string { return `Read the file ${rel} and do exactly what it says.`; }
 
-// --- out-of-date documents (.lazyspec/sync.json, as LazySpec keeps it) -------------------------------------------
+// --- out-of-date documents (the change's .lazyspec-sync.json, as LazySpec keeps it) ------------------------------
 
 export function textHash(t: string): string {
   return crypto.createHash('sha1').update(Buffer.from(t.replace(/\r/g, ''), 'utf8')).digest('hex').toUpperCase().slice(0, 16);
@@ -264,19 +264,76 @@ function snapshot(p: Project, files: string[]): Record<string, Snap> {
   return up;
 }
 function selfHash(files: string[]): string { return textHash([...files].sort(byName).map(readText).join('\n')); }
-function syncFile(p: Project) { return path.join(p.root, '.lazyspec', 'sync.json'); }
-function readState(p: Project): SyncState {
-  try { const s = JSON.parse(readText(syncFile(p))); return s && typeof s === 'object' ? s : {}; } catch { return {}; }
+// What a change's documents were written from is shared with the team: kept in the change's own folder
+// (openspec/changes/<change>/.lazyspec-sync.json) and committed with it, so whoever pulls an updated change - or a
+// change marked as in sync - sees the same as the one who updated it. In memory: document id -> { self; up: path
+// from the root -> { hash; reqs } }. In the file: the paths from the change's folder, each requirement text once
+// (texts, by its file's hash), the keys in ordinal order; written only when it changes, byte for byte as
+// lazyspec.ps1 writes it. Before 0.9.0: one file for the project, .lazyspec/sync.json (not committed) - read when
+// a change has no file of its own yet, and carried into it.
+type DocSync = SyncState[string];
+interface ChangeSyncFile { version: number; docs: Record<string, { self: string; up: Record<string, string> }>; texts: Record<string, Record<string, string>> }
+function ordinalKeys(o: object): string[] { return Object.keys(o).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); }
+function changeSyncFile(c: Change) { return path.join(c.dir, CHANGE_SYNC_FILE); }
+function packChangeSync(p: Project, c: Change, rec: DocSync): ChangeSyncFile {
+  const base = relPath(p.root, c.dir) + '/';
+  const docs: ChangeSyncFile['docs'] = {};
+  const texts: Record<string, Record<string, string>> = {};
+  for (const id of ordinalKeys(rec)) {
+    const byKey: Record<string, Snap> = {};
+    for (const [rel, s] of Object.entries(rec[id].up || {})) { byKey[rel.startsWith(base) ? rel.slice(base.length) : rel] = s; }
+    const up: Record<string, string> = {};
+    for (const key of ordinalKeys(byKey)) {
+      const s = byKey[key];
+      up[key] = s.hash;
+      if (s.reqs && Object.keys(s.reqs).length) { texts[s.hash] = s.reqs; }
+    }
+    docs[id] = { self: rec[id].self, up };
+  }
+  const t: ChangeSyncFile['texts'] = {};
+  for (const h of ordinalKeys(texts)) { t[h] = texts[h]; }
+  return { version: 1, docs, texts: t };
 }
-function writeState(p: Project, s: SyncState) { write(syncFile(p), JSON.stringify(s, null, 2)); }
+function unpackChangeSync(p: Project, c: Change, o: Partial<ChangeSyncFile> | null): DocSync {
+  const base = relPath(p.root, c.dir) + '/';
+  const rec: DocSync = {};
+  if (!o || typeof o !== 'object' || !o.docs) { return rec; }
+  const texts = o.texts || {};
+  for (const [id, d] of Object.entries(o.docs)) {
+    const up: Record<string, Snap> = {};
+    for (const [key, h] of Object.entries(d.up || {})) { up[base + key] = { hash: h, reqs: texts[h] || {} }; }
+    rec[id] = { self: d.self, up };
+  }
+  return rec;
+}
+// Read only for a change without a file of its own (once: then it has one).
+function legacyState(p: Project): SyncState {
+  try { const o = JSON.parse(readText(path.join(p.root, '.lazyspec', 'sync.json'))); return o && typeof o === 'object' ? o : {}; } catch { return {}; }
+}
+/** A change's record, and whether it has a file of its own (else what .lazyspec/sync.json had for it). */
+function readChangeSync(p: Project, c: Change): { rec: DocSync; found: boolean } {
+  const file = changeSyncFile(c);
+  if (fs.existsSync(file)) {
+    try { return { rec: unpackChangeSync(p, c, JSON.parse(readText(file))), found: true }; } catch { /* written again below */ }
+  }
+  const old = legacyState(p)[c.name];
+  return { rec: old && typeof old === 'object' ? old : {}, found: false };
+}
+function writeChangeSync(p: Project, c: Change, rec: DocSync) {
+  const file = changeSyncFile(c);
+  const exists = fs.existsSync(file);
+  if (!Object.keys(rec).length && !exists) { return; }
+  const text = JSON.stringify(packChangeSync(p, c, rec), null, 2) + '\n';
+  if (exists && fs.readFileSync(file, 'utf8') === text) { return; }
+  write(file, text);
+}
 /** The active changes' out-of-date documents; the baselines of new or rewritten documents noted. Off: none. */
 export function syncState(p: Project): Map<string, StaleDoc[]> {
   const stale = new Map<string, StaleDoc[]>();
   if (p.config.values['syncCheck'] === 'off') { return stale; }
-  const state = readState(p);
-  let changed = false;
   for (const c of p.changes.filter(x => !x.archived)) {
-    const rec = state[c.name] || (state[c.name] = {});
+    const { rec, found } = readChangeSync(p, c);
+    let changed = !found;
     for (const dep of changeDeps(c)) {
       const self = selfHash(dep.doc.files);
       const now = snapshot(p, dep.ups);
@@ -298,22 +355,20 @@ export function syncState(p: Project): Map<string, StaleDoc[]> {
       }
       if (diffs.length) { stale.set(c.name, [...(stale.get(c.name) || []), { doc: dep.doc, diffs }]); }
     }
+    if (changed) { writeChangeSync(p, c, rec); }
   }
-  if (changed) { writeState(p, state); }
   return stale;
 }
 /** A change's documents marked as in sync: each as it is now (self), against what it's written from - as that is
  *  now, or ($snap: document id -> its snapshot, from a sync prompt) as it was when the agent got the prompt; then
  *  only the snapshot's documents, the others as they were noted. (LazySpec's Set-InSync.) */
 export function setInSync(p: Project, c: Change, snap?: Record<string, Record<string, Snap>>) {
-  const state = readState(p);
-  const rec: SyncState[string] = snap && state[c.name] ? state[c.name] : {};
+  const rec: DocSync = snap ? readChangeSync(p, c).rec : {};
   for (const dep of changeDeps(c)) {
     if (snap && !(dep.doc.id in snap)) { continue; }
     rec[dep.doc.id] = { self: selfHash(dep.doc.files), up: snap ? snap[dep.doc.id] : snapshot(p, dep.ups) };
   }
-  state[c.name] = rec;
-  writeState(p, state);
+  writeChangeSync(p, c, rec);
 }
 
 // A sync prompt's snapshot (<prompt>.sync.json, as LazySpec writes it): the change; each of its documents written
@@ -501,7 +556,7 @@ export interface Hunk { rel: string; oldStart: number; newStart: number; lines: 
 export interface UndoFile { rel: string; kind: 'changed' | 'new' | 'deleted'; hunks: Hunk[] }
 /** Every file changed in openspec/ (not the exports) and its pieces (hunks of the diff against HEAD); null: no git. */
 export function undoRows(root: string): UndoFile[] | null {
-  const st = git(root, ['status', '--porcelain=v1', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports']);
+  const st = git(root, ['status', '--porcelain=v1', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports', ':(exclude,glob)openspec/changes/**/' + CHANGE_SYNC_FILE]);
   if (st.code !== 0) { return null; }
   const files: UndoFile[] = [];
   for (const line of st.out.replace(/\r/g, '').split('\n').filter(l => l.length > 3)) {
@@ -557,7 +612,14 @@ export function undoFile(root: string, f: UndoFile) {
     fs.rmSync(file, { force: true });
     const os = path.join(root, 'openspec');
     let dir = path.dirname(file);
-    while (dir.length > os.length && fs.existsSync(dir) && !fs.readdirSync(dir).length) { fs.rmdirSync(dir); dir = path.dirname(dir); }
+    // Its folders, when nothing is left in them - a change's sync notes alone are nothing.
+    while (dir.length > os.length && fs.existsSync(dir)) {
+      const left = fs.readdirSync(dir);
+      if (left.length === 1 && left[0] === CHANGE_SYNC_FILE) { fs.rmSync(path.join(dir, left[0]), { force: true }); }
+      else if (left.length) { break; }
+      fs.rmdirSync(dir);
+      dir = path.dirname(dir);
+    }
     return;
   }
   if (git(root, ['checkout', 'HEAD', '--', f.rel]).code !== 0) { throw new Error(`git couldn't put ${f.rel} back`); }
