@@ -35,7 +35,7 @@ async function ok(name, args) {
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-'));
   root = path.join(tmp, 'projects', 'acme-portal');
-  fs.cpSync(EXAMPLE, root, { recursive: true });
+  fs.cpSync(EXAMPLE, root, { recursive: true, filter: s => !s.endsWith('.lazyspec-sync.json') });
   fs.writeFileSync(path.join(root, 'src.cs'), 'public class Refunds { /* RefundWindowDays = 30 */ }\n');
   fs.writeFileSync(path.join(root, '.env'), 'SECRET=1\n');
   git(['init', '-q', '-b', 'develop']);

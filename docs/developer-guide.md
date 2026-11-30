@@ -111,7 +111,7 @@ Both paths end on the same Home screen; a project's own kit always wins over the
 2. `cd D:\Development\Netmedia\MyProject`
 3. `openspec init` — creates `openspec\` (LazySpec never creates or touches it).
 4. `.\lazyspec.exe`
-5. Add `.lazyspec/` to `.gitignore`, and `openspec/exports/` too (or decide to commit what was sent to the client).
+5. Add `.lazyspec/` to `.gitignore` (the agent's prompts; commit each change's `.lazyspec-sync.json`), and `openspec/exports/` too (or decide to commit what was sent to the client).
 6. Commit `tools\lazyspec\` and `lazyspec.exe`.
 
 ### Scenario B: existing project that already uses OpenSpec
@@ -404,6 +404,8 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
    - Here: LazySpec asks on your return.
    - Either way, a spec someone edits during the run still shows as out of date.
 3. The first time, LazySpec asks whether to watch for this in the project (`lazyspec: syncCheck:`).
+4. Commit the change's `.lazyspec-sync.json` with the specs: it holds what the documents were written from, so
+   the team sees the same. A teammate who pulls a change you updated or marked as in sync sees it in sync too.
 
 **The agent:** each time LazySpec hands work to Claude Code it asks how:
 
@@ -411,7 +413,7 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 - **In the background** (`b`): its output in the run screen, without questions (it decides and says what it decided). When it's done, `a` sends it your answer or more to do, in the same conversation.
 - **Save the prompt** (`s`): in `.lazyspec/prompts/`, the command copied, e.g. `claude "Read the file .lazyspec/prompts/... and do exactly what it says."`.
 
-Your answer is the default next time (`lazyspec: agent:`). Add `.lazyspec/` to `.gitignore`.
+Your answer is the default next time (`lazyspec: agent:`). Add `.lazyspec/` (the prompts) to `.gitignore`.
 
 ### 19. Undo since the last commit
 
@@ -431,7 +433,7 @@ Your answer is the default next time (`lazyspec: agent:`). Add `.lazyspec/` to `
 4. **Read** (the book button, `Ctrl+Alt+R`) shows a change, spec, group or changes as one, formatted, with a tab per document. Click a task, requirement, scenario or section (`Ctrl`-click for several), then use **Edit**, **Done**, **Delete** or **Agent...**. **Source** opens the Markdown.
 5. In the trees, every document has its sections, tasks have checkboxes, and specs open down to requirements and scenarios. On an item: `F2` edits, `Space` ticks a task, `Delete` deletes (asked first; from the main specs through a change), and `Ctrl+Alt+A` hands it to the agent. Select several with `Ctrl`/`Shift`. A document clicked opens formatted or as source (`lazyspec.documents`; right-click for the other).
 6. The agent (Claude Code) runs here (a terminal, it may ask), in the background (answer it after), or only saves the prompt. The choice is remembered per project, as in the terminal version.
-7. Out of date: **Sync Out-of-Date Documents** on a change with `!` lets the agent update its documents, or marks them as in sync. It uses the same `.lazyspec/sync.json` as the terminal version.
+7. Out of date: **Sync Out-of-Date Documents** on a change with `!` lets the agent update its documents, or marks them as in sync. It uses the same `.lazyspec-sync.json` in each change as the terminal version.
 8. **Undo** lists every change to `openspec/` since the last commit, by piece. Click one for its diff; the discard button undoes it.
 9. `Ctrl+Alt+T` (Mac `Cmd+Alt+T`) is Find: task numbers, words, `g1` for one group, the kind and document filters, and actions on each result or on several at once.
 10. The `...` menu of the Plan holds Validate, Read Changes as One, Read Groups, archived, sort, Export Groups, Export in Another Language, saved wholes and the terminal UI. Right-click any `.md` in the Explorer to export it as a document.

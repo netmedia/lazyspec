@@ -108,7 +108,10 @@ The choice is the project's default next time (`lazyspec: agent:` in `openspec/c
 LazySpec.
 
 **Out of date**: tasks (or a design) older than the specs they are written from. LazySpec notes what each
-document was written from in `.lazyspec/sync.json`, and the extension reads and writes the same file.
+document was written from in the change's `.lazyspec-sync.json`, and the extension reads and writes the same
+file, byte for byte the same. It is committed with the change, so the team shares it: a change a teammate updated
+or marked as in sync is in sync for you too after a pull. (Before 0.9.0: `.lazyspec/sync.json`, one per person -
+read once for a change without a file of its own.)
 
 - The first time it happens, you are asked whether to watch for it (`lazyspec: syncCheck:`).
 - **Sync Out-of-Date Documents** (the warning button on the change) either has the agent update them (it

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0
+
+- **Out of date is shared with the team.** What a change's documents were written from is kept in the change's
+  own folder, `openspec/changes/<change>/.lazyspec-sync.json`, and committed with it - no longer in
+  `.lazyspec/sync.json`, which was one per person and not committed. A change a teammate updated or marked as in
+  sync is in sync for everyone who pulls it, instead of showing `!` for work already done.
+- The file is written only when it changes, byte for byte the same by LazySpec, the extension and LazySpec for
+  Claude (JSON with 2 spaces, keys in ordinal order, LF); paths are from the change's folder (a renamed change
+  keeps its notes) and each requirement text is kept once.
+- An archived or deleted change takes its notes with it (the old file kept every change forever).
+- A change without a file of its own takes what `.lazyspec/sync.json` noted for it, once.
+- Undo leaves the notes out (they aren't an edit) and deletes them with a new change it undoes; a change's
+  *modified* time leaves them out too.
+- Windows PowerShell 5.1 orders a document's files as PowerShell 7 and the extension do (lower-cased, ordinal): it
+  sorted `name-more/` before `name/`, so its notes differed. A document noted there before is noted again once.
+
 ## 0.8.0
 
 - **Item ids** (`OSN-T-04`: `<KEY>-<KIND>-<nn>`) at the start of tasks, requirement and scenario headings (also

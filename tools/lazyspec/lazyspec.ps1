@@ -744,8 +744,10 @@ function Get-Section([string]$Text, [string]$Heading) {
 }
 function Count([string]$Text, [string]$Pattern) { return ([regex]::Matches($Text, $Pattern)).Count }
 function Last-Write([string]$Dir) {
-    $files = @(Get-ChildItem -LiteralPath $Dir -Recurse -File -ErrorAction SilentlyContinue)
+    # Not the change's sync notes: noting a baseline isn't editing the change.
+    $files = @(Get-ChildItem -LiteralPath $Dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne '.lazyspec-sync.json' })
     $max = (Get-Item -LiteralPath $Dir).LastWriteTime
+    if ($files.Count) { $max = $files[0].LastWriteTime }
     # Not Measure-Object -Maximum: Windows PowerShell 5.1 only takes numbers there.
     foreach ($f in $files) { if ($f.LastWriteTime -gt $max) { $max = $f.LastWriteTime } }
     return $max
@@ -6218,9 +6220,9 @@ function New-ModifyChange($Ed) {
 
 # --- out-of-date documents --------------------------------------------------------------------------------
 # A document is written from others (the workflow's requires: tasks from the specs and the design ...). When it
-# is written (or changed), LazySpec notes what they were then (.lazyspec\sync.json in the project's root: a hash
-# of each, a delta spec's requirements as they were); when one of them changes after it, the document is out
-# of date: the change says so (Home, its details), and what changed - a requirement added, changed, removed.
+# is written (or changed), LazySpec notes what they were then (the change's .lazyspec-sync.json: a hash of each,
+# a delta spec's requirements as they were); when one of them changes after it, the document is out of date:
+# the change says so (Home, its details), and what changed - a requirement added, changed, removed.
 # On or off: lazyspec: syncCheck: on | off in openspec/config.yaml (asked the first time).
 function Get-TextHash([string]$T) {
     $b = (New-Object Text.UTF8Encoding $false).GetBytes($T.Replace("`r", ''))
@@ -6245,21 +6247,129 @@ function ConvertTo-Map($O) {
     return $O
 }
 function Get-SyncCheck { return [string](Get-ProjectConfig).Values['syncCheck'] }
-# .lazyspec\sync.json: what each change's documents were written from (read as ordered maps; written back).
-function Read-SyncState {
-    $file = Join-Path $Root '.lazyspec\sync.json'
-    $state = $null
-    if (Test-Path -LiteralPath $file) { try { $state = ConvertTo-Map ((Read-Text $file) | ConvertFrom-Json) } catch { $state = $null } }
-    if (-not $state) { $state = [ordered]@{} }
-    return $state
+# What a change's documents were written from is shared with the team: it is kept in the change's own folder
+# (openspec/changes/<change>/.lazyspec-sync.json) and committed with it, so whoever pulls an updated change - or
+# a change marked as in sync - sees the same as the one who updated it. In memory (as before): document id ->
+# { self; up: path from the root -> { hash; reqs } }. In the file: the paths from the change's folder, each
+# requirement text once (texts, by its file's hash), the keys in ordinal order; written only when it changes and
+# byte for byte as the VS Code extension and LazySpec for Claude write it (JSON.stringify(o, null, 2) + LF), so
+# opening the project in another LazySpec never shows it as changed in git.
+# Before 0.9.0 it was one file for the project, .lazyspec\sync.json (not committed): read when a change has no
+# file of its own yet, and carried into it.
+$script:changeSyncName = '.lazyspec-sync.json'
+$script:legacySync = $null
+function Get-OrdinalKeys($Map) {
+    $a = [string[]]@($Map.Keys)
+    [Array]::Sort($a, [StringComparer]::Ordinal)
+    return , $a
 }
-function Write-SyncState($State) {
-    $file = Join-Path $Root '.lazyspec\sync.json'
-    [void](New-Item -ItemType Directory -Force -Path (Split-Path $file))
-    [IO.File]::WriteAllText($file, ($State | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
+function ConvertTo-JsonString([string]$S) {
+    $esc = [regex]::Replace($S, '[\x00-\x1f"\\]', {
+            param($m)
+            switch ([int][char]$m.Value) {
+                34 { return '\"' } 92 { return '\\' } 8 { return '\b' } 9 { return '\t' } 10 { return '\n' } 12 { return '\f' } 13 { return '\r' }
+                default { return '\u{0:x4}' -f [int][char]$m.Value }
+            }
+        })
+    return '"' + $esc + '"'
 }
-# A document's own hash: its files' text, in order.
-function Get-DocHash($Doc) { return (Get-TextHash ((@($Doc.Files | Sort-Object | ForEach-Object { Read-Text $_ })) -join "`n")) }
+# JSON.stringify(o, null, 2) of maps, strings and whole numbers (the keys in the map's order).
+function ConvertTo-JsonText($V, [string]$Pad) {
+    if ($null -eq $V) { return 'null' }
+    if ($V -is [Collections.IDictionary]) {
+        if ($V.Count -eq 0) { return '{}' }
+        $in = $Pad + '  '
+        $parts = @(foreach ($k in $V.Keys) { $in + (ConvertTo-JsonString ([string]$k)) + ': ' + (ConvertTo-JsonText $V[$k] $in) })
+        return "{`n" + ($parts -join ",`n") + "`n$Pad}"
+    }
+    if ($V -is [int] -or $V -is [long]) { return [string]$V }
+    return (ConvertTo-JsonString ([string]$V))
+}
+function Get-ChangeSyncFile($C) { return (Join-Path $C.Dir $script:changeSyncName) }
+function Get-ChangeBase($C) { return ((Get-RelPath $C.Dir) + '/') }
+# A change's record as it is kept in its file.
+function ConvertTo-ChangeSync($C, $Rec) {
+    $base = Get-ChangeBase $C
+    $docs = [ordered]@{}
+    $texts = @{}
+    foreach ($id in (Get-OrdinalKeys $Rec)) {
+        $r = $Rec[$id]
+        $src = $r['up']
+        $byKey = @{}
+        if ($src) {
+            foreach ($rel in @($src.Keys)) {
+                $key = [string]$rel
+                if ($key.StartsWith($base, [StringComparison]::Ordinal)) { $key = $key.Substring($base.Length) }
+                $byKey[$key] = $src[$rel]
+            }
+        }
+        $up = [ordered]@{}
+        foreach ($key in (Get-OrdinalKeys $byKey)) {
+            $s = $byKey[$key]
+            $h = [string]$s['hash']
+            $up[$key] = $h
+            if ($s['reqs'] -and $s['reqs'].Count) { $texts[$h] = $s['reqs'] }
+        }
+        $docs[$id] = [ordered]@{ self = [string]$r['self']; up = $up }
+    }
+    $t = [ordered]@{}
+    foreach ($h in (Get-OrdinalKeys $texts)) { $t[$h] = $texts[$h] }
+    return [ordered]@{ version = 1; docs = $docs; texts = $t }
+}
+function ConvertFrom-ChangeSync($C, $O) {
+    $base = Get-ChangeBase $C
+    $rec = [ordered]@{}
+    if (-not $O -or -not $O['docs']) { return $rec }
+    $texts = $O['texts']
+    if (-not $texts) { $texts = [ordered]@{} }
+    foreach ($id in @($O['docs'].Keys)) {
+        $d = $O['docs'][$id]
+        $up = [ordered]@{}
+        if ($d['up']) {
+            foreach ($key in @($d['up'].Keys)) {
+                $h = [string]$d['up'][$key]
+                $reqs = [ordered]@{}
+                if ($texts.Contains($h) -and $texts[$h]) { $reqs = $texts[$h] }
+                $up[$base + $key] = [ordered]@{ hash = $h; reqs = $reqs }
+            }
+        }
+        $rec[$id] = [ordered]@{ self = [string]$d['self']; up = $up }
+    }
+    return $rec
+}
+# A change's record (Rec) and whether it has a file of its own (Found); without one, what .lazyspec\sync.json had.
+function Read-ChangeSync($C) {
+    $file = Get-ChangeSyncFile $C
+    if (Test-Path -LiteralPath $file) {
+        try { return [pscustomobject]@{ Rec = (ConvertFrom-ChangeSync $C (ConvertTo-Map ((Read-Text $file) | ConvertFrom-Json))); Found = $true } } catch { }
+    }
+    if ($null -eq $script:legacySync) {
+        $script:legacySync = [ordered]@{}
+        $old = Join-Path $Root '.lazyspec\sync.json'
+        if (Test-Path -LiteralPath $old) { try { $m = ConvertTo-Map ((Read-Text $old) | ConvertFrom-Json); if ($m) { $script:legacySync = $m } } catch { } }
+    }
+    $rec = [ordered]@{}
+    if ($script:legacySync.Contains($C.Name) -and $script:legacySync[$C.Name]) { $rec = $script:legacySync[$C.Name] }
+    return [pscustomobject]@{ Rec = $rec; Found = $false }
+}
+function Write-ChangeSync($C, $Rec) {
+    $file = Get-ChangeSyncFile $C
+    $exists = Test-Path -LiteralPath $file
+    if (-not $Rec.Count -and -not $exists) { return }
+    $text = (ConvertTo-JsonText (ConvertTo-ChangeSync $C $Rec) '') + "`n"
+    if ($exists -and ([IO.File]::ReadAllText($file, [Text.Encoding]::UTF8) -ceq $text)) { return }
+    [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding $false))
+}
+# A document's own hash: its files' text, in order - lower-cased, ordinal, as the extension orders them (not
+# Sort-Object: Windows PowerShell 5.1 skips '-' when it compares, so revolut-payment-webhook/ came first there and
+# the hash differed from PowerShell 7's and the extension's).
+function Get-PathOrder($Files) {
+    $a = [string[]]@($Files)
+    $k = [string[]]@($a | ForEach-Object { $_.ToLowerInvariant() })
+    [Array]::Sort($k, $a, [StringComparer]::Ordinal)
+    return , $a
+}
+function Get-DocHash($Doc) { return (Get-TextHash ((@((Get-PathOrder $Doc.Files) | ForEach-Object { Read-Text $_ })) -join "`n")) }
 # The documents of a change that others are written from: each with the files it depends on, now.
 function Get-ChangeDeps($C) {
     $deps = @()
@@ -6281,11 +6391,10 @@ function Get-SyncSnapshot($Files) {
 function Update-SyncState {
     $script:stale = @{}
     if (-not $hasRoot -or (Get-SyncCheck) -eq 'off') { return }
-    $state = Read-SyncState
-    $changed = $false
     foreach ($c in @($script:changes | Where-Object { -not $_.Archived })) {
-        if (-not $state.Contains($c.Name)) { $state[$c.Name] = [ordered]@{} }
-        $rec = $state[$c.Name]
+        $read = Read-ChangeSync $c
+        $rec = $read.Rec
+        $changed = -not $read.Found
         foreach ($dep in (Get-ChangeDeps $c)) {
             $self = Get-DocHash $dep.Doc
             $now = Get-SyncSnapshot $dep.Ups
@@ -6320,8 +6429,8 @@ function Update-SyncState {
                 $script:stale[$c.Name] += [pscustomobject]@{ Doc = $dep.Doc; Diffs = @($diffs); Now = $now }
             }
         }
+        if ($changed) { Write-ChangeSync $c $rec }
     }
-    if ($changed) { Write-SyncState $state }
     Find-DoneSyncPrompts
     # Out of date the first time, and not asked yet: watch for it in this project? (remembered)
     if ($script:stale.Count -and -not (Get-SyncCheck) -and -not $script:syncAsked) {
@@ -6338,9 +6447,8 @@ function Update-SyncState {
 # now, or ($Snapshot: document id -> its snapshot, from a sync prompt) as it was when the agent got the prompt;
 # then only the snapshot's documents, the others as they were noted.
 function Set-InSync($C, $Snapshot) {
-    $state = Read-SyncState
     $rec = [ordered]@{}
-    if ($Snapshot -and $state.Contains($C.Name) -and $state[$C.Name]) { $rec = $state[$C.Name] }
+    if ($Snapshot) { $rec = (Read-ChangeSync $C).Rec }
     foreach ($dep in (Get-ChangeDeps $C)) {
         if ($Snapshot) {
             if (-not $Snapshot.Contains($dep.Doc.Id)) { continue }
@@ -6349,8 +6457,7 @@ function Set-InSync($C, $Snapshot) {
         else { $up = Get-SyncSnapshot $dep.Ups }
         $rec[$dep.Doc.Id] = [ordered]@{ self = (Get-DocHash $dep.Doc); up = $up }
     }
-    $state[$C.Name] = $rec
-    Write-SyncState $state
+    Write-ChangeSync $C $rec
 }
 # A sync prompt's snapshot (<prompt>.sync.json): the change; each of its documents written from others, with its
 # own hash and what it's written from, both as they are now (stale: the out-of-date ones the prompt names);
@@ -6542,8 +6649,8 @@ function Invoke-Git([string[]]$GitArgs) {
 # The changes: a row per file (its status) and per piece of it (a hunk of git's diff against HEAD).
 function Get-UndoRows {
     $rows = New-Object Collections.ArrayList
-    # Not the exports (a new PDF isn't a change to undo).
-    $st = Invoke-Git @('status', '--porcelain=v1', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports')
+    # Not the exports (a new PDF isn't a change to undo), nor the changes' sync notes (LazySpec's own, not an edit).
+    $st = Invoke-Git @('status', '--porcelain=v1', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports', ':(exclude,glob)openspec/changes/**/.lazyspec-sync.json')
     if ($st.Code -ne 0) { return $null }
     foreach ($line in ($st.Out.Replace("`r", '').Split("`n") | Where-Object { $_.Length -gt 3 })) {
         $code = $line.Substring(0, 2); $rel = $line.Substring(3).Trim('"')
@@ -6610,9 +6717,15 @@ function Undo-File($R) {
     $path = Join-Path $Root $R.Rel
     if ($R.Kind -eq 'new') {
         Remove-Item -LiteralPath $path -Force
-        # Its folders, when nothing is left in them (up to openspec/).
+        # Its folders, when nothing is left in them (up to openspec/) - a change's sync notes alone are nothing.
         $dir = Split-Path $path -Parent
-        while ($dir.Length -gt $osDir.Length -and (Test-Path -LiteralPath $dir) -and -not @(Get-ChildItem -LiteralPath $dir -Force).Count) { Remove-Item -LiteralPath $dir -Force; $dir = Split-Path $dir -Parent }
+        while ($dir.Length -gt $osDir.Length -and (Test-Path -LiteralPath $dir)) {
+            $left = @(Get-ChildItem -LiteralPath $dir -Force)
+            if ($left.Count -eq 1 -and -not $left[0].PSIsContainer -and $left[0].Name -eq '.lazyspec-sync.json') { Remove-Item -LiteralPath $left[0].FullName -Force; $left = @() }
+            if ($left.Count) { break }
+            Remove-Item -LiteralPath $dir -Force
+            $dir = Split-Path $dir -Parent
+        }
         return
     }
     $r = Invoke-Git @('checkout', 'HEAD', '--', $R.Rel)

@@ -63,6 +63,8 @@ try {
     $proj = Join-Path $work 'acme'
     [void](New-Item -ItemType Directory -Force -Path $proj)
     Copy-Item -Recurse -LiteralPath (Join-Path $repo 'examples\acme-portal\openspec') -Destination $proj
+    # A run's out-of-date notes in the demo aren't the demo's.
+    Get-ChildItem -LiteralPath $proj -Recurse -Force -File -Filter '.lazyspec-sync.json' | Remove-Item -Force
     $cfg = Join-Path $proj 'openspec\config.yaml'
     [IO.File]::WriteAllText($cfg, ([IO.File]::ReadAllText($cfg, $utf8) -replace '(?m)^lazyspec:\r?\n', "lazyspec:`n  syncCheck: on`n"), $utf8)
     # The stand-in agent: agent-mode.txt says what it does - ok (design.md updated, exit 0), fail (exit 1),

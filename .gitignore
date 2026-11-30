@@ -1,4 +1,8 @@
-# LazySpec: its own notes in a project (the out-of-date notes, the prompts for the agent): personal.
+# LazySpec: the prompts for the agent in a project: personal.
 .lazyspec/
+# A project commits its changes' out-of-date notes (.lazyspec-sync.json); in the demo project and the test
+# fixtures they are a run's, not the project's.
+examples/**/.lazyspec-sync.json
+vscode/test/fixtures/**/.lazyspec-sync.json
 # Word: the lock file of an open document.
 ~$*

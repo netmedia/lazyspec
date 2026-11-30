@@ -237,6 +237,9 @@ export interface Doc { id: string; title: string; generates: string; files: stri
 export interface Task { num: string; id: string; text: string; done: boolean; line: number; path: string; group: string }
 export interface TaskGroup { title: string; line: number; path: string; tasks: Task[] }
 export type Stage = 'Draft' | 'In Progress' | 'Completed' | 'Archived';
+/** A change's sync notes (what its documents were written from), in its folder; LazySpec's own, committed. */
+export const CHANGE_SYNC_FILE = '.lazyspec-sync.json';
+
 export interface Change {
   type: 'change'; name: string; title: string; stage: Stage; archived: boolean; done: number; total: number;
   modified: number; dir: string; path: string; caps: Capability[]; workflow: Workflow; docs: Doc[];
@@ -524,7 +527,7 @@ export class Project {
       if (!group && f) { group = f[1]; groupFrom = 'folder'; }
     }
     let modified = 0;
-    for (const f of walk(dir)) { try { modified = Math.max(modified, fs.statSync(f).mtimeMs); } catch { /* gone */ } }
+    for (const f of walk(dir).filter(x => path.basename(x) !== CHANGE_SYNC_FILE)) { try { modified = Math.max(modified, fs.statSync(f).mtimeMs); } catch { /* gone */ } }
     return {
       type: 'change', name: path.basename(dir), title, stage, archived, done, total, modified, dir, path: main, caps,
       workflow: wf, docs, tasksDoc, taskGroups, group, groupFrom,

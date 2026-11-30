@@ -64,6 +64,8 @@ try {
     $proj = Join-Path $work 'acme'
     [void](New-Item -ItemType Directory -Force -Path $proj)
     Copy-Item -Recurse -LiteralPath (Join-Path $repo 'examples\acme-portal\openspec') -Destination $proj
+    # A run's out-of-date notes in the demo aren't the demo's.
+    Get-ChildItem -LiteralPath $proj -Recurse -Force -File -Filter '.lazyspec-sync.json' | Remove-Item -Force
     [void](Invoke-Git @('init', '-q'))
     [void](Invoke-Git @('add', '-A'))
     [void](Invoke-Git @('-c', 'user.name=test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'base'))
@@ -160,7 +162,7 @@ try {
     Check ($f[0] -match 'undo' -and $f[0] -match 'tasks\.md  changed' -and $f[0] -match '-\d+\s+\+\d+' -and $f[0] -match 'remove-from-specs-.+  new') 'u: the changes since the commit, piece by piece' $f[0]
     # Each piece and each new file, undone (Enter, y) until none is left.
     $f = Invoke-Keys ('u' + (',Enter,y' * 30) + ',snap')
-    $left = Invoke-Git @('status', '--porcelain', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports')
+    $left = Invoke-Git @('status', '--porcelain', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports', ':(exclude,glob)openspec/changes/**/.lazyspec-sync.json')
     Check ((Read-File $tasks) -match '1\.4 Nightly' -and (Read-File $tasks) -notmatch 'also the API' -and (Read-File 'openspec\changes\01-add-user-signup\specs\user-accounts\spec.md') -match 'Link expired') 'undone: the task and the scenario back'
     Check (-not @(Get-ChildItem -LiteralPath (Join-Path $proj 'openspec\changes') -Directory -Filter 'remove-from-specs-*').Count -and -not @(Get-ChildItem -LiteralPath (Join-Path $proj 'openspec\changes') -Directory -Filter 'modify-specs-*').Count) 'undone: the new changes deleted'
     Check (-not $left.Trim()) 'nothing left to undo: as committed' $left
