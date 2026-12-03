@@ -23,6 +23,8 @@
     5. en -> hr with translation: hasek: always: a Hasek report next to the document.
     6. The cache: a second export sends nothing to DeepL.
     7. -AddLanguage: a new block in export-texts.json (a copy of the kit), refused when it exists, -Force replaces it.
+    8. netmedia.yaml in the project's root: its translation: block is used, and it wins over config.yaml's.
+    9. netmedia.yaml exportDir: an export without -Out goes there; config.yaml's netmedia: exportDir still works.
 
 .PARAMETER Keep
     Keep the test files in %TEMP%.
@@ -71,7 +73,7 @@ try {
 
     $p = New-Project 'leak' "translation:`n  provider: deepl`n  authKey: abc:fx"
     $r = Invoke-Export $p @('-Language', 'de')
-    Check ($r.Code -eq 1 -and $r.Out -match 'config.yaml is in git') '2 a key in config.yaml is refused' $r.Out
+    Check ($r.Code -eq 1 -and $r.Out -match 'in git') '2 a key in config.yaml is refused' $r.Out
 
     $p = New-Project 'de' "translation:`n  provider: deepl"
     $r = Invoke-Export $p @('-Language', 'de')
@@ -102,6 +104,30 @@ try {
     $before = [IO.File]::ReadAllText($cache[0].FullName)
     $r2 = Invoke-Export $p @('-Language', 'de')
     Check ($r2.Code -eq 0 -and [IO.File]::ReadAllText($cache[0].FullName) -eq $before -and $r2.Html -eq $r1.Html) '6 a second export uses the cache' ''
+
+    $p = New-Project 'nmyaml' ''
+    [IO.File]::WriteAllText((Join-Path $p 'netmedia.yaml'), "# shared settings`nexportDir: out-docs`ntranslation:`n  provider: deepl`n", $utf8)
+    $r = Invoke-Export $p @('-Language', 'de')
+    Check ($r.Code -eq 0 -and $r.Html -match '\[DE\] Lets users sign in') '8 netmedia.yaml translation: is used' $r.Out
+    $p = New-Project 'nmwins' "translation:`n  provider: none"
+    [IO.File]::WriteAllText((Join-Path $p 'netmedia.yaml'), "translation:`n  provider: deepl`n", $utf8)
+    $r = Invoke-Export $p @('-Language', 'de')
+    Check ($r.Code -eq 0 -and $r.Html -match '\[DE\] Lets users sign in') '8 netmedia.yaml wins over config.yaml' $r.Out
+
+    foreach ($case in @(
+            @{ Name = 'dirnew'; Config = ''; Netmedia = "exportDir: docs-out`n"; Dir = 'docs-out' },
+            @{ Name = 'dirold'; Config = "netmedia:`n  exportDir: old-out"; Netmedia = ''; Dir = 'old-out' },
+            @{ Name = 'dirboth'; Config = "netmedia:`n  exportDir: old-out"; Netmedia = "exportDir: docs-out`n"; Dir = 'docs-out' })) {
+        $p = New-Project $case.Name $case.Config
+        if ($case.Netmedia) { [IO.File]::WriteAllText((Join-Path $p 'netmedia.yaml'), $case.Netmedia, $utf8) }
+        Push-Location $p
+        try {
+            $env:LOCALAPPDATA = $cacheHome
+            $out = $null | & $ps -NoProfile -File $lazyspec -Export Html -KeepDiagrams 2>&1 | Out-String
+            $files = @(Get-ChildItem -LiteralPath (Join-Path $p $case.Dir) -Filter *.html -ErrorAction SilentlyContinue)
+            Check ($LASTEXITCODE -eq 0 -and $files.Count -eq 1) "9 export folder ($($case.Name)): $($case.Dir)/" $out
+        } finally { Pop-Location }
+    }
 
     $p = New-Project 'addlang' "translation:`n  provider: deepl"
     Push-Location $p

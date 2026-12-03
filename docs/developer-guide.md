@@ -269,7 +269,7 @@ Scenarios 7 to 11 are all the same pipeline: the UI asks the options in order, t
 1. Home, `x`, pick format: `p` PDF, `w` Word, `h` HTML.
 2. With active changes: specs only, or with the plan (active changes after the specs).
 3. `c` for the client (scenarios as plain sentences, `MUST`-style keywords removed) or `t` technical (as written).
-4. The file lands in `openspec\exports\<project>-specification-<date>.<ext>` and opens (another folder: `lazyspec: exportDir:`).
+4. The file lands in `openspec\exports\<project>-specification-<date>.<ext>` and opens (another folder: `exportDir` in `netmedia.yaml`).
 
 Every export has a cover and a contents; in PDF the contents shows page numbers with dot leaders, as Word's does (LazySpec prints the PDF twice for that). Tables get column widths from their content: short columns as wide as their longest word or identifier, the rest to the longest text, the same in PDF, HTML and Word.
 
@@ -464,7 +464,6 @@ lazyspec:
   client: Acme d.o.o.                          # also: subtitle, author, language
   documentTheme: openspec/artifacts/document-theme.yaml
   documentTemplate: openspec/artifacts/Document template.docx
-  exportDir: openspec/exports                  # where exports go (the default)
   figmaToken: <prefer FIGMA_TOKEN env var>
   titles:                                      # nicer capability titles in exports
     add-online-payments:
@@ -480,12 +479,26 @@ lazyspec:
       changes: add-user-signup, add-online-payments
 ```
 
+`netmedia.yaml` in the project's root holds the settings every Netmedia tool shares, on the ticket-process too
+(the netmedia plugin writes it):
+
+```yaml
+exportDir: openspec/exports                    # where exports go (the default)
+translation:                                   # DeepL and Hasek
+  provider: deepl
+  keyEnv: DEEPL_AUTH_KEY
+  hasek: ask
+```
+
+LazySpec reads each setting from `netmedia.yaml` first, then from the old places in `openspec/config.yaml`
+(`netmedia: exportDir:`, `translation:`, `lazyspec: exportDir:`), so older projects keep working.
+
 ### Integrations
 
 | Integration | Used for | Setup |
 | --- | --- | --- |
 | OpenSpec CLI | `v`, `a`, `n`, `openspec init` | `npm install -g @fission-ai/openspec` |
-| DeepL | `-Language`, `-AddLanguage` | `translation:` block in `config.yaml` (`provider: deepl`, `keyEnv`, `english`, `formality`, `hasek`); key via `setx DEEPL_AUTH_KEY "<key>"`, never in `config.yaml` (refused). Free keys end with `:fx` |
+| DeepL | `-Language`, `-AddLanguage` | `translation:` block in `netmedia.yaml` (`provider: deepl`, `keyEnv`, `english`, `formality`, `hasek`); key via `setx DEEPL_AUTH_KEY "<key>"`, never in a file (refused). Free keys end with `:fx` |
 | Hasek / ispravi.me | Spell-check of Croatian exports | `translation: hasek: ask \| always \| never` |
 | Figma / FigJam | Diagrams in exports | Personal access token with read access to file content; `FIGMA_TOKEN` user env var (keeps it off git) or `figmaToken:` |
 | Edge / Chrome | The data-model diagram as a picture | Headless, automatic |
@@ -493,7 +506,7 @@ lazyspec:
 | Microsoft Word | PDF export; the contents' page numbers | Automatic if installed |
 | Your editor | `e` | `$env:VISUAL` / `$env:EDITOR`, else VS Code (`code`), else the default app |
 
-The `translation:` block is shared with the netmedia Claude Code plugin (`netmedia:translate`).
+The `translation:` block in `netmedia.yaml` is shared with the netmedia Claude Code plugin (`netmedia:translate`).
 
 ### Command-line reference
 

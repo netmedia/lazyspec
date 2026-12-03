@@ -88,7 +88,7 @@ export const tools: Tool[] = [
   },
   {
     name: 'project_context', title: 'Project context', readOnly: true,
-    description: 'How this project is run: openspec/config.yaml (schema, language, groups, context), the workflow\'s documents, and the project\'s own instructions when present (CLAUDE.md, .claude/rules/pm-profile.md, in the project and its workspace folder). Read it before writing or changing specs.',
+    description: 'How this project is run: openspec/config.yaml (schema, language, groups, context), netmedia.yaml (the export folder and translation settings every Netmedia tool shares), the workflow\'s documents, and the project\'s own instructions when present (CLAUDE.md, .claude/rules/pm-profile.md, in the project and its workspace folder). Read it before writing or changing specs.',
     inputSchema: schema({}),
     run: (a) => {
       const p = project(a.project);
@@ -107,6 +107,7 @@ export const tools: Tool[] = [
           groups: p.config.groups.length ? { label: p.config.groupLabel, list: p.config.groups } : undefined,
           bundles: p.config.bundles.length ? p.config.bundles : undefined,
           'openspec/config.yaml': clip(readText(path.join(p.osDir, 'config.yaml')), 20000),
+          ...(isFile(path.join(p.root, 'netmedia.yaml')) ? { 'netmedia.yaml': clip(readText(path.join(p.root, 'netmedia.yaml')), 20000) } : {}),
           ...files,
         }),
       };
@@ -268,7 +269,7 @@ export const tools: Tool[] = [
   },
   {
     name: 'write_file', title: 'Write a process file', destructive: true,
-    description: 'Write a whole file the process keeps outside the specs - the same files on every surface: in the export folder (netmedia: exportDir: in openspec/config.yaml, default openspec/exports/) the Markdown, JSON, YAML or CSV sources and data of exports (an offer\'s Markdown, an estimate\'s JSON, a price plan); the team\'s shared knowledge: .claude/offers.yaml, .claude/estimates/, .claude/rules/*-profile.md and *-gotchas.md. An existing file is replaced only with overwrite.',
+    description: 'Write a whole file the process keeps outside the specs - the same files on every surface: in the export folder (exportDir in netmedia.yaml, default openspec/exports/) the Markdown, JSON, YAML or CSV sources and data of exports (an offer\'s Markdown, an estimate\'s JSON, a price plan); the team\'s shared knowledge: .claude/offers.yaml, .claude/estimates/, .claude/rules/*-profile.md and *-gotchas.md. An existing file is replaced only with overwrite.',
     inputSchema: schema({ path: str('The file, from the project folder.'), content: str('The whole file.'), overwrite: bool('Replace the file when it exists.') }, ['path', 'content']),
     run: (a) => {
       const p = project(a.project);
@@ -282,7 +283,7 @@ export const tools: Tool[] = [
   },
   {
     name: 'list_exports', title: 'List the export folder', readOnly: true,
-    description: 'The files in the project\'s export folder (netmedia: exportDir: in openspec/config.yaml, default openspec/exports/): spec exports, estimate workbooks, offers - newest first, with size and date.',
+    description: 'The files in the project\'s export folder (exportDir in netmedia.yaml, default openspec/exports/): spec exports, estimate workbooks, offers - newest first, with size and date.',
     inputSchema: schema({ pattern: str('Only names that contain this text (e.g. .xlsx).') }),
     run: (a) => {
       const p = project(a.project);
@@ -563,7 +564,7 @@ export const tools: Tool[] = [
   },
   {
     name: 'export_document', title: 'Export for the client',
-    description: 'A document for the client in the company look (PDF, Word or HTML) into the export folder (netmedia: exportDir: in openspec/config.yaml, default openspec/exports/): the whole specification (optionally with the plan), one spec or change (item), a saved bundle (item), or groups. Uses LazySpec\'s exporter (PowerShell; Edge or Chrome for PDF).',
+    description: 'A document for the client in the company look (PDF, Word or HTML) into the export folder (exportDir in netmedia.yaml, default openspec/exports/): the whole specification (optionally with the plan), one spec or change (item), a saved bundle (item), or groups. Uses LazySpec\'s exporter (PowerShell; Edge or Chrome for PDF).',
     inputSchema: schema({
       format: { type: 'string', enum: ['pdf', 'word', 'html'], description: 'The format.' },
       item: str('A spec, a change or a saved bundle (its name); without it, the whole specification.'),

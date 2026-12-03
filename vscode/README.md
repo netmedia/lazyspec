@@ -210,7 +210,7 @@ to the editor.
   - groups
   - a saved whole
   - a spec
-- **Export in Another Language...**: the same, translated (DeepL; `translation:` in `config.yaml`).
+- **Export in Another Language...**: the same, translated (DeepL; `translation:` in `netmedia.yaml`).
 - **Export Markdown as a Document...**: right-click any `.md` in the Explorer.
 - **Export...** in Read exports what you are reading.
 

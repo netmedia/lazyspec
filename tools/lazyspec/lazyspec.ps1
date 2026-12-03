@@ -64,7 +64,7 @@ contents, a chapter per spec. The cover's texts: lazyspec.json "export".
 
 .PARAMETER Out
 -Export: the file to write. Default: openspec\exports\<project>-specification-<date>.<pdf|docx|html> in the
-project (another folder: lazyspec: exportDir: in openspec/config.yaml).
+project (another folder: exportDir in netmedia.yaml).
 
 .PARAMETER Item
 -Export: only this spec or change (its folder's name): the spec, or the change with every document of its
@@ -328,7 +328,7 @@ function Show-Usage {
     & $d '  group, its changes under it; -Item group:2: that group alone. What a group is called: groupLabel /'
     & $d '  groupLabelPlural in openspec\config.yaml (Group, Groups; Phase, Module ...), its groups: groups:.'
     & $d '  One document: a cover, the contents, a chapter per spec (in the Scope order); with'
-    & $d '  -IncludeChanges the active changes too. Written to openspec\exports\ (-Out: elsewhere; lazyspec: exportDir:).'
+    & $d '  -IncludeChanges the active changes too. Written to openspec\exports\ (-Out: elsewhere; exportDir in netmedia.yaml).'
     & $d '  Word and PDF: Netmedia documents (netmedia-document; Python with python-docx, PDF through Word).'
     & $d '  The cover: lazyspec.json "export".'
     & $d '  -ClientFriendly: scenarios as sentences (When x, then y.). In the workflow schema''s language:'
@@ -345,8 +345,8 @@ function Show-Usage {
     & $g '  lazyspec -Export Pdf -Language en                # the documents translated, the texts in English'
     & $g '  lazyspec -Export Word -Language hr -Beta         # a DeepL beta language: -Beta (else it asks)'
     & $g '  lazyspec -AddLanguage it                         # LazySpec''s texts for a new language'
-    & $d '  openspec\config.yaml: translation: provider: deepl (keyEnv, english, formality, hasek); the key in'
-    & $d '  DEEPL_AUTH_KEY, never in config.yaml. Into Croatian: a Hasek (ispravi.me) report next to the document.'
+    & $d '  netmedia.yaml: translation: provider: deepl (keyEnv, english, formality, hasek); the key in'
+    & $d '  DEEPL_AUTH_KEY, never in a file. Into Croatian: a Hasek (ispravi.me) report next to the document.'
     Write-Host ''
     & $b 'ANY MARKDOWN AS A DOCUMENT (meeting notes, summaries ...)'
     & $g '  lazyspec -Export Word -Markdown "openspec_meetings\2026-11-04 summary.md"   # or Pdf, Html'
@@ -2001,6 +2001,18 @@ function Get-ProjectConfig {
             elseif ($group -and $v) { $map.Groups[$group][$k] = $v }
         }
     }
+    # netmedia.yaml in the project's root (the settings both Netmedia processes share): it wins over the old
+    # places in config.yaml, key by key - top-level exportDir, the flat translation: block.
+    $inT = $false
+    foreach ($line in (Read-Text (Join-Path $Root 'netmedia.yaml')).Replace("`r", '').Split("`n")) {
+        if (-not $line.Trim() -or $line.TrimStart().StartsWith('#')) { continue }
+        if ($line -match '^([A-Za-z]+):\s*(.*?)\s*(#.*)?$') {
+            $inT = $Matches[1] -eq 'translation' -and -not $Matches[2]
+            if ($Matches[2]) { $cfg.Netmedia[$Matches[1]] = Unquote $Matches[2] }
+            continue
+        }
+        if ($inT -and $line -match '^\s+([A-Za-z]+):\s*(.*?)\s*(#.*)?$') { $cfg.Translation[$Matches[1]] = Unquote $Matches[2] }
+    }
     return $cfg
 }
 # An export setting: openspec/config.yaml "lazyspec:" (title: its "name"), else lazyspec.json "export", else $Default.
@@ -2449,7 +2461,7 @@ function Get-TranslationSetting([string]$Name, [string]$Default) {
 }
 function Get-DeepLKey {
     foreach ($k in @('authKey', 'apiKey', 'key')) {
-        if ((Get-ProjectConfig).Translation[$k]) { throw "openspec/config.yaml has a DeepL key (translation: $k) - config.yaml is in git. Remove it, rotate the key and set the $(Get-TranslationSetting 'keyEnv' 'DEEPL_AUTH_KEY') environment variable instead." }
+        if ((Get-ProjectConfig).Translation[$k]) { throw "netmedia.yaml or openspec/config.yaml has a DeepL key (translation: $k) - both are in git. Remove it, rotate the key and set the $(Get-TranslationSetting 'keyEnv' 'DEEPL_AUTH_KEY') environment variable instead." }
     }
     if ($env:LAZYSPEC_DEEPL_FAKE) { return 'fake:fx' }
     $name = Get-TranslationSetting 'keyEnv' 'DEEPL_AUTH_KEY'
@@ -4251,8 +4263,9 @@ $script:wordScenarioSize = 0
 
 
 
-# Where exports go: netmedia: exportDir: in openspec/config.yaml (shared by every Netmedia tool), else
-# lazyspec: exportDir: (relative to the project's root), else openspec\exports\.
+# Where exports go: exportDir in netmedia.yaml (shared by every Netmedia tool), else netmedia: exportDir: in
+# openspec/config.yaml (older projects), else lazyspec: exportDir: (relative to the project's root), else
+# openspec\exports\.
 function Get-ExportDir {
     $cfg = Get-ProjectConfig
     $d = [string]$cfg.Netmedia['exportDir']
