@@ -1,0 +1,82 @@
+<!-- Source of ../diagram-architecture.png. Render: python <netmedia-document>/scripts/render_images.py docs/images/src --only diagram-architecture --out docs/images -->
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="render-size" content="1344x800">
+<style>
+  body { margin: 0; background: #fff; }
+  text { font-family: "Segoe UI", sans-serif; fill: #0b0b0b; }
+  .title { font-size: 26px; font-weight: 600; }
+  .name { font-size: 22px; font-weight: 600; }
+  .sub { font-size: 18px; fill: #52514e; }
+  .lbl { font-size: 17px; fill: #52514e; }
+  .box { fill: #fff; stroke: #c3c2b7; stroke-width: 2; }
+  .hi { fill: #e5effa; stroke: #2a78d6; stroke-width: 2.5; }
+  .ln { stroke: #c3c2b7; stroke-width: 2; fill: none; }
+  .dash { stroke-dasharray: 7 6; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="800" viewBox="0 0 1344 800">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c3c2b7"/>
+    </marker>
+  </defs>
+
+  <text class="title" x="40" y="52">Three ways in, one openspec/ folder, the same documents out</text>
+
+  <!-- The three surfaces -->
+  <rect class="box" x="40" y="96" width="400" height="128" rx="12"/>
+  <text class="name" x="240" y="138" text-anchor="middle">Terminal UI</text>
+  <text class="sub" x="240" y="170" text-anchor="middle">lazyspec · Windows and macOS</text>
+  <text class="sub" x="240" y="198" text-anchor="middle">developers, keys only</text>
+
+  <rect class="box" x="472" y="96" width="400" height="128" rx="12"/>
+  <text class="name" x="672" y="138" text-anchor="middle">VS Code extension</text>
+  <text class="sub" x="672" y="170" text-anchor="middle">VS Code, Cursor, Windsurf</text>
+  <text class="sub" x="672" y="198" text-anchor="middle">developers, in the editor</text>
+
+  <rect class="box" x="904" y="96" width="400" height="128" rx="12"/>
+  <text class="name" x="1104" y="138" text-anchor="middle">LazySpec for Claude</text>
+  <text class="sub" x="1104" y="170" text-anchor="middle">Claude Desktop, Claude Code</text>
+  <text class="sub" x="1104" y="198" text-anchor="middle">product managers, in a chat</text>
+
+  <!-- Arrows into the project -->
+  <path class="ln" d="M240,224 L240,262 L560,262 L560,300" marker-end="url(#a)"/>
+  <path class="ln" d="M672,224 L672,300" marker-end="url(#a)"/>
+  <path class="ln" d="M1104,224 L1104,262 L784,262 L784,300" marker-end="url(#a)"/>
+
+  <!-- The project -->
+  <rect class="hi" x="352" y="302" width="640" height="176" rx="14"/>
+  <text class="name" x="672" y="346" text-anchor="middle">The project's openspec/, in git</text>
+  <text class="sub" x="672" y="382" text-anchor="middle">specs/ · changes/ (proposal, delta specs, design, tasks)</text>
+  <text class="sub" x="672" y="412" text-anchor="middle">config.yaml (lazyspec: block) · each change's .lazyspec-sync.json</text>
+  <text class="sub" x="672" y="442" text-anchor="middle">netmedia.yaml in the root: export folder, DeepL, Hašek</text>
+
+  <!-- What it uses -->
+  <path class="ln" d="M440,478 L440,540 L190,540 L190,580" marker-end="url(#a)"/>
+  <path class="ln" d="M560,478 L560,580" marker-end="url(#a)"/>
+  <path class="ln" d="M784,478 L784,580" marker-end="url(#a)"/>
+  <path class="ln" d="M904,478 L904,540 L1154,540 L1154,580" marker-end="url(#a)"/>
+
+  <rect class="box" x="40" y="582" width="300" height="140" rx="12"/>
+  <text class="name" x="190" y="622" text-anchor="middle">OpenSpec CLI</text>
+  <text class="sub" x="190" y="656" text-anchor="middle">validate, archive,</text>
+  <text class="sub" x="190" y="684" text-anchor="middle">new change, templates</text>
+
+  <rect class="box dash" x="372" y="582" width="300" height="140" rx="12"/>
+  <text class="name" x="522" y="622" text-anchor="middle">Claude Code agent</text>
+  <text class="sub" x="522" y="656" text-anchor="middle">updates out-of-date tasks,</text>
+  <text class="sub" x="522" y="684" text-anchor="middle">changes or rewrites items</text>
+
+  <rect class="box" x="704" y="582" width="300" height="140" rx="12"/>
+  <text class="name" x="854" y="622" text-anchor="middle">Exporter</text>
+  <text class="sub" x="854" y="656" text-anchor="middle">lazyspec.ps1 + netmedia-document:</text>
+  <text class="sub" x="854" y="684" text-anchor="middle">PDF, Word, HTML for the client</text>
+
+  <rect class="box" x="1036" y="582" width="268" height="140" rx="12"/>
+  <text class="name" x="1170" y="622" text-anchor="middle">git</text>
+  <text class="sub" x="1170" y="656" text-anchor="middle">undo since the last commit,</text>
+  <text class="sub" x="1170" y="684" text-anchor="middle">save as a pull request</text>
+
+  <text class="lbl" x="40" y="768">The VS Code extension and LazySpec for Claude share one engine (vscode/src/model.ts, ops.ts); every surface exports with the same lazyspec.ps1.</text>
+</svg>
+</body></html>

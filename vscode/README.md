@@ -73,7 +73,7 @@ also checks again which documents are out of date.
 
 ## Reading: formatted or the source
 
-- **Read** (the book button on a change, spec or group, or `Ctrl+Alt+R` / `Cmd+Alt+R`) opens a formatted view
+- **Read** (the book button on a change, spec or group, or `Ctrl+Alt+Enter` / `⌃⌥Enter` in the Plan or the Scope) opens a formatted view
   with a tab per document. For several changes or groups as one, it has a tab per kind of document, with each
   change's part under its title.
   - Click a task, requirement, scenario or section to select it; `Ctrl`/`Cmd`-click selects several.

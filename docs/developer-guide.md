@@ -1,5 +1,5 @@
 ---
-subtitle: Install, add to a project, every workflow
+subtitle: How it works, install, every tool and workflow
 author: Netmedia
 language: en
 toc: true
@@ -7,26 +7,124 @@ toc: true
 
 # LazySpec — Developer Guide
 
-How to install LazySpec, add it to a project, and use it day to day. Full reference: [`tools/lazyspec/LAZYSPEC.md`](../tools/lazyspec/LAZYSPEC.md).
+How LazySpec works, how to install it and add it to a project, and how to use each of its three tools day to day:
+the terminal UI, the VS Code extension and LazySpec for Claude. Full reference:
+[`tools/lazyspec/LAZYSPEC.md`](../tools/lazyspec/LAZYSPEC.md).
 
 ## What LazySpec is
 
-LazySpec shows a project's OpenSpec specs and changes on one terminal screen and turns them into client-ready PDF, Word or HTML documents. It is the sibling of LazyBicep: same look, same keys, same technology (PowerShell, no modules). It runs on **Windows** (Windows PowerShell 5.1 or PowerShell 7) and **macOS** (PowerShell 7): the same `.ps1` on both.
+LazySpec shows a project's OpenSpec specs and changes, lets you work on them item by item, and turns them into
+client-ready PDF, Word or HTML documents. It comes as three tools on the same files:
 
-Use it when a project follows spec-driven development with [OpenSpec](https://github.com/Fission-AI/OpenSpec) and you want to:
+- **The terminal UI** (`lazyspec`): one terminal screen, keys only, the sibling of LazyBicep (same look, same keys,
+  PowerShell without modules). Windows (Windows PowerShell 5.1 or PowerShell 7) and macOS (PowerShell 7).
+- **The VS Code extension**: the same in VS Code, Cursor, Windsurf or VSCodium - a sidebar, a formatted reader and
+  a formatted editor.
+- **LazySpec for Claude**: the same specs and changes as tools for Claude, in Claude Desktop (Chat and Cowork) and
+  Claude Code - for product managers who refine, clarify and investigate specs in a chat, without an editor, a
+  terminal or git.
 
-- browse `openspec/specs/` (platform pages and capability specs) and `openspec/changes/` (stage, task progress, capabilities touched) without opening files one by one;
-- read any spec or change formatted for the terminal (requirements, scenarios, tasks, tables);
-- run the OpenSpec CLI (validate, archive, new change) and see its output in the same screen;
-- export the specification, one change, or several changes as one document for the client, in the company look, optionally translated.
+Use it when a project follows spec-driven development with [OpenSpec](https://github.com/Fission-AI/OpenSpec) and
+you want to:
 
-It works alongside the OpenSpec CLI, openspec-ui and coding agents such as Claude Code: it reads the same files and refreshes by itself when they change.
+- browse `openspec/specs/` (platform pages and capability specs) and `openspec/changes/` (stage, task progress,
+  capabilities touched) without opening files one by one;
+- read any spec or change formatted, and find any task, requirement, scenario or section by number, id or words;
+- edit, tick, delete or rewrite single items, and change a main spec the OpenSpec way (through a change);
+- see which tasks and designs are older than the specs they were written from, and have the agent update them;
+- undo anything in `openspec/` since the last commit, piece by piece;
+- run the OpenSpec CLI (validate, archive, new change) and see its output in the same place;
+- export the specification, one change, several changes or groups as one document for the client, in the company
+  look, optionally translated.
+
+It works alongside the OpenSpec CLI, openspec-ui and coding agents such as Claude Code: every tool reads the same
+files and refreshes by itself when they change.
 
 **Source:** `git@github.com:netmedia/lazyspec.git` (branch `develop`). Every script explains itself with `-Help`.
 
+## How it works
+
+![Three ways in, one openspec/ folder, the same documents out](images/diagram-architecture.png)
+
+**One source of truth.** Everything LazySpec shows and changes is in the project's `openspec/` folder, in git:
+the main specs, the changes with their documents, `openspec/config.yaml` and its `lazyspec:` block. Nothing is kept
+in a database or on one person's PC that the team needs. Two small files sit next to it:
+
+- each change's `.lazyspec-sync.json`: what its documents were written from, so everyone sees the same *out of
+  date*; it is committed with the change;
+- `netmedia.yaml` in the project's root: the export folder and the translation settings every Netmedia tool shares.
+
+**Three tools, one behaviour.** The terminal UI is `tools/lazyspec/lazyspec.ps1`. The VS Code extension has its own
+TypeScript engine (`vscode/src/model.ts` reads the files, `ops.ts` changes them), and LazySpec for Claude bundles that
+same engine as an MCP server. So an item edited, a task ticked or a requirement removed lands in the files the same
+way, whichever tool did it, and you can switch between them at any time.
+
+**One exporter.** Every PDF, Word and HTML document is made by `lazyspec.ps1` - also when you export from VS Code or
+from Claude. Word and PDF are Netmedia documents made by the `netmedia-document` generator (the installed plugin's,
+else LazySpec's own copy); HTML takes the project's document theme.
+
+**What it hands off.** LazySpec doesn't re-implement OpenSpec: validate, archive, new change and a document's
+template come from the OpenSpec CLI. Writing whole documents again (out-of-date tasks, an item to change or write
+again) goes to Claude Code as a prompt. Undo reads git's last commit, and LazySpec for Claude saves the work as a
+pull request.
+
+**The rules every tool keeps:**
+
+- A main spec's requirements and scenarios are never edited in place: LazySpec makes a change for it (`MODIFIED`,
+  `REMOVED`), applied when the change is archived - as OpenSpec wants it. In the terminal and VS Code you may choose
+  *directly* instead.
+- Only the lines you change are written back; the rest of a file stays as it was, byte for byte.
+- Nothing is deleted or archived without asking first, and everything since the last commit can be undone.
+
+### Which tool for whom
+
+| | Terminal UI | VS Code extension | LazySpec for Claude |
+| --- | --- | --- | --- |
+| For | Developers who live in the terminal | Developers in VS Code, Cursor, Windsurf | Product managers, analysts; anyone in a chat |
+| Runs in | Windows Terminal, PowerShell, iTerm2 | The editor's sidebar and editor tabs | Claude Desktop (Chat, Cowork), Claude Code |
+| You work by | Keys | Clicks, keys, the formatted editor | Asking Claude in your own words |
+| Install | `install.exe` or the project's kit | `install-vscode.exe` | `lazyspec.mcpb`, or `/plugin install lazyspec@netmedia` |
+| Needs | PowerShell; OpenSpec CLI for the actions | The editor; PowerShell for exports | Node (Claude Desktop has it); PowerShell for exports; git for saving |
+
+### What each can do
+
+| | Terminal UI | VS Code | Claude |
+| --- | --- | --- | --- |
+| Scope and plan, details, groups | ✓ | ✓ | ✓ (`list_specs`, `list_plan`) |
+| Read formatted, one tab per document | ✓ | ✓ | ✓ (`read_document`) |
+| Find by task number, item id, words, group | ✓ | ✓ | ✓ (`find`) |
+| Edit one item, tick a task, delete | ✓ | ✓ (formatted editor) | ✓ (`edit_document`, `tick_task`, `remove_items`) |
+| Main spec changed through a change | ✓ | ✓ | ✓ (`change_spec_requirement`, `remove_items`) |
+| Write a new change and its documents | `n`, then your editor | New Change, then the editor | ✓ (`new_change`, `instructions`, `write_document`) |
+| Out of date: see, update, mark in sync | ✓ (agent: Claude Code) | ✓ (agent: Claude Code) | ✓ (Claude updates them itself) |
+| Hand an item to the agent | ✓ | ✓ | - (Claude is the agent) |
+| Undo since the last commit | ✓ | ✓ | ✓ (`undo_list`, `undo`) |
+| Validate, archive | ✓ | ✓ | ✓ |
+| Changes as one, saved bundles | ✓ | ✓ | Export by bundle key |
+| Export PDF, Word, HTML; Markdown; another language | ✓ | ✓ | ✓ (`export_document`) |
+| Read the code (read-only) | - | (the editor) | ✓ (`search_code`, `read_code`) |
+| Save as a pull request | - (you commit) | - (you commit) | ✓ (`save`) |
+| Netmedia tools: estimate, offer, plan, documents, translation | - | - | ✓ (`run_tool`) |
+
+### The files
+
+| Path | What | Committed |
+| --- | --- | --- |
+| `openspec/specs/<capability>/spec.md` | The main specs: what the system does | Yes |
+| `openspec/changes/<change>/` | A change: `proposal.md`, `specs/` (delta specs), `design.md`, `tasks.md`, other workflow documents | Yes |
+| `openspec/changes/<change>/.lazyspec-sync.json` | What the change's documents were written from (out of date) | Yes |
+| `openspec/changes/archive/` | Archived changes | Yes |
+| `openspec/config.yaml` | Schema, language, groups, and the `lazyspec:` block (titles, diagrams, bundles, agent, syncCheck, theme) | Yes |
+| `openspec/keys.yaml`, `openspec/project-tasks.md` | Item-id keys and retired ids; the project's own tasks | Yes |
+| `netmedia.yaml` (project root) | Export folder, DeepL and Hašek settings, shared by every Netmedia tool | Yes |
+| `openspec/exports/` (or `exportDir`) | Documents for the client | Usually not (`.gitignore`) |
+| `.lazyspec/prompts/` | Prompts handed to Claude Code | No (`.gitignore`) |
+| `lazyspec.json` or `tools/lazyspec/lazyspec.json` | Terminal UI and export defaults | Yes |
+
 ## Install from scratch (on your PC)
 
-Install LazySpec once per PC, then type `lazyspec` anywhere inside a project. Nothing goes into the project.
+Install LazySpec once per PC, then type `lazyspec` anywhere inside a project. Nothing goes into the project. The VS
+Code extension and LazySpec for Claude install separately: see their chapters.
 
 ### Prerequisites
 
@@ -39,6 +137,7 @@ Install LazySpec once per PC, then type `lazyspec` anywhere inside a project. No
 | Microsoft Edge or Google Chrome | The data-model diagram in Word and PDF | Windows: Edge is always there. macOS: Chrome or Edge in `/Applications` |
 | Python 3.10+ with `python-docx` | Word and PDF export (netmedia-document makes them) | The Netmedia environment `~/.netmedia/python`, or python.org; then `python -m pip install python-docx` |
 | Microsoft Word | PDF export (it exports the Word document); the contents' page numbers | Windows or macOS (Word for Mac) |
+| Claude Code | Handing work to the agent (`a`, `y`) | `npm install -g @anthropic-ai/claude-code` |
 | DeepL key in `DEEPL_AUTH_KEY` | Export in another language | Optional, see Integrations |
 | Figma token | Fresh FigJam diagrams in exports | Optional, see Integrations |
 
@@ -73,7 +172,7 @@ Differences from Windows: PDF needs Word for Mac; without it a Word document get
 ### Verify
 
 - `lazyspec -Help` prints the guide.
-- In a project, `lazyspec` opens the Home screen; `?` shows the keys.
+- In a project, `lazyspec` opens the Home screen; `?` shows the keys and the version.
 - `openspec --version` answers (needed only for the actions).
 
 ### Keep it current or remove it
@@ -105,11 +204,14 @@ Both paths end on the same Home screen; a project's own kit always wins over the
 | Settings file | `lazyspec.json` in the project root | `tools\lazyspec\lazyspec.json` |
 | Best for | Internal projects, people who use it everywhere | Client projects, mixed teams, CI-like reproducibility |
 
+The VS Code extension and LazySpec for Claude export with the project's own `tools/lazyspec/lazyspec.ps1` when it
+has one, so a kit pins their export too.
+
 ### Scenario A: new project, no OpenSpec yet
 
 1. From the LazySpec repo: `.\initintoproject.exe D:\Development\Netmedia\MyProject` (add `-DryRun` first to preview).
 2. `cd D:\Development\Netmedia\MyProject`
-3. `openspec init` — creates `openspec\` (LazySpec never creates or touches it).
+3. `openspec init` — creates `openspec\` (LazySpec never creates or touches it). In Netmedia projects `netmedia:openspec-init` does it the Netmedia way: schemas, `config.yaml`, document theme, `netmedia.yaml`.
 4. `.\lazyspec.exe`
 5. Add `.lazyspec/` to `.gitignore` (the agent's prompts; commit each change's `.lazyspec-sync.json`), and `openspec/exports/` too (or decide to commit what was sent to the client).
 6. Commit `tools\lazyspec\` and `lazyspec.exe`.
@@ -142,11 +244,11 @@ Nothing to add. Optionally create `lazyspec.json` in the project root for settin
 
 In PowerShell always type `.\lazyspec.exe` (or `.\lazyspec`): PowerShell never runs a program from the current folder by name alone. In cmd, `lazyspec` is enough.
 
-## The screens and keys
+## The terminal UI: screens and keys
 
 **The same keys everywhere:** `t` find, `u` undo, `y` out of date - the letter on every screen where nothing is typed, and `Ctrl+T`, `Ctrl+U`, `Ctrl+Y` on every screen, also while typing (`Alt+` the same; on a Mac `⌃` or `⌥`, see *On macOS*). In the item editor, save (`Ctrl+S`) or leave it (`Esc`) first. `Esc` brings you back to where you were.
 
-LazySpec has five screens; Home is where you start and `?` always shows the keys.
+Home is where you start and `?` always shows the keys.
 
 | Screen | How you get there | What it shows |
 | --- | --- | --- |
@@ -155,16 +257,17 @@ LazySpec has five screens; Home is where you start and `?` always shows the keys
 | Changes as one | `m` | Saved bundles on top, active changes below; mark changes that go to the client together |
 | Find | `t` (`Ctrl+T` anywhere) | Tasks, requirements, scenarios and sections matching what you type, with the document each is in; `Enter` opens one in Read, at it |
 | Undo | `u` | Every change to `openspec/` since the last commit, piece by piece; undo one, or a whole file |
-| Run | `v`, `a`, `n`, `x` | OpenSpec CLI or export output, coloured (✓ passed, ✗ failed, ⚠ warnings) |
-| Help | `?` | Keys and credits |
+| Run | `v`, `A`, `n`, `x` | OpenSpec CLI or export output, coloured (✓ passed, ✗ failed, ⚠ warnings) |
+| Help | `?` | Keys, the version and credits |
 
-**List symbols.** Scope: `◆` platform page (`platform-*`), `●` capability spec, with requirement count. Plan: `○` draft (no tasks), `◆` in progress, `●` completed, `·` archived (shown with `.`), with done/total tasks and a bar.
+**List symbols.** Scope: `◆` platform page (`platform-*`), `●` capability spec, with requirement count. Plan: `○` draft (no tasks), `◆` in progress, `●` completed, `·` archived (shown with `.`), with done/total tasks; `!` before the count: its documents are out of date.
 
-**Details pane.** A spec shows requirement and scenario counts, purpose, requirements and the changes that will touch it (`+` added, `~` modified, `-` removed). A change shows progress, tasks by group, capabilities touched, why, and which workflow documents exist (`✓` done, `○` not yet).
+**Details pane.** A spec shows requirement and scenario counts, purpose, requirements and the changes that will touch it (`+` added, `~` modified, `-` removed). A change shows progress, what is out of date, tasks by group, capabilities touched, why, and which workflow documents exist (`✓` done, `○` not yet).
 
 ### What it looks like
 
-The screenshots below come from LazySpec itself, run on a made-up demo project (Acme Portal).
+The screenshots below come from LazySpec 0.10.0 itself, run on the made-up demo project in
+[`examples/acme-portal`](../examples/acme-portal/) (Acme Portal).
 
 **Home, a spec selected:** its purpose, its requirements, and the changes that will touch it.
 
@@ -174,11 +277,11 @@ The screenshots below come from LazySpec itself, run on a made-up demo project (
 
 ![Home screen with an in-progress change selected](images/screen-home-change.png)
 
-**Read, delta specs tab:** requirements as `◆`, scenarios as `▸` with WHEN / THEN. Use `←` `→` to switch between Proposal, Specs, Design and Tasks.
+**Read, delta specs tab:** requirements as `◆`, scenarios as `▸` with WHEN / THEN. Use `←` `→` to switch between Proposal, Specs, Design, Tasks and Models; `↑` `↓` pick an item (`▸`) to edit, delete or hand to the agent.
 
 ![Read screen showing a change's delta specs](images/screen-read-specs.png)
 
-**Read, tasks tab:** done tasks `✓`, open ones `○`, by group.
+**Read, tasks tab:** done tasks `✓`, open ones `○`, by group; `Space` ticks the picked task.
 
 ![Read screen showing a change's tasks](images/screen-read-tasks.png)
 
@@ -187,7 +290,7 @@ The screenshots below come from LazySpec itself, run on a made-up demo project (
 | Screen | Keys |
 | --- | --- |
 | Home | `↑` `↓` select · `Tab` / `Shift+Tab` next / previous pane (Scope, Plan, Undo, details) · `→` into details, `←`/`Esc` back · `z` zoom details · `PgUp` `PgDn` `Home` `End` scroll details · `Enter` read · `p` `s` `d` plan, scope, details · `h` back to the document · `v` validate all · `A` archive change · `n` new change · `x` export · `m` changes as one · `Space` choose a group · `c` fold a group · `g` grouped/flat · `t` find · `y` out of date · `u` undo · `e` edit · `o` sort · `.` archived · `/` filter · `r` refresh · `?` help · `q` quit |
-| Read | `↑` `↓` pick a task, requirement, scenario or section (else scroll) · `Enter` edit it · `Space` done/not · `Del` delete · `a` agent · `PgUp` `PgDn` scroll · `←` `→` previous/next document · `x` export this item · `e` the whole file · `t` find · `u` undo · `y` out of date · `Esc` back |
+| Read | `↑` `↓` pick a task, requirement, scenario or section (else scroll) · `Enter` edit it · `Space` done/not · `Del` delete · `a` agent · `PgUp` `PgDn` scroll · `←` `→` previous/next document · `x` export this item · `e` the whole file · `t` find · `u` undo · `y` out of date · `r` refresh · `Esc` back |
 | Changes as one | `↑` `↓` select · `Space` mark · `a` all/none · `Enter` continue · `d` remove saved bundle · `Esc` cancel |
 | Find | type · `↑` `↓` select · `Tab` all / tasks / open tasks / requirements / scenarios / sections · `Shift+Tab` the document · `Enter` open in Read · `→` mark (`Space`, `a`, `g`), then `Del` delete or `Enter` delete / change / write again · `Esc` back |
 | Edit | type · arrows `Home` `End` move · `Enter` new line · `Ctrl+S` save · `Esc` cancel |
@@ -198,7 +301,9 @@ The screen refreshes by itself when files under `openspec/` change, whether from
 
 ## Workflows in a project
 
-Each scenario below is a recipe: when to use it, then the steps. Commands are shown as `lazyspec`; with a project kit in PowerShell use `.\lazyspec.exe`.
+Each scenario below is a recipe: when to use it, then the steps in the terminal UI. Commands are shown as `lazyspec`;
+with a project kit in PowerShell use `.\lazyspec.exe`. The same workflows in VS Code and in Claude are in their own
+chapters below.
 
 ### Typical change lifecycle
 
@@ -238,7 +343,7 @@ LazySpec refreshes as files change, so you can keep it open through every step; 
 **When:** during development and standups.
 
 - Progress comes from `tasks.md` (`## 1. Group` + `- [ ]` / `- [x]`), or the file the schema's `apply.tracks` names.
-- Plan shows done/total and a bar; the details show tasks by group.
+- Plan shows done/total; the details show tasks by group with a bar each.
 - A change with all tasks ticked turns `●` completed.
 
 ### 5. Validate
@@ -252,7 +357,7 @@ LazySpec refreshes as files change, so you can keep it open through every step; 
 
 **When:** the change is implemented and merged.
 
-1. Select it, `a`. LazySpec asks first and shows the open task count.
+1. Select it, `A` (`Shift+A`). LazySpec asks first and shows the open task count.
 2. It runs `openspec archive <change> --yes`: delta specs merge into `openspec/specs`, the folder moves to `changes/archive/<date>-<name>/`.
 3. Commit the result.
 
@@ -271,7 +376,7 @@ Scenarios 7 to 11 are all the same pipeline: the UI asks the options in order, t
 3. `c` for the client (scenarios as plain sentences, `MUST`-style keywords removed) or `t` technical (as written).
 4. The file lands in `openspec\exports\<project>-specification-<date>.<ext>` and opens (another folder: `exportDir` in `netmedia.yaml`).
 
-Every export has a cover and a contents; in PDF the contents shows page numbers with dot leaders, as Word's does (LazySpec prints the PDF twice for that). Tables get column widths from their content: short columns as wide as their longest word or identifier, the rest to the longest text, the same in PDF, HTML and Word.
+Every export has a cover and a contents; in PDF the contents shows page numbers with dot leaders, as Word's does. Tables get column widths from their content: short columns as wide as their longest word or identifier, the rest to the longest text, the same in PDF, HTML and Word.
 
 ![Export prompt at the bottom of the Home screen: PDF, Word or HTML](images/screen-export-prompt.png)
 
@@ -295,7 +400,7 @@ Command line: `lazyspec -Export Pdf -Item add-user-login`.
 3. Read shows them together, one tab per document kind; `x` exports.
 4. Saved bundles sit in `openspec/config.yaml` under `lazyspec: bundles:` and appear at the top of `m` next time.
 
-![Changes as one screen with two changes marked](images/screen-changes-as-one.png)
+![Changes as one screen: a saved bundle on top, one change marked](images/screen-changes-as-one.png)
 
 Command line: `lazyspec -Export Word -Item add-user-signup,add-online-payments -Title "Online payments"`, or `-Item <bundle-key>`.
 
@@ -352,9 +457,9 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 
 **When:** an agent writes or updates specs, designs and tasks.
 
-1. Keep LazySpec open in a second terminal pane.
+1. Keep LazySpec open in a second terminal pane (or the VS Code sidebar).
 2. As the agent writes files under `openspec/`, Home and Read refresh by themselves.
-3. Review what it wrote in Read, `v` to validate, then commit.
+3. Review what it wrote in Read, `u` to see every change since the last commit, `v` to validate, then commit.
 
 ### 15. Custom workflow schemas and models
 
@@ -377,6 +482,8 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 6. Item ids: a task line, a requirement or scenario heading, or an open question's or decision's list line can start with an id, `<KEY>-<KIND>-<nn>` (`- [ ] 1.1 OSN-T-04 ...`, `### Requirement: OSN-R-03 ...`, `- OSN-Q-02 ...`; KIND: T task, R requirement, S scenario, Q open question, D decision). Type the id or its beginning, in any case: `OSN-T-04` (that one first, then `OSN-T-040`, `OSN-T-041` ...), `OSN-T-0`, `OSN-T` (every OSN task), `osn` (every OSN item by id, then text with the word). The id is shown as a label of its own in the results.
 7. `openspec/keys.yaml` (written by the tool that hands out the ids; flow style, an entry a line) names the keys and the retired ids: `retired: - {id: OSN-T-11, reason: split, into: [OSN-T-73, OSN-T-74]}`. Typing a retired id shows "OSN-T-11 - split into OSN-T-73, OSN-T-74" (or "removed") and the successors after it.
 8. `openspec/project-tasks.md`: the project's own tasks (pre-project, after development, infra), in the tasks format with `## <n>. <section>` headings, are found as *Project tasks* (and shown first in the VS Code plan).
+
+![Find: every item with "verification", the document each is in](images/screen-find.png)
 
 ### 17. Clean up: remove, change or redo tasks, requirements and scenarios
 
@@ -407,6 +514,8 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 4. Commit the change's `.lazyspec-sync.json` with the specs: it holds what the documents were written from, so
    the team sees the same. A teammate who pulls a change you updated or marked as in sync sees it in sync too.
 
+![Out of date: the tasks are older than a changed requirement; y updates them or marks them as in sync](images/screen-out-of-date.png)
+
 **The agent:** each time LazySpec hands work to Claude Code it asks how:
 
 - **Here** (`h`, recommended): Claude Code takes over this terminal with the prompt. When it asks you to choose (1, 2, 3 ...) or to approve, answer it there; `/exit` (or `Ctrl+C` twice) brings you back to LazySpec, which reads the documents again.
@@ -423,25 +532,216 @@ Your answer is the default next time (`lazyspec: agent:`). Add `.lazyspec/` (the
 2. `Enter` undoes the piece (asked first); on a file's row, the whole file back as committed, or a new file deleted.
 3. A commit empties the list. It needs the project in git.
 
-### 20. Work in VS Code, Cursor or Windsurf
+![Undo: every file changed in openspec/ since the last commit](images/screen-undo.png)
 
-**When:** you'd rather stay in your editor than switch to a terminal.
+## LazySpec in VS Code
 
-1. Install the extension once, from the LazySpec repository's root: `.\install-vscode.exe` (macOS, Linux: `./install-vscode.sh`). It installs `vscode/lazyspec.vsix` in every VS Code, Cursor, Windsurf and VSCodium it finds (`-Editor cursor`: only that one). Run it again after a `git pull` to update.
-2. Open the project's folder (`code .` there). The LazySpec sidebar opens by itself. It has the **Plan** (by group when the project has groups; `!` on out-of-date changes), the **Scope**, the **Details** of what you select, and **Undo**.
-3. **Edit** opens the item (or a document clicked in the trees) in a **formatted editor**: a bar with headings, bold, italic, lists, task lists, tables, links; Save and Cancel. Only the lines you change are written back; the rest of the file stays as it was. The title bar of any Markdown file has **Formatted** and a **LazySpec** menu (source, preview, Read, export). **Refresh** (⟳ in the views' title bars, Refresh in Read and Details) reads everything again; in the terminal version `r` does, on Home and in Read.
-4. **Read** (the book button, `Ctrl+Alt+R`) shows a change, spec, group or changes as one, formatted, with a tab per document. Click a task, requirement, scenario or section (`Ctrl`-click for several), then use **Edit**, **Done**, **Delete** or **Agent...**. **Source** opens the Markdown.
-5. In the trees, every document has its sections, tasks have checkboxes, and specs open down to requirements and scenarios. On an item: `F2` edits, `Space` ticks a task, `Delete` deletes (asked first; from the main specs through a change), and `Ctrl+Alt+A` hands it to the agent. Select several with `Ctrl`/`Shift`. A document clicked opens formatted or as source (`lazyspec.documents`; right-click for the other).
-6. The agent (Claude Code) runs here (a terminal, it may ask), in the background (answer it after), or only saves the prompt. The choice is remembered per project, as in the terminal version.
-7. Out of date: **Sync Out-of-Date Documents** on a change with `!` lets the agent update its documents, or marks them as in sync. It uses the same `.lazyspec-sync.json` in each change as the terminal version.
-8. **Undo** lists every change to `openspec/` since the last commit, by piece. Click one for its diff; the discard button undoes it.
-9. `Ctrl+Alt+T` (Mac `Cmd+Alt+T`) is Find: task numbers, words, `g1` for one group, the kind and document filters, and actions on each result or on several at once.
-10. The `...` menu of the Plan holds Validate, Read Changes as One, Read Groups, archived, sort, Export Groups, Export in Another Language, saved wholes and the terminal UI. Right-click any `.md` in the Explorer to export it as a document.
-11. Export uses the project's own `tools/lazyspec/lazyspec.ps1` when it has one, else the copy built into the extension; on macOS install PowerShell 7 (`brew install powershell`).
+The VS Code extension does everything the terminal UI does, in VS Code, Cursor, Windsurf or VSCodium, on the same
+files: you can switch between the two at any time.
+
+### Install
+
+1. From the LazySpec repository's root: `.\install-vscode.exe` (macOS, Linux: `./install-vscode.sh`). It installs
+   `vscode/lazyspec.vsix` in every VS Code, Cursor, Windsurf and VSCodium it finds (`-Editor cursor`: only that one).
+2. Run it again after a `git pull` to update.
+3. Open the project's folder (`code .` there). The LazySpec sidebar opens by itself when the folder has `openspec/`.
+4. Exports use the project's own `tools/lazyspec/lazyspec.ps1` when it has one, else the copy built into the
+   extension; on macOS install PowerShell 7 (`brew install powershell`).
+
+### The sidebar
+
+![The LazySpec sidebar: Scope, Plan with a change opened down to its tasks, Undo and Details; Read on the right](images/vscode-sidebar.png)
+
+- **Scope**: the specifications, each with its sections, requirements and scenarios.
+- **Plan**: the active changes with their stage and tasks done; by group when the project has groups. A change
+  whose documents are out of date gets `!` and a warning icon. Under a change are its documents in its workflow's
+  order (the missing ones say *not yet*), under a document its sections, under **Tasks** the tasks with
+  checkboxes, under **Specs** the capabilities, their requirements and scenarios. `openspec/project-tasks.md`
+  comes first as *Project tasks*.
+- **Undo (since the last commit)**: every change to `openspec/` since the last git commit, by file and by piece.
+  Click a piece for its diff; the discard button undoes it.
+- **Details**: the selected change, spec or group - progress, out of date (with *Update them* and *Mark as in
+  sync*), tasks by group, capabilities, why, documents; a group's requirements and dependencies.
+- **Status bar**: tasks done, and how many changes are out of date (`⚠`; click it to sync them all).
+- The Plan's title bar: sync all, find, new change, export, grouped/flat, refresh, help, and the `...` menu with
+  Validate All, Read Changes as One, Read Groups, archived, sort, Export Groups, Export in Another Language, saved
+  wholes, `openspec/config.yaml` and the terminal UI.
+
+### Read and edit
+
+**Read** (the book button on a change, spec or group, or `Ctrl+Alt+Enter` in the Plan or the Scope) shows it
+formatted, with a tab per document. For several changes or groups as one it has a tab per kind of document, each
+change's part under its title. Click a task, requirement, scenario or section to select it (`Ctrl`/`Cmd`-click for
+several), then **Edit**, **Done / not**, **Delete** or **Agent...**; **Source** opens the Markdown, **Export...**
+exports what you read.
+
+![Read: a change's delta specs, one requirement selected; Edit, Delete, Agent, Source, Export above](images/vscode-read.png)
+
+**Edit** opens the item alone in the **formatted editor**: a bar with headings, bold, italic, strikethrough, code,
+lists, task lists, links, tables, code blocks, quotes and rules; Markdown shortcuts work as you type. **Save**
+(`Ctrl+S`) writes back only the lines you changed; **Edit in the File** shows its Markdown with its lines selected. A
+main spec's requirement or scenario is saved through a new change (`MODIFIED`), or directly, as you choose.
+
+![The formatted editor on one requirement: Save, Cancel, Edit in the File](images/vscode-edit.png)
+
+- A document clicked in the trees opens formatted, as the preview or as its source (`lazyspec.documents`;
+  right-click for the other). Markdown under `openspec/` opens formatted wherever it is opened from
+  (`lazyspec.openMarkdownFormatted`).
+- The title bar of any Markdown file has **Formatted** and a **LazySpec** menu: Formatted Editor, Source,
+  Preview, Read in LazySpec, Export as a document. Right-click any `.md` in the Explorer to export it.
+- In the trees: `F2` edits, `Space` ticks a task, `Delete` (Mac `⌘⌫`) deletes (asked first; from the main specs
+  through a change), `Ctrl+Alt+A` hands it to the agent. Select several with `Ctrl`/`Shift`.
+
+### Find
+
+`Ctrl+Alt+T` (Mac `⌃⌥T`) anywhere: task numbers, item ids, words, `g1` for one group - the same as in the terminal.
+The filter buttons narrow it by kind and by document; each result has Read, Edit, Agent and Delete buttons, and
+several can be selected for one action.
+
+![Find in VS Code: "verification" in every document, with actions on each result](images/vscode-find.png)
+
+### The agent and out of date
+
+- **The agent** (Claude Code) runs **here** (a terminal; it may ask, you answer), **in the background** (it
+  decides; its output in the *LazySpec: Claude Code* channel, a spinner in the status bar, *Answer Claude Code* to
+  go on) or only **saves the prompt**. The choice is remembered per project (`lazyspec: agent:`), as in the
+  terminal UI.
+- **Sync Out-of-Date Documents** on a change with `!` lets the agent update its documents, or marks them as in
+  sync. **Sync All Out-of-Date Changes...** (the warning button in the Plan's title bar, or the `⚠` in the status
+  bar) does it for every out-of-date change in one agent run, each validated and marked after.
+- It uses the same `.lazyspec-sync.json` in each change as the terminal UI, byte for byte.
+
+### Keys
+
+`Ctrl+Alt` and a letter (Mac `⌃⌥`, Control+Option): the letters the terminal UI uses alone.
+
+| Windows, Linux | Mac | What |
+| --- | --- | --- |
+| `Ctrl+Alt+P` / `S` / `D` / `U` | `⌃⌥P` / `S` / `D` / `U` | Go to the Plan, the Scope, the Details, Undo |
+| `Tab` / `Shift+Tab` | `Tab` / `⇧Tab` | The next / previous pane |
+| `Ctrl+Alt+H` | `⌃⌥H` | Back to the open document |
+| `Ctrl+Alt+Enter` | `⌃⌥Enter` | Read the selected change, spec or group |
+| `Ctrl+Alt+T` | `⌃⌥T` | Find (anywhere) |
+| `Ctrl+Alt+Y` | `⌃⌥Y` | Out of date: update, or mark in sync |
+| `Ctrl+Alt+A` | `⌃⌥A` | The agent: change or write again |
+| `Ctrl+Alt+R` | `⌃⌥R` | Refresh (also in the documents and in Read) |
+| `F2`, `Space`, `Delete` | `F2`, `Space`, `⌘⌫` | Edit, done / not done, delete |
+
+All keys: **Help and Keys** (the `?` in the Plan's title bar). More in [`vscode/README.md`](../vscode/README.md).
+
+## LazySpec for Claude
+
+LazySpec for Claude gives Claude a project's OpenSpec as tools: in **Claude Desktop** (Chat and Cowork) as the
+extension `lazyspec.mcpb`, in **Claude Code** as the plugin `lazyspec`. It reads and writes `openspec/` the same way
+as the VS Code extension (it bundles its engine) and exports with the same `lazyspec.ps1`.
+
+It is made for product managers: refine, clarify and investigate specs with Claude, read the code to see what the
+system does today, export documents for the client, and save the work as a pull request - without an editor, a
+terminal or git. How Netmedia runs its process with it (the spec-process, OpenSpec writing rules, offers and
+estimates) is in the `netmedia` plugin's skills; the tools themselves are generic.
+
+### Install
+
+- **Claude Desktop:** download `lazyspec.mcpb` from the [releases](https://github.com/netmedia/lazyspec/releases)
+  and double-click it, or an organization Owner adds it under *Organization settings → Connectors → Desktop* so
+  everyone gets it. Then choose the **projects folder**, where your git repositories are (GitHub Desktop clones into
+  `Documents/GitHub`, the default); LazySpec finds every project with `openspec/` up to three levels down. Several
+  folders are fine.
+- **Claude Code:** `/plugin install lazyspec@netmedia` from the `netmedia` marketplace. It works on the folder Claude
+  Code is started in, and uses the OpenSpec CLI on the PATH.
+
+What it needs:
+
+| Need | For |
+| --- | --- |
+| Nothing else | Reading, finding, writing, out of date, undo; Claude Desktop brings its own OpenSpec CLI |
+| PowerShell (Windows: built in; macOS: `brew install powershell`) | `export_document` |
+| Python with `python-docx`, `openpyxl`, `pyyaml`, `pillow` (the Netmedia environment `~/.netmedia/python`) | `run_tool` (estimate, offer, plan, documents) |
+| git with access to the repository; GitHub CLI (`gh auth login`) | `save`, `get_latest`; without `gh` you get a link to open the pull request |
+
+Ask Claude *"What does LazySpec say about itself?"* - the `about` tool shows the version, the folders it looks in,
+the projects it found, and whether git, the GitHub CLI, the OpenSpec CLI, PowerShell and the Netmedia tools are
+there.
+
+### The tools
+
+| Group | Tool | What it does |
+| --- | --- | --- |
+| Look around | `about` | Version, folders, projects, and which helpers are installed |
+| | `list_projects` | The OpenSpec projects in the projects folder: name, path, specs, active changes |
+| | `project_context` | How the project is run: `config.yaml`, `netmedia.yaml`, the workflow's documents, the project's own instructions (`CLAUDE.md`, `pm-profile.md`) |
+| | `list_plan` | The changes by group: stage, tasks done, capabilities, documents, what is out of date |
+| | `list_specs` | The main specs: purpose, number of requirements and scenarios (optionally their names) |
+| | `read_document` | A document in full: by path, by spec name, or by change and document id |
+| | `find` | Tasks, requirements, scenarios, sections, open questions and decisions by number, item id or words, `g2` for a group; each with path and line |
+| Write | `new_change` | A new change folder with the project's schema |
+| | `instructions` | The OpenSpec CLI's template and instructions for a document of a change |
+| | `write_document` | A whole document of a change (proposal, design, tasks, a delta spec) |
+| | `edit_document` | Replace exact text in a document (or in a process file) |
+| | `tick_task` | A task done or not done, by number or words |
+| | `remove_items` | Remove tasks, requirements, scenarios or sections; from a main spec through a new change (`REMOVED`) |
+| | `change_spec_requirement` | Edit a main spec's requirement or scenario the OpenSpec way: a new change with it under `MODIFIED` |
+| Keep it right | `out_of_date` | Documents older than what they were written from, with what changed (before and now) |
+| | `mark_in_sync` | Mark a change's documents as in sync after updating them, or when nothing needs to change |
+| | `validate` | The OpenSpec CLI's strict validation of one change or everything |
+| | `archive_change` | Archive a finished change (its delta specs applied to the main specs) |
+| | `undo_list`, `undo` | What changed in `openspec/` since the last commit; undo a piece or a whole file |
+| The code, read-only | `search_code`, `read_code` | Search and read the project's files to check what the system does today; secret files are never read |
+| Process files | `write_file`, `list_exports` | Sources in the export folder (an offer's Markdown, an estimate's JSON) and the team's shared knowledge (`.claude/offers.yaml`, `.claude/estimates/`, profiles); the export folder's files, newest first |
+| Netmedia tools | `run_tool` | The Netmedia plugins' scripts - estimate, offer and project plan preparation, offer, document, translate, hasek - the same scripts Claude Code runs |
+| Git | `git_status`, `get_latest` | The branch and what is changed; bring the project up to date (`git pull --ff-only`) |
+| | `save` | Commit `openspec/` and the shared knowledge (never the export folder or code) on a branch of its own (`spec/<name>`), push it and open a pull request |
+| For the client | `export_document` | PDF, Word or HTML in the company look into the export folder: the whole specification (optionally with the plan), one spec or change, a saved bundle, or groups |
+
+**Prompts** (Claude's `+` or slash menu): **refine** a change (testable requirements and scenarios, proposal,
+specs and tasks consistent, validated), **clarify** a change (ambiguities, gaps and contradictions as numbered open
+questions, each with who should answer) and **investigate** a question (from the specs and the code, read-only, with
+a source for every claim).
+
+### The guards
+
+The same on every surface; Claude Code follows them through the skills.
+
+- Writing is allowed under `openspec/` (not in the export folder or archived changes), and with `write_file` /
+  `edit_document` in two more places: the export folder's sources and the team's shared knowledge.
+- A main spec's requirements and scenarios are changed only through a change (`MODIFIED` / `REMOVED`).
+- The code is read-only, and files that may hold secrets (`.env`, keys, publish profiles, `local.settings.json` ...)
+  are never read.
+- `run_tool` runs only its listed scripts, without a shell, in the project folder; every path in its arguments must
+  stay inside the project.
+- `save` commits `openspec/` and the shared knowledge only, on its own branch, and Claude tells you what it will
+  commit first; it asks before `archive_change` and `undo` too.
+
+### Workflows in Claude
+
+Every request below is ordinary language in a chat; Claude picks the tools. Name the project when there are
+several (`list_projects` shows them).
+
+| You want to | Ask Claude, for example | Tools it uses |
+| --- | --- | --- |
+| Start the day | *"Get the latest of acme-portal and tell me where the plan stands."* | `get_latest`, `list_plan` |
+| Understand a feature | *"How does sign-up work today - the specs and the code?"* (or the **investigate** prompt) | `find`, `read_document`, `search_code`, `read_code` |
+| Write a new change | *"Make a change for refunds to online payments, from these meeting notes."* | `project_context`, `new_change`, `instructions`, `write_document`, `validate` |
+| Tighten a change | **refine** prompt with the change's name | `read_document`, `find`, `edit_document`, `out_of_date`, `validate` |
+| Find what is unclear | **clarify** prompt with the change's name | `read_document`, `search_code`, `edit_document` |
+| Change a main spec | *"The verification link should expire after 48 hours, not 24."* | `find`, `change_spec_requirement`, `validate` |
+| Clean up | *"Remove every task that came from the prototype."* | `find`, `remove_items`, `validate` |
+| Keep tasks in step | *"Which changes are out of date? Update their tasks."* | `out_of_date`, `read_document`, `edit_document`, `mark_in_sync` |
+| Take something back | *"Undo what you changed in the proposal."* | `undo_list`, `undo` |
+| Send to the client | *"Export 01 and 03 as one Word document, client-friendly."* | `export_document`, `list_exports` |
+| Offer, estimate, plan | *"Prepare the offer and the project plan from the estimate workbook."* (the `netmedia` skills lead) | `run_tool`, `write_file`, `list_exports` |
+| Hand it to the developers | *"Save this as a pull request."* | `git_status`, `save` |
+
+A PM's day then ends the way a developer's does: a pull request with only `openspec/` in it, reviewed and merged on
+GitHub. Developers see the same changes in the terminal UI or VS Code after a pull - with the same out-of-date
+marks, because each change's `.lazyspec-sync.json` comes with it.
 
 ## Configuration and integrations
 
-Settings live in two places: `lazyspec.json` for the UI and export defaults, and a `lazyspec:` block in `openspec/config.yaml` for everything that belongs to the specification. The `config.yaml` values win; the OpenSpec CLI ignores the block.
+Settings live in three places: `lazyspec.json` for the terminal UI and export defaults, a `lazyspec:` block in
+`openspec/config.yaml` for everything that belongs to the specification, and `netmedia.yaml` in the project's root
+for what every Netmedia tool shares. The `config.yaml` values win over `lazyspec.json`; the OpenSpec CLI ignores the
+block.
 
 ### lazyspec.json
 
@@ -465,6 +765,8 @@ lazyspec:
   documentTheme: openspec/artifacts/document-theme.yaml
   documentTemplate: openspec/artifacts/Document template.docx
   figmaToken: <prefer FIGMA_TOKEN env var>
+  agent: here                                  # here | background | prompt: how work goes to Claude Code
+  syncCheck: on                                # on | off: watch for out-of-date documents
   titles:                                      # nicer capability titles in exports
     add-online-payments:
       payment-checkout: Naplata narudžbe
@@ -478,6 +780,10 @@ lazyspec:
       title: "Online plaćanja i korisnički račun"
       changes: add-user-signup, add-online-payments
 ```
+
+LazySpec writes `agent:` and `syncCheck:` itself the first time it asks; the rest of the file stays as it is.
+
+### netmedia.yaml
 
 `netmedia.yaml` in the project's root holds the settings every Netmedia tool shares, on the ticket-process too
 (the netmedia plugin writes it):
@@ -497,13 +803,15 @@ LazySpec reads each setting from `netmedia.yaml` first, then from the old places
 
 | Integration | Used for | Setup |
 | --- | --- | --- |
-| OpenSpec CLI | `v`, `a`, `n`, `openspec init` | `npm install -g @fission-ai/openspec` |
+| OpenSpec CLI | `v`, `A`, `n`, `openspec init`; validate, archive, new change, instructions in VS Code and Claude | `npm install -g @fission-ai/openspec` (Claude Desktop brings its own) |
+| Claude Code | The agent: out of date, change or write an item again | `npm install -g @anthropic-ai/claude-code` |
 | DeepL | `-Language`, `-AddLanguage` | `translation:` block in `netmedia.yaml` (`provider: deepl`, `keyEnv`, `english`, `formality`, `hasek`); key via `setx DEEPL_AUTH_KEY "<key>"`, never in a file (refused). Free keys end with `:fx` |
 | Hasek / ispravi.me | Spell-check of Croatian exports | `translation: hasek: ask \| always \| never` |
 | Figma / FigJam | Diagrams in exports | Personal access token with read access to file content; `FIGMA_TOKEN` user env var (keeps it off git) or `figmaToken:` |
 | Edge / Chrome | The data-model diagram as a picture | Headless, automatic |
 | netmedia-document | Word and PDF export | The installed plugin, else LazySpec's own copy; Python with `python-docx` |
 | Microsoft Word | PDF export; the contents' page numbers | Automatic if installed |
+| git, GitHub CLI | Undo; `save` and `get_latest` in Claude | git; `gh auth login` |
 | Your editor | `e` | `$env:VISUAL` / `$env:EDITOR`, else VS Code (`code`), else the default app |
 
 The `translation:` block in `netmedia.yaml` is shared with the netmedia Claude Code plugin (`netmedia:translate`).
@@ -515,6 +823,7 @@ The `translation:` block in `netmedia.yaml` is shared with the netmedia Claude C
 | `-Root <path>` | Use this project instead of finding it from the current folder |
 | `-Export Pdf\|Word\|Html` | Export without opening the UI |
 | `-Item <name>[,<name>]` | One spec/change, several changes as one, or a saved bundle key |
+| `-Groups <ids>` | The groups (with the ones they require) as one document |
 | `-Title <text>` | Cover subtitle and file name for a multi-change export |
 | `-IncludeChanges` | Add active changes after the specs |
 | `-ClientFriendly` | Scenarios as sentences, normative keywords removed |
@@ -538,7 +847,7 @@ The `translation:` block in `netmedia.yaml` is shared with the netmedia Claude C
 | Profile install warns about scripts | Execution policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | SmartScreen prompt on first run | `.exe` launchers aren't code-signed | Allow once |
 | "No project found" | No `openspec\` above the current folder | `cd` into the project, run `openspec init`, or pass `-Root` |
-| `v` / `a` / `n` fail | OpenSpec CLI missing | `npm install -g @fission-ai/openspec` |
+| `v` / `A` / `n` fail | OpenSpec CLI missing | `npm install -g @fission-ai/openspec` |
 | Global install is missing new features | Fixed version | `git pull` in the LazySpec repo, then `.\install.exe Update` |
 | Export stops with exit code 1 naming a path | Theme, template or logo missing or broken | Fix the path in `config.yaml` (relative to the project root) |
 | Export says the file is locked | The previous PDF/Word is open | Close it and export again |
@@ -547,7 +856,15 @@ The `translation:` block in `netmedia.yaml` is shared with the netmedia Claude C
 | `-Language hr` stops | Croatian is a DeepL beta language | Add `-Beta` |
 | DeepL key refused | Key put in `config.yaml` | Use `setx DEEPL_AUTH_KEY "<key>"` and a new terminal |
 | Change shows as `spec-driven` with a warning | Its workflow schema can't be found | Check `openspec/schemas/<name>/schema.yaml` and `openspec schema validate` |
+| A change never shows `!` | The project doesn't watch for it | `lazyspec: syncCheck: on` in `openspec/config.yaml` |
+| The LazySpec sidebar doesn't open in VS Code | The folder opened isn't the project (no `openspec/` in it) | Open the project's root folder, or click the checklist icon in the activity bar |
+| VS Code export fails on macOS | No PowerShell 7 | `brew install powershell` |
+| Claude says it finds no projects | The projects folder doesn't contain the repository | Claude Desktop: *Settings → Extensions → LazySpec*, add the folder; ask Claude for `about` |
+| `export_document` or `run_tool` fails in Claude | PowerShell or the Netmedia Python environment missing | `about` shows what's missing; install it, restart Claude Desktop |
+| `save` gives a link instead of a pull request | GitHub CLI not installed or not signed in | `gh auth login`, or open the link |
 
-This guide as Word and PDF: [`docs/LazySpec-Developer-Guide.docx`](LazySpec-Developer-Guide.docx), [`.pdf`](LazySpec-Developer-Guide.pdf); the reference and the README too, and in [`docs/examples/`](examples/) what a client gets, exported from the demo project [`examples/acme-portal`](../examples/acme-portal/) (try every workflow on it: `cd examples\acme-portal`, `lazyspec`). All made by LazySpec itself in Netmedia's document theme (the AIToolbelt repository's `plugins/netmedia-document/theme/`): `.\docs\build-documents.ps1` after changing the Markdown.
+This guide as Word and PDF: [`docs/LazySpec-Developer-Guide.docx`](LazySpec-Developer-Guide.docx), [`.pdf`](LazySpec-Developer-Guide.pdf); the reference and the README too, and in [`docs/examples/`](examples/) what a client gets, exported from the demo project [`examples/acme-portal`](../examples/acme-portal/) (try every workflow on it: `cd examples\acme-portal`, `lazyspec`). All made by LazySpec itself in Netmedia's document theme (the AIToolbelt repository's `plugins/netmedia-document/theme/`): `.\docs\build-documents.ps1` after changing the Markdown. The diagrams' sources are in [`docs/images/src/`](images/src/).
 
-**Where to get help:** `-Help` on any script, `?` in the UI, [`tools/lazyspec/LAZYSPEC.md`](../tools/lazyspec/LAZYSPEC.md) for the full reference, or the LazySpec repo ([github.com/netmedia/lazyspec](https://github.com/netmedia/lazyspec)).
+**Where to get help:** `-Help` on any script, `?` in the terminal UI, **Help and Keys** in VS Code, `about` in
+Claude, [`tools/lazyspec/LAZYSPEC.md`](../tools/lazyspec/LAZYSPEC.md) for the full reference, or the LazySpec repo
+([github.com/netmedia/lazyspec](https://github.com/netmedia/lazyspec)).
