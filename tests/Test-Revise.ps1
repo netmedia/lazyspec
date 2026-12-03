@@ -166,6 +166,51 @@ try {
     Check ((Read-File $tasks) -match '1\.4 Nightly' -and (Read-File $tasks) -notmatch 'also the API' -and (Read-File 'openspec\changes\01-add-user-signup\specs\user-accounts\spec.md') -match 'Link expired') 'undone: the task and the scenario back'
     Check (-not @(Get-ChildItem -LiteralPath (Join-Path $proj 'openspec\changes') -Directory -Filter 'remove-from-specs-*').Count -and -not @(Get-ChildItem -LiteralPath (Join-Path $proj 'openspec\changes') -Directory -Filter 'modify-specs-*').Count) 'undone: the new changes deleted'
     Check (-not $left.Trim()) 'nothing left to undo: as committed' $left
+
+    # 7. Several at once (Space marks, Enter), a synced change's out-of-date record offered back with them; A: all.
+    # The project watches for out of date (step 6 undid that answer with config.yaml); committed with the records.
+    $cfg = Read-File 'openspec\config.yaml'
+    if ($cfg -notmatch '(?m)^  syncCheck: on') { [IO.File]::WriteAllText((Join-Path $proj 'openspec\config.yaml'), ($cfg -replace '(?m)^lazyspec:\r?$', "lazyspec:`n  syncCheck: on"), (New-Object Text.UTF8Encoding $false)) }
+    Check ((Read-File 'openspec\config.yaml') -match '(?m)^  syncCheck: on') 'the project watches for out of date' (Read-File 'openspec\config.yaml')
+    [void](Invoke-Git @('add', '-A'))
+    [void](Invoke-Git @('-c', 'user.name=test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'with the records'))
+    $record = 'openspec\changes\01-add-user-signup\.lazyspec-sync.json'
+    $spec = 'openspec\changes\01-add-user-signup\specs\notifications\spec.md'
+    $tasksBefore = (Read-File $tasks).Replace("`r", '')
+    $specBefore = (Read-File $spec).Replace("`r", '')
+    $recordBefore = (Read-File $record).Replace("`r", '')
+    Check ([bool]$recordBefore) 'the change has an out-of-date record, committed' $record
+    # As committed again? Nothing differs but line ends (git checks files out by its own settings); no new file.
+    function Test-AsCommitted { $d = Invoke-Git @('diff', '--ignore-cr-at-eol', '--name-only', 'HEAD', '--', 'openspec', ':(exclude)openspec/exports'); $n = Invoke-Git @('ls-files', '--others', '--exclude-standard', '--', 'openspec', ':(exclude)openspec/exports'); return (-not ($d + $n).Trim()) }
+    # A requirement changed, the change marked as in sync (y, m): its record changes; two tasks edited, a new file.
+    function Set-Edits {
+        $s = $specBefore.Replace('within five minutes of signing up', 'within two minutes of signing up')
+        [IO.File]::WriteAllText((Join-Path $proj $spec), $s, (New-Object Text.UTF8Encoding $false))
+        [void](Invoke-Keys 'Tab,y,m,snap')
+        $tt = $tasksBefore.Replace('1.1 Sign-up endpoint with validation', '1.1 Sign-up endpoint').Replace('3.1 Verification e-mail template', '3.1 E-mail template')
+        [IO.File]::WriteAllText((Join-Path $proj $tasks), $tt, (New-Object Text.UTF8Encoding $false))
+        [IO.File]::WriteAllText((Join-Path $proj 'openspec\changes\01-add-user-signup\notes.md'), "# Notes`n", (New-Object Text.UTF8Encoding $false))
+    }
+    Set-Edits
+    Check ((Read-File $record).Replace("`r", '') -ne $recordBefore) 'y, m: marked as in sync, the record changed' $record
+    # The rows: the spec, its piece (selected first), tasks.md, its two pieces, notes.md. The tasks (as the agent
+    # would have updated them) and the new file undone, the changed requirement kept: the record must come back too,
+    # or the change would stay "in sync" with tasks written for the old requirement.
+    $f = Invoke-Keys 'u,Down,Space,Down,Down,Space,snap,Enter,snap,y,snap,y,snap'
+    Check ($f[0] -match 'undo the 2 marked' -and ([regex]::Matches($f[0], [string][char]0x2713)).Count -ge 2) 'Space: two files marked' $f[0]
+    Check ($f[1] -match 'Undo 2 file\(s\) back as committed \(new ones deleted\)\?') 'Enter: the marked ones, asked once' $f[1]
+    Check ($f[2] -match '01-add-user-signup: marked as in sync since the last commit\. Put the out-of-date record back too') 'then: the change''s out-of-date record offered back' $f[2]
+    Check ((Read-File $tasks).Replace("`r", '') -eq $tasksBefore -and -not (Test-Path -LiteralPath (Join-Path $proj 'openspec\changes\01-add-user-signup\notes.md'))) 'tasks.md as committed, the new file deleted'
+    # The record back: the tasks written from the requirement as committed (LazySpec may add the texts it shows).
+    $upOf = { param($json) try { return [string](($json | ConvertFrom-Json).docs.tasks.up.'specs/notifications/spec.md') } catch { return '' } }
+    Check ((& $upOf (Read-File $record)) -and (& $upOf (Read-File $record)) -eq (& $upOf $recordBefore)) 'the out-of-date record back: the tasks written from the requirement as committed' (Read-File $record)
+    Check ((Read-File $spec).Replace("`r", '') -ne $specBefore) 'a row not marked: kept (the changed requirement)'
+    $f = Invoke-Keys 'Tab,snap'
+    Check ($f[0] -match '! \d+/\d+' -and $f[0] -match 'OUT OF DATE') 'the change out of date again: the tasks are older than the requirement' $f[0]
+    Set-Edits
+    $f = Invoke-Keys 'u,A,snap,y,snap'
+    Check ($f[0] -match 'Undo everything in openspec/ since the last commit\? 3 file\(s\) and 1 out-of-date record\(s\)') 'A: everything, asked once, with the count' $f[0]
+    Check (Test-AsCommitted) 'A: openspec/ as committed, the record too' (Invoke-Git @('status', '--short'))
 }
 finally {
     Remove-Item Env:\LAZYSPEC_AGENT -ErrorAction SilentlyContinue

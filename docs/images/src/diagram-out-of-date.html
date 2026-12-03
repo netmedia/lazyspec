@@ -1,0 +1,78 @@
+<!-- Source of ../diagram-out-of-date.png. Render: python <netmedia-document>/scripts/render_images.py docs/images/src --only diagram-out-of-date --out docs/images -->
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="render-size" content="1344x760">
+<style>
+  body { margin: 0; background: #fff; }
+  text { font-family: "Segoe UI", sans-serif; fill: #0b0b0b; }
+  .title { font-size: 26px; font-weight: 600; }
+  .name { font-size: 21px; font-weight: 600; }
+  .sub { font-size: 18px; fill: #52514e; }
+  .lbl { font-size: 17px; fill: #52514e; }
+  .box { fill: #fff; stroke: #c3c2b7; stroke-width: 2; }
+  .hi { fill: #e5effa; stroke: #2a78d6; stroke-width: 2.5; }
+  .ln { stroke: #c3c2b7; stroke-width: 2; fill: none; }
+  .dash { stroke-dasharray: 7 6; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="760" viewBox="0 0 1344 760">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c3c2b7"/>
+    </marker>
+  </defs>
+
+  <text class="title" x="40" y="52">A changed spec marks what was written from it, until it is updated or confirmed</text>
+
+  <!-- Row 1 -->
+  <rect class="box" x="40" y="100" width="340" height="110" rx="12"/>
+  <text class="name" x="210" y="142" text-anchor="middle">A requirement changes</text>
+  <text class="sub" x="210" y="176" text-anchor="middle">by you, the client's feedback, an agent</text>
+
+  <path class="ln" d="M380,155 L460,155" marker-end="url(#a)"/>
+
+  <rect class="box" x="462" y="100" width="380" height="110" rx="12"/>
+  <text class="name" x="652" y="142" text-anchor="middle">Compared with .lazyspec-sync.json</text>
+  <text class="sub" x="652" y="176" text-anchor="middle">what tasks and design were written from</text>
+
+  <path class="ln" d="M842,155 L922,155" marker-end="url(#a)"/>
+
+  <rect class="hi" x="924" y="100" width="380" height="110" rx="12"/>
+  <text class="name" x="1114" y="142" text-anchor="middle">! on the change</text>
+  <text class="sub" x="1114" y="176" text-anchor="middle">which document, what was + ~ -</text>
+
+  <!-- Decision -->
+  <path class="ln" d="M1114,210 L1114,250 L672,250 L672,270" marker-end="url(#a)"/>
+  <polygon points="672,272 862,346 672,420 482,346" fill="#fff" stroke="#c3c2b7" stroke-width="2"/>
+  <text class="sub" x="672" y="338" text-anchor="middle" style="fill:#0b0b0b">y: does the document</text>
+  <text class="sub" x="672" y="364" text-anchor="middle" style="fill:#0b0b0b">need to change?</text>
+
+  <!-- yes branch -->
+  <path class="ln" d="M482,346 L250,346 L250,446" marker-end="url(#a)"/>
+  <text class="lbl" x="360" y="334">yes</text>
+  <rect class="box" x="40" y="448" width="420" height="130" rx="12"/>
+  <text class="name" x="250" y="490" text-anchor="middle">Update them: Claude Code</text>
+  <text class="sub" x="250" y="522" text-anchor="middle">gets what changed, before and now;</text>
+  <text class="sub" x="250" y="550" text-anchor="middle">here, in the background, or a prompt</text>
+
+  <!-- no branch -->
+  <path class="ln" d="M862,346 L1094,346 L1094,446" marker-end="url(#a)"/>
+  <text class="lbl" x="960" y="334">no</text>
+  <rect class="box" x="884" y="448" width="420" height="130" rx="12"/>
+  <text class="name" x="1094" y="490" text-anchor="middle">Mark them as in sync</text>
+  <text class="sub" x="1094" y="522" text-anchor="middle">the documents are right as they are</text>
+
+  <!-- to in sync -->
+  <path class="ln" d="M460,513 L560,513" marker-end="url(#a)"/>
+  <text class="lbl" x="472" y="500">validated</text>
+  <path class="ln" d="M884,513 L786,513" marker-end="url(#a)"/>
+
+  <rect class="hi" x="562" y="460" width="222" height="106" rx="12"/>
+  <text class="name" x="673" y="506" text-anchor="middle">In sync</text>
+  <text class="sub" x="673" y="538" text-anchor="middle">the ! is gone</text>
+
+  <path class="ln" d="M673,566 L673,620" marker-end="url(#a)"/>
+  <rect class="box" x="352" y="622" width="642" height="80" rx="12"/>
+  <text class="name" x="673" y="658" text-anchor="middle">Commit .lazyspec-sync.json with the specs</text>
+  <text class="sub" x="673" y="688" text-anchor="middle">after a pull, the team sees the same</text>
+</svg>
+</body></html>

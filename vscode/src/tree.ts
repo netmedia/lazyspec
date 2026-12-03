@@ -114,6 +114,8 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         t.tooltip = md;
         t.iconPath = new vscode.ThemeIcon(n.id ? 'layers' : 'question');
         t.contextValue = n.id ? 'group' : 'ungrouped';
+        // A click reads the group (its changes as one), as the Read button on its row does.
+        if (n.id) { t.command = { command: 'lazyspec.read', title: 'Read', arguments: [n] }; }
         t.id = `group:${n.project.root}:${n.id}`;
         return t;
       }

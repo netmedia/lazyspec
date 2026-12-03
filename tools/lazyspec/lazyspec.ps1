@@ -6660,14 +6660,20 @@ function Invoke-Git([string[]]$GitArgs) {
     } catch { return [pscustomobject]@{ Code = -1; Out = '' } }
 }
 # The changes: a row per file (its status) and per piece of it (a hunk of git's diff against HEAD).
+# The project's folder within its git repository ('' at the top, 'apps/portal/' below it): git status names files
+# from the repository's top, the other commands here run in the project's folder.
+function Get-GitPrefix { $r = Invoke-Git @('rev-parse', '--show-prefix'); if ($r.Code -eq 0) { return $r.Out.Trim() } return '' }
+function Get-FromTop([string]$Prefix, [string]$Rel) { if ($Prefix -and $Rel.StartsWith($Prefix)) { return $Rel.Substring($Prefix.Length) } return $Rel }
 function Get-UndoRows {
     $rows = New-Object Collections.ArrayList
     # Not the exports (a new PDF isn't a change to undo), nor the changes' sync notes (LazySpec's own, not an edit).
     $st = Invoke-Git @('status', '--porcelain=v1', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports', ':(exclude,glob)openspec/changes/**/.lazyspec-sync.json')
     if ($st.Code -ne 0) { return $null }
+    $prefix = Get-GitPrefix
     foreach ($line in ($st.Out.Replace("`r", '').Split("`n") | Where-Object { $_.Length -gt 3 })) {
         $code = $line.Substring(0, 2); $rel = $line.Substring(3).Trim('"')
         if ($rel -match ' -> (.+)$') { $rel = $Matches[1] }
+        $rel = Get-FromTop $prefix $rel
         $kind = 'changed'
         if ($code -eq '??' -or $code -match 'A') { $kind = 'new' } elseif ($code -match 'D') { $kind = 'deleted' }
         [void]$rows.Add([pscustomobject]@{ Type = 'file'; Rel = $rel; Kind = $kind; Hunk = $null })
@@ -6744,12 +6750,61 @@ function Undo-File($R) {
     $r = Invoke-Git @('checkout', 'HEAD', '--', $R.Rel)
     if ($r.Code -ne 0) { throw "git couldn't put $($R.Rel) back" }
 }
+# Several rows undone together: the whole files, then the other pieces of each file from the bottom up (so the
+# others' places stay right). What could not be undone, one message each.
+function Undo-Rows($Rows) {
+    $errors = @()
+    $files = @($Rows | Where-Object { $_.Type -eq 'file' })
+    $whole = @($files | ForEach-Object { $_.Rel })
+    foreach ($f in $files) { try { Undo-File $f } catch { $errors += $_.Exception.Message } }
+    $pieces = @($Rows | Where-Object { $_.Type -eq 'hunk' -and $whole -notcontains $_.Rel } | Sort-Object -Property @{ Expression = 'Rel' }, @{ Expression = 'NewStart'; Descending = $true })
+    foreach ($h in $pieces) { try { Undo-Hunk $h } catch { $errors += $_.Exception.Message } }
+    return $errors
+}
+# The changes' out-of-date records (.lazyspec-sync.json: LazySpec's own, not in the list) changed since the last
+# commit - of the changes these files are in, or (none given) of every change.
+function Get-ChangedSyncRecords([string[]]$Rels) {
+    $st = Invoke-Git @('status', '--porcelain=v1', '--untracked-files=all', '--', ':(glob)openspec/changes/*/.lazyspec-sync.json')
+    if ($st.Code -ne 0) { return }
+    # Changed only: a new record is LazySpec's first look at a change, not a sync to take back.
+    $prefix = Get-GitPrefix
+    $changed = @($st.Out.Replace("`r", '').Split("`n") | Where-Object { $_.Length -gt 3 -and $_[0] -ne '?' -and $_.Substring(0, 2) -notmatch 'A' } | ForEach-Object { Get-FromTop $prefix $_.Substring(3).Trim('"') })
+    if ($null -eq $Rels) { return $changed }
+    $changes = @($Rels | ForEach-Object { if ($_.Replace('\', '/') -match '^openspec/changes/([^/]+)/') { $Matches[1] } } | Where-Object { $_ -and $_ -ne 'archive' })
+    return @($changed | Where-Object { $changes -contains $_.Split('/')[2] })
+}
+# A change's out-of-date record back as committed: what is out of date shows again.
+function Undo-SyncRecord([string]$Rel) {
+    $r =Invoke-Git @('checkout', 'HEAD', '--', $Rel)
+    if ($r.Code -ne 0) { throw "git couldn't put $Rel back" }
+}
+# After an undo in a change: its out-of-date record changed since the last commit too (a sync, or marked as in
+# sync)? Then ask to put it back, so what is out of date shows again.
+function Request-SyncRecordsBack([string[]]$Rels) {
+    $records = @(Get-ChangedSyncRecords $Rels)
+    if (-not $records.Count) { return }
+    $names = ($records | ForEach-Object { $_.Split('/')[2] }) -join ', '
+    $script:confirm = [pscustomobject]@{ Text = "${names}: marked as in sync since the last commit. Put the out-of-date record back too, so what is out of date shows again?"; Choice = 0; Records = $records; Do = {
+            param($c)
+            try { foreach ($r in $c.Records) { Undo-SyncRecord $r }; $script:message = 'Undone, with the out-of-date record.' }
+            catch { $script:message = "Not undone: $($_.Exception.Message)" }
+            Reload
+        } }
+}
+# The key of a row, to keep it marked across a refresh.
+function Get-UndoKey($R) { if ($R.Type -eq 'hunk') { return "$($R.Rel)#$($R.NewStart)" } return $R.Rel }
+# The list again after an undo: the marks gone, the selection kept in range.
+function Reset-UndoRows {
+    $script:undo.Rows = Get-UndoRows
+    $script:undo.Marked.Clear()
+    $script:undo.Index = [Math]::Min($script:undo.Index, [Math]::Max(0, @($script:undo.Rows).Count - 1))
+}
 function Start-Undo {
     if (-not (Test-Path -LiteralPath (Join-Path $Root '.git'))) {
         $top = Invoke-Git @('rev-parse', '--show-toplevel')
         if ($top.Code -ne 0) { $script:message = 'Undo needs git: this project is not a git repository.'; return }
     }
-    $script:undo = [pscustomobject]@{ Rows = (Get-UndoRows); Index = 0; Head = ((Invoke-Git @('log', '-1', '--format=%h %s')).Out.Trim()); Back = $script:screen }
+    $script:undo = [pscustomobject]@{ Rows = (Get-UndoRows); Index = 0; Head = ((Invoke-Git @('log', '-1', '--format=%h %s')).Out.Trim()); Back = $script:screen; Marked = (New-Object 'Collections.Generic.HashSet[string]') }
     if ($null -eq $script:undo.Rows) { $script:undo = $null; $script:message = "Undo needs git (it isn't installed, or this isn't a repository)."; return }
     # The first piece selected (else the first file).
     for ($i = 0; $i -lt $script:undo.Rows.Count; $i++) { if ($script:undo.Rows[$i].Type -eq 'hunk') { $script:undo.Index = $i; break } }
@@ -6761,7 +6816,7 @@ function Draw-Undo([int]$W, [int]$H) {
     $rowsAll = @($u.Rows)
     $lines = New-Object Collections.ArrayList
     [void]$lines.Add(@())
-    foreach ($l in (Wrap "What changed in openspec/ since the last commit ($($u.Head)): by you, LazySpec or the agent. Each piece undone on its own (Enter); a file's row: the whole file as committed, or a new one deleted. A commit empties this." ($W - 8))) { [void]$lines.Add(@(S "  $l" $st.muted)) }
+    foreach ($l in (Wrap "What changed in openspec/ since the last commit ($($u.Head)): by you, LazySpec or the agent. Each piece undone on its own (Enter); a file's row: the whole file as committed, or a new one deleted. Several: Space marks, a marks all; A undoes everything. A commit empties this." ($W - 8))) { [void]$lines.Add(@(S "  $l" $st.muted)) }
     [void]$lines.Add(@())
     $bottom = Bottom-Line $W 0
     $bodyRows = $H - 2 - @($bottom).Count
@@ -6782,13 +6837,16 @@ function Draw-Undo([int]$W, [int]$H) {
         $r = $rowsAll[$i]
         $mark = '  '
         if ($i -eq $u.Index) { $mark = "$($g.tri) " }
+        # Marked (Space): a check before it.
+        $chk = '  '
+        if ($u.Marked.Contains((Get-UndoKey $r))) { $chk = "$($g.check) " }
         if ($r.Type -eq 'file') {
             $look = @{ changed = @('~', $st.warn); new = @('+', $st.ok); deleted = @('-', $st.err) }[$r.Kind]
-            [void]$lines.Add(@((S "  $mark" $st.accent), (S "$($look[0]) " $look[1]), (S (Short $r.Rel ($W - 20)) $st.bold), (S "  $($r.Kind)" $st.faint)))
+            [void]$lines.Add(@((S "  $mark" $st.accent), (S $chk $st.ok), (S "$($look[0]) " $look[1]), (S (Short $r.Rel ($W - 22)) $st.bold), (S "  $($r.Kind)" $st.faint)))
         }
         else {
             $sm = Get-HunkSummary $r
-            [void]$lines.Add(@((S "  $mark" $st.accent), (S '    '), (S (PadL "-$($sm.Minus)" 4) $st.err), (S (PadL "+$($sm.Plus)" 4) $st.ok), (S "  $(Short $sm.Text ($W - 24))" $st.text)))
+            [void]$lines.Add(@((S "  $mark" $st.accent), (S $chk $st.ok), (S '    '), (S (PadL "-$($sm.Minus)" 4) $st.err), (S (PadL "+$($sm.Plus)" 4) $st.ok), (S "  $(Short $sm.Text ($W - 26))" $st.text)))
         }
     }
     if ($preview.Count) { [void]$lines.Add(@()); foreach ($p in $preview) { [void]$lines.Add($p) } }
@@ -6797,7 +6855,9 @@ function Draw-Undo([int]$W, [int]$H) {
     [void]$rows.Add((Border-Top $W "$projectName $($g.mid) undo" "$files changed since the last commit" 0))
     foreach ($r in (Full-Rows $bodyRows $W $lines)) { [void]$rows.Add($r) }
     foreach ($r in $bottom) { [void]$rows.Add($r) }
-    if ($script:confirm) { $hints = Home-Hints } else { $hints = @(@("$($g.up)$($g.down)", 'select'), @('Enter', 'undo it'), @('r', 'refresh'), @('t', 'find'), @('Esc', 'back')) }
+    if ($script:confirm) { $hints = Home-Hints }
+    elseif ($u.Marked.Count) { $hints = @(@("$($g.up)$($g.down)", 'select'), @('Space', 'mark'), @('a', 'all, none'), @('Enter', "undo the $($u.Marked.Count) marked"), @('A', 'undo all'), @('Esc', 'back')) }
+    else { $hints = @(@("$($g.up)$($g.down)", 'select'), @('Enter', 'undo it'), @('Space', 'mark'), @('a', 'mark all'), @('A', 'undo all'), @('r', 'refresh'), @('t', 'find'), @('Esc', 'back')) }
     [void]$rows.Add((Border-Bottom $W $hints 0))
     return , $rows
 }
@@ -6822,6 +6882,53 @@ function On-UndoKey($K) {
     if ($name -eq 'Home') { $u.Index = 0; return }
     if ($name -eq 'End') { $u.Index = [Math]::Max(0, $n - 1); return }
     if ($ch -eq 'r') { $u.Rows = Get-UndoRows; $u.Index = [Math]::Min($u.Index, [Math]::Max(0, @($u.Rows).Count - 1)); return }
+    # Space: mark the row (several undone at once); a: all of them, or none.
+    if ($name -eq 'Space' -and $n) {
+        $key = Get-UndoKey $u.Rows[[Math]::Min($u.Index, $n - 1)]
+        if (-not $u.Marked.Remove($key)) { [void]$u.Marked.Add($key) }
+        $u.Index = [Math]::Min($n - 1, $u.Index + 1)
+        return
+    }
+    if ($ch -ceq 'a' -and $n) {
+        if ($u.Marked.Count -eq $n) { $u.Marked.Clear() } else { foreach ($r in $u.Rows) { [void]$u.Marked.Add((Get-UndoKey $r)) } }
+        return
+    }
+    # A: everything since the last commit, the changes' out-of-date records too.
+    if ($ch -ceq 'A') {
+        $records = @(Get-ChangedSyncRecords $null)
+        $files = @($u.Rows | Where-Object { $_.Type -eq 'file' }).Count
+        if (-not $files -and -not $records.Count) { $script:message = 'Nothing changed in openspec/ since the last commit.'; return }
+        $extra = ''
+        if ($records.Count) { $extra = " and $($records.Count) out-of-date record(s)" }
+        $script:confirm = [pscustomobject]@{ Text = "Undo everything in openspec/ since the last commit? $files file(s)$extra back as committed, new ones deleted."; Choice = 1; Do = {
+                param($c)
+                $rows = @($script:undo.Rows | Where-Object { $_.Type -eq 'file' })
+                $errors = @(Undo-Rows $rows)
+                foreach ($r in @(Get-ChangedSyncRecords $null)) { try { Undo-SyncRecord $r } catch { $errors += $_.Exception.Message } }
+                if ($errors.Count) { $script:message = "Not all undone: $($errors -join '; ')" } else { $script:message = 'Everything undone: openspec/ as committed.' }
+                Reset-UndoRows
+                Reload
+            } }
+        return
+    }
+    # Enter with rows marked: all of them (asked once).
+    if (($name -eq 'Enter' -or $ch -eq 'u') -and $n -and $u.Marked.Count) {
+        $marked = @($u.Rows | Where-Object { $u.Marked.Contains((Get-UndoKey $_)) })
+        $files = @($marked | Where-Object { $_.Type -eq 'file' })
+        $pieces = @($marked | Where-Object { $_.Type -eq 'hunk' -and ($files | ForEach-Object { $_.Rel }) -notcontains $_.Rel })
+        $what = @()
+        if ($files.Count) { $what += "$($files.Count) file(s) back as committed (new ones deleted)" }
+        if ($pieces.Count) { $what += "$($pieces.Count) piece(s)" }
+        $script:confirm = [pscustomobject]@{ Text = "Undo $($what -join ' and ')?"; Choice = 1; Rows = $marked; Do = {
+                param($c)
+                $errors = @(Undo-Rows $c.Rows)
+                if ($errors.Count) { $script:message = "Not all undone: $($errors -join '; ')" } else { $script:message = 'Undone.' }
+                Reset-UndoRows
+                Reload
+                Request-SyncRecordsBack @($c.Rows | ForEach-Object { $_.Rel })
+            } }
+        return
+    }
     if (($name -eq 'Enter' -or $ch -eq 'u') -and $n) {
         $r = $u.Rows[[Math]::Min($u.Index, $n - 1)]
         if ($r.Type -eq 'hunk') { $text = "Undo this piece of $(Split-Path $r.Rel -Leaf)?" }
@@ -6832,10 +6939,10 @@ function On-UndoKey($K) {
                 try {
                     if ($c.Row.Type -eq 'hunk') { Undo-Hunk $c.Row } else { Undo-File $c.Row }
                     $script:message = 'Undone.'
-                } catch { $script:message = "Not undone: $($_.Exception.Message)" }
-                $script:undo.Rows = Get-UndoRows
-                $script:undo.Index = [Math]::Min($script:undo.Index, [Math]::Max(0, @($script:undo.Rows).Count - 1))
+                } catch { $script:message = "Not undone: $($_.Exception.Message)"; Reset-UndoRows; Reload; return }
+                Reset-UndoRows
                 Reload
+                Request-SyncRecordsBack @($c.Row.Rel)
             } }
     }
 }

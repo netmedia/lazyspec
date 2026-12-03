@@ -17,9 +17,16 @@ By [Netmedia](https://netmedia.agency).
 The checklist icon in the activity bar opens it. Opening a folder with `openspec/` (`code .` there) opens it
 by itself.
 
+- **No `openspec/` yet**: the Plan offers **Initialize OpenSpec Here** - `openspec init` in a terminal in the
+  project's root (the OpenSpec CLI installed first when it is missing, asked). The project shows as soon as
+  `openspec/` is there.
+- **No changes yet**: the Plan offers **New Change**. After New Change (there, or the `+` in the Plan's title bar)
+  you choose how to start its proposal: written by the agent from your description, from the schema's template
+  (opened formatted), or later.
+
 - **Plan**: the active changes, with their stage and tasks done.
   - In a project with groups (phases, modules) the plan is **by group**: a row per group, its changes and
-    task progress under it.
+    task progress under it. Click a group to read it (its changes as one); its arrow folds it.
   - A change whose documents are **out of date** gets `!` and a warning icon.
   - Under a change are its documents in its workflow's order (proposal, specs, design, tasks ...); the
     missing ones say *not yet*.
@@ -35,7 +42,12 @@ by itself.
 - **Undo (since the last commit)**: every change to `openspec/` since the last git commit (yours, LazySpec's
   or the agent's), by file and by piece.
   - Click a piece to see its diff.
-  - The discard button undoes it. On a file it puts the whole file back as committed, or deletes a new file.
+  - The discard button (or `Delete`) undoes it. On a file it puts the whole file back as committed, or deletes a
+    new file.
+  - Select several (`Ctrl`/`Shift`-click) to undo them together; **Undo All** in its title bar puts everything in
+    `openspec/` back as committed.
+  - Undoing a document of a change that was synced (or marked as in sync) since the last commit offers to put the
+    change's out-of-date record back too, so what is out of date shows again.
 - **Status bar**: the tasks done, and how many changes are out of date.
 
 ## Editing formatted

@@ -1,0 +1,93 @@
+<!-- Source of ../diagram-pm-claude.png. Render: python <netmedia-document>/scripts/render_images.py docs/images/src --only diagram-pm-claude --out docs/images -->
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="render-size" content="1344x700">
+<style>
+  body { margin: 0; background: #fff; }
+  text { font-family: "Segoe UI", sans-serif; fill: #0b0b0b; }
+  .title { font-size: 26px; font-weight: 600; }
+  .lane { font-size: 20px; font-weight: 600; fill: #52514e; }
+  .name { font-size: 20px; font-weight: 600; }
+  .sub { font-size: 17px; fill: #52514e; }
+  .box { fill: #fff; stroke: #c3c2b7; stroke-width: 2; }
+  .hi { fill: #e5effa; stroke: #2a78d6; stroke-width: 2.5; }
+  .ln { stroke: #c3c2b7; stroke-width: 2; fill: none; }
+  .band { fill: #f7f7f4; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="700" viewBox="0 0 1344 700">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c3c2b7"/>
+    </marker>
+  </defs>
+
+  <text class="title" x="40" y="52">The PM works in a chat, the developers get a pull request</text>
+
+  <!-- Lanes -->
+  <rect class="band" x="40" y="86" width="1264" height="250" rx="10"/>
+  <text class="lane" x="60" y="118">Product manager, in Claude Desktop</text>
+  <rect class="band" x="40" y="380" width="1264" height="270" rx="10"/>
+  <text class="lane" x="60" y="412">Developers, in the terminal UI or VS Code</text>
+
+  <!-- PM lane -->
+  <rect class="box" x="60" y="140" width="220" height="170" rx="12"/>
+  <text class="name" x="170" y="180" text-anchor="middle">Get the latest</text>
+  <text class="sub" x="170" y="212" text-anchor="middle">get_latest,</text>
+  <text class="sub" x="170" y="238" text-anchor="middle">list_plan</text>
+
+  <path class="ln" d="M280,225 L318,225" marker-end="url(#a)"/>
+  <rect class="box" x="320" y="140" width="300" height="170" rx="12"/>
+  <text class="name" x="470" y="180" text-anchor="middle">Investigate, write,</text>
+  <text class="name" x="470" y="206" text-anchor="middle">refine, clarify</text>
+  <text class="sub" x="470" y="240" text-anchor="middle">find, read_code, new_change,</text>
+  <text class="sub" x="470" y="266" text-anchor="middle">edit_document, the prompts</text>
+
+  <path class="ln" d="M620,225 L658,225" marker-end="url(#a)"/>
+  <rect class="box" x="660" y="140" width="220" height="170" rx="12"/>
+  <text class="name" x="770" y="180" text-anchor="middle">Check</text>
+  <text class="sub" x="770" y="212" text-anchor="middle">validate,</text>
+  <text class="sub" x="770" y="238" text-anchor="middle">out_of_date</text>
+
+  <path class="ln" d="M880,225 L918,225" marker-end="url(#a)"/>
+  <rect class="box" x="920" y="140" width="170" height="170" rx="12"/>
+  <text class="name" x="1005" y="180" text-anchor="middle">Export</text>
+  <text class="sub" x="1005" y="212" text-anchor="middle">for the client,</text>
+  <text class="sub" x="1005" y="238" text-anchor="middle">if needed</text>
+
+  <path class="ln" d="M1090,225 L1118,225" marker-end="url(#a)"/>
+  <rect class="hi" x="1120" y="140" width="170" height="170" rx="12"/>
+  <text class="name" x="1205" y="180" text-anchor="middle">save</text>
+  <text class="sub" x="1205" y="212" text-anchor="middle">openspec/ on a</text>
+  <text class="sub" x="1205" y="238" text-anchor="middle">spec/ branch,</text>
+  <text class="sub" x="1205" y="264" text-anchor="middle">a pull request</text>
+
+  <!-- Down to developers -->
+  <path class="ln" d="M1205,310 L1205,438" marker-end="url(#a)"/>
+
+  <!-- Dev lane (right to left) -->
+  <rect class="hi" x="1080" y="440" width="210" height="180" rx="12"/>
+  <text class="name" x="1185" y="482" text-anchor="middle">Review, merge</text>
+  <text class="sub" x="1185" y="514" text-anchor="middle">on GitHub</text>
+
+  <path class="ln" d="M1080,530 L982,530" marker-end="url(#a)"/>
+  <rect class="box" x="720" y="440" width="260" height="180" rx="12"/>
+  <text class="name" x="850" y="482" text-anchor="middle">git pull</text>
+  <text class="sub" x="850" y="514" text-anchor="middle">the same changes,</text>
+  <text class="sub" x="850" y="540" text-anchor="middle">the same out-of-date</text>
+  <text class="sub" x="850" y="566" text-anchor="middle">marks</text>
+
+  <path class="ln" d="M720,530 L622,530" marker-end="url(#a)"/>
+  <rect class="box" x="360" y="440" width="260" height="180" rx="12"/>
+  <text class="name" x="490" y="482" text-anchor="middle">Implement</text>
+  <text class="sub" x="490" y="514" text-anchor="middle">tick the tasks,</text>
+  <text class="sub" x="490" y="540" text-anchor="middle">questions back</text>
+  <text class="sub" x="490" y="566" text-anchor="middle">to the PM</text>
+
+  <path class="ln" d="M360,530 L282,530" marker-end="url(#a)"/>
+  <rect class="box" x="60" y="440" width="220" height="180" rx="12"/>
+  <text class="name" x="170" y="482" text-anchor="middle">Archive</text>
+  <text class="sub" x="170" y="514" text-anchor="middle">the delta specs</text>
+  <text class="sub" x="170" y="540" text-anchor="middle">become the</text>
+  <text class="sub" x="170" y="566" text-anchor="middle">main specs</text>
+</svg>
+</body></html>

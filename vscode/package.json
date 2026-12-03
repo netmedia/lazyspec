@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -79,7 +79,13 @@
     "viewsWelcome": [
       {
         "view": "lazyspec.plan",
-        "contents": "No openspec folder in this workspace (at its top, or up to three levels below it).\nStart one in the project's root: npm install -g @fission-ai/openspec, then openspec init.\n[Open a folder](command:vscode.openFolder)"
+        "contents": "No openspec folder in this workspace (at its top, or up to three levels below it).\n[Initialize OpenSpec Here](command:lazyspec.initOpenSpec)\nIt runs openspec init in a terminal, in the project's root (and installs the OpenSpec CLI first when it is missing).\n[Open a Folder](command:vscode.openFolder)",
+        "when": "!lazyspec.hasProject"
+      },
+      {
+        "view": "lazyspec.plan",
+        "contents": "No changes yet.\n[New Change](command:lazyspec.newChange)\nA change proposes what to add, change or remove: its proposal first, then delta specs, design and tasks.",
+        "when": "lazyspec.hasProject && lazyspec.noChanges"
       }
     ],
     "commands": [
@@ -123,6 +129,11 @@
         "title": "New Change",
         "category": "LazySpec",
         "icon": "$(add)"
+      },
+      {
+        "command": "lazyspec.initOpenSpec",
+        "title": "Initialize OpenSpec Here",
+        "category": "LazySpec"
       },
       {
         "command": "lazyspec.validate",
@@ -231,6 +242,12 @@
         "title": "Undo...",
         "category": "LazySpec",
         "icon": "$(discard)"
+      },
+      {
+        "command": "lazyspec.undoAll",
+        "title": "Undo All (Since the Last Commit)...",
+        "category": "LazySpec",
+        "icon": "$(clear-all)"
       },
       {
         "command": "lazyspec.undoShow",
@@ -436,6 +453,11 @@
           "command": "lazyspec.openTui",
           "when": "(view == lazyspec.plan || view == lazyspec.scope)",
           "group": "6_open@2"
+        },
+        {
+          "command": "lazyspec.undoAll",
+          "when": "view == lazyspec.undo",
+          "group": "navigation@0"
         },
         {
           "command": "lazyspec.undoRefresh",
