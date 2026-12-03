@@ -156,7 +156,7 @@ Any Markdown file (meeting notes, a summary) as a document: `lazyspec -Export Wo
 (or `Pdf`, `Html`; its front matter: title, subtitle, toc ...); see
 [Markdown documents](tools/lazyspec/LAZYSPEC.md#markdown-documents).
 In another language: `lazyspec -Export Pdf -Language en` translates the documents with DeepL (`translation:` in
-`openspec/config.yaml`, the key in `DEEPL_AUTH_KEY`; `-Beta` for DeepL beta languages such as Croatian; an export into
+`netmedia.yaml` in the project's root - older projects: `openspec/config.yaml`; the key in `DEEPL_AUTH_KEY`; `-Beta` for DeepL beta languages such as Croatian; an export into
 Croatian is checked by Hasek/ispravi.me); `lazyspec -AddLanguage it` adds LazySpec's texts for a new language. See
 [Export in another language](tools/lazyspec/LAZYSPEC.md#export-in-another-language-deepl).
 Tests: `.\tests\Test-WordTemplate.ps1`, `.\tests\Test-DocumentTheme.ps1`, `.\tests\Test-MarkdownDocument.ps1`, `.\tests\Test-Translation.ps1`, `.\tests\Test-Search.ps1`, `.\tests\Test-Revise.ps1`, `.\tests\Test-ChangeBundles.ps1`, `.\tests\Test-Groups.ps1`, `.\tests\Test-SyncAgent.ps1`

@@ -138,6 +138,22 @@ test('export_document writes into the export folder of netmedia: exportDir', asy
   assert.match(r.text.replace(/\\/g, '/'), /\/export\/[^/]+\.html$/);
 });
 
+test('netmedia.yaml: its exportDir wins over config.yaml, and project_context shows it', async () => {
+  const file = path.join(root, 'netmedia.yaml');
+  fs.writeFileSync(file, '# Netmedia project settings\nexportDir: "docs/exports" # shared\ntranslation:\n  provider: deepl\n');
+  try {
+    assert.match(await ok('write_file', { path: 'docs/exports/plan.json', content: '{}' }), /written/);
+    assert.strictEqual(JSON.parse(await ok('list_exports', {})).folder, 'docs/exports');
+    assert.ok((await tool('write_file', { path: 'export/plan2.json', content: '{}' })).isError, 'the old folder is no longer the export folder');
+    const ctx = JSON.parse(await ok('project_context', {}));
+    assert.match(ctx['netmedia.yaml'], /exportDir: "docs\/exports"/);
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmSync(path.join(root, 'docs', 'exports'), { recursive: true, force: true });
+  }
+  assert.strictEqual(JSON.parse(await ok('list_exports', {})).folder, 'export', 'without netmedia.yaml the old setting still works');
+});
+
 test('run_tool runs the Netmedia script itself', { skip: !fs.existsSync(PLUGINS) && 'AIToolbelt is not next to this repository' }, async () => {
   const about = JSON.parse(await ok('about'));
   assert.strictEqual(about.netmediaTools['offer-prep'], 'NETMEDIA_PLUGINS');

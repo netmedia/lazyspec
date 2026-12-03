@@ -21,8 +21,9 @@ Made for product managers: refine, clarify and investigate specs with Claude, wi
 
 Prompts: **refine**, **clarify**, **investigate** (in Claude's `+` / slash menu).
 
-**The export folder** is `netmedia: exportDir:` in `openspec/config.yaml` - the one setting every Netmedia tool reads
-(`lazyspec: exportDir:` still works for older projects); default `openspec/exports/`. Spec exports, estimate
+**The export folder** is `exportDir` in `netmedia.yaml` in the project's root - the settings every Netmedia tool
+shares (older projects: `netmedia: exportDir:` or `lazyspec: exportDir:` in `openspec/config.yaml`, still read);
+default `openspec/exports/`. Spec exports, estimate
 workbooks, offers and documents all go there.
 
 The guards - the same list on every surface (Claude Code follows it through the skills):

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0
+
+- **`netmedia.yaml`**: the settings every Netmedia tool shares - the export folder (`exportDir`) and the DeepL and
+  Hasek settings (`translation:`) - are read from `netmedia.yaml` in the project's root first, on every surface
+  (the terminal UI and exports, the extension, LazySpec for Claude). The netmedia plugin writes it on the
+  ticket-process too, where there is no `openspec/`.
+- Older projects keep working: `netmedia: exportDir:`, `translation:` and `lazyspec: exportDir:` in
+  `openspec/config.yaml` are still read when `netmedia.yaml` does not set them. LazySpec writes neither block
+  into `config.yaml`.
+- A DeepL key in either file is refused (both are in git).
+- `project_context` (LazySpec for Claude) shows `netmedia.yaml` next to `openspec/config.yaml`.
+
 ## 0.9.0
 
 - **Out of date is shared with the team.** What a change's documents were written from is kept in the change's

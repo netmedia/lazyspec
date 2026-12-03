@@ -722,7 +722,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
   reg('lazyspec.export', exportMenu);
   reg('lazyspec.exportLanguage', async () => {
-    const l = await vscode.window.showQuickPick(['en', 'hr', 'de', 'nl', 'Other...'], { placeHolder: 'The export in which language (the documents translated by DeepL: translation: in openspec/config.yaml)' });
+    const l = await vscode.window.showQuickPick(['en', 'hr', 'de', 'nl', 'Other...'], { placeHolder: 'The export in which language (the documents translated by DeepL: translation: in netmedia.yaml)' });
     if (!l) { return; }
     exportLanguage = l === 'Other...' ? ((await vscode.window.showInputBox({ prompt: 'Language code (fr, it, es ...)' })) || '').trim() : l;
     if (exportLanguage) { await exportMenu(); }

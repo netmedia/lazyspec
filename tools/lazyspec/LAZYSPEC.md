@@ -353,8 +353,8 @@ with DeepL, below).
 
 `-Language <xx>` exports in that language. When the documents are written in another one (the workflow schema's
 `language:`), LazySpec translates them with DeepL: the chapters, titles and capability titles; code, LazySpec's own
-texts and the layout stay. The settings are the project's `translation:` block in `openspec/config.yaml`, shared
-with the netmedia plugin (`netmedia:translate`):
+texts and the layout stay. The settings are the project's `translation:` block in `netmedia.yaml` (the project's
+root; older projects: `openspec/config.yaml`, still read), shared with the netmedia plugin (`netmedia:translate`):
 
 ```yaml
 translation:
@@ -395,8 +395,9 @@ Tests: `.\tests\Test-Translation.ps1` (no network: `LAZYSPEC_DEEPL_FAKE`, `LAZYS
 | PDF | the same Word document, exported by Microsoft Word (Windows or macOS) | the same Netmedia document; without Word: an error (export Word instead) |
 | HTML | LazySpec itself | one file, the styles inside, in the project's [theme](#document-theme) |
 
-Written to `openspec\exports\<project>-specification-<date>.<ext>` (another folder: `lazyspec: exportDir: <path>` in
-`openspec/config.yaml`, relative to the project's root; add it to `.gitignore`, or
+Written to `openspec\exports\<project>-specification-<date>.<ext>` (another folder: `exportDir: <path>` in
+`netmedia.yaml`, relative to the project's root - older projects: `netmedia: exportDir:` or `lazyspec: exportDir:` in
+`openspec/config.yaml`; add it to `.gitignore`, or
 commit what was sent); `-Out` writes elsewhere, `-Open` opens it. In the UI (`x`) it runs in the run screen
 and opens the document when it's done.
 
@@ -529,7 +530,6 @@ lazyspec:
   client: Acme d.o.o.                      # also: subtitle, author, language
   documentTemplate: openspec/artifacts/Document template.docx   # Word and PDF on the project's template copy (see Export)
   documentTheme: openspec/artifacts/document-theme.yaml    # HTML in that look (see Export)
-  exportDir: openspec/exports              # where exports go (the default; relative to the project's root)
   titles:                                  # a capability's (or spec's) title in the export
     add-online-payments:                   # a group per change (its folder's name): for that change
       payment-checkout: Naplata narudžbe

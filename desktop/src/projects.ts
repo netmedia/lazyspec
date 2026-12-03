@@ -98,11 +98,30 @@ export function configValue(p: Project, block: string, key: string): string {
   }
   return '';
 }
-/** Where every export goes - spec exports, estimates, offers, documents: netmedia: exportDir: in
- *  openspec/config.yaml (shared by every Netmedia tool), else lazyspec: exportDir: (older projects), else
- *  openspec/exports/. Always inside the project. */
+/** A setting of netmedia.yaml in the project's root - the settings both Netmedia processes share: a top-level
+ *  "key: value" (no block), or "<block>:" then "  key: value" (flat, one level). '' when it is not there. */
+export function netmediaValue(p: Project, key: string, block = ''): string {
+  let text = '';
+  try { text = fs.readFileSync(path.join(p.root, 'netmedia.yaml'), 'utf8'); } catch { return ''; }
+  let inBlock = false;
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    if (!line.trim() || line.trimStart().startsWith('#')) { continue; }
+    if (!/^\s/.test(line)) {
+      inBlock = !!block && new RegExp(`^${block}:\\s*$`).test(line);
+      const top = block ? null : /^([A-Za-z]+):\s*(.*?)\s*(#.*)?$/.exec(line);
+      if (top && top[1] === key && top[2]) { return top[2].replace(/^(['"])(.*)\1$/, '$2'); }
+      continue;
+    }
+    const m = inBlock ? /^\s+([A-Za-z]+):\s*(.*?)\s*(#.*)?$/.exec(line) : null;
+    if (m && m[1] === key) { return m[2].replace(/^(['"])(.*)\1$/, '$2'); }
+  }
+  return '';
+}
+/** Where every export goes - spec exports, estimates, offers, documents: exportDir in netmedia.yaml (shared by
+ *  every Netmedia tool), else netmedia: exportDir: in openspec/config.yaml (older projects), else lazyspec:
+ *  exportDir: (older still), else openspec/exports/. Always inside the project. */
 export function exportDir(p: Project): string {
-  const d = configValue(p, 'netmedia', 'exportDir') || configValue(p, 'lazyspec', 'exportDir');
+  const d = netmediaValue(p, 'exportDir') || configValue(p, 'netmedia', 'exportDir') || configValue(p, 'lazyspec', 'exportDir');
   const dir = d ? path.resolve(p.root, d) : '';
   return dir && inside(p.root, dir) ? dir : path.join(p.osDir, 'exports');
 }
