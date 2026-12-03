@@ -30,8 +30,8 @@ A project's **OpenSpec** specifications and changes in **one terminal screen** â
   (`REMOVED` / `MODIFIED`), as OpenSpec wants it.
 - **Out of date**: tasks (or a design) older than the specs they're written from get `!` and what changed;
   `y` has the agent update them, or marks them as in sync.
-- **Undo** (`u`): every change to `openspec/` since the last git commit, piece by piece; undo one, or a whole
-  file.
+- **Undo** (`u`): every change to `openspec/` since the last git commit, piece by piece; undo one, a whole
+  file, the marked ones (`Space`) or everything (`A`); a synced change's out-of-date record offered back with it.
 - **Documents for the client**: PDF, Word, HTML in the company look (a theme), one spec or change, several
   changes as one, any Markdown file; written to `openspec/exports/`.
 

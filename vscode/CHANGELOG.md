@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0
+
+- **Start in a project without OpenSpec.** The sidebar's **Initialize OpenSpec Here** runs `openspec init` in a
+  terminal in the project's root (and installs the OpenSpec CLI first when it is missing, asked). The project
+  opens in the sidebar as soon as `openspec/` is there - also after a clone or a pull.
+- **The first change.** An empty Plan has a **New Change** button. After New Change (there, or the `+` in the Plan's
+  title bar) LazySpec asks how to start its proposal: **write it with the agent** (Claude Code, from your
+  description, by `openspec instructions proposal`), **start from the template** (`proposal.md` from the schema's
+  template, titled after the change, opened formatted), or later.
+- **A click on a group reads it.** In the Plan by group, clicking a group (a module, a phase) opens it in Read -
+  its changes as one - as the Read button on its row does. Its arrow still folds it.
+- **Undo several, or all.** In the Undo view select several rows (`Ctrl`/`Shift`-click) and undo them together;
+  **Undo All** (its title bar) puts everything in `openspec/` back as committed. The same in the terminal UI:
+  `Space` marks, `a` marks all, `Enter` undoes the marked, `A` undoes everything.
+- **A sync taken back fully.** Undoing a document of a change whose out-of-date record (`.lazyspec-sync.json`)
+  changed since the last commit - it was synced, or marked as in sync - offers to put the record back too, so what
+  is out of date shows again. Undo All does it by itself.
+- **Fixed: Undo in a project below its repository's top** (a monorepo's `apps/portal`, `examples/acme-portal`): the
+  pieces of a changed file were missing, and undoing a piece or a new file failed - git names files from the
+  repository's top. Both the terminal UI and the extension now name them from the project's folder.
+
 ## 0.10.0
 
 - **`netmedia.yaml`**: the settings every Netmedia tool shares - the export folder (`exportDir`) and the DeepL and

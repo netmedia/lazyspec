@@ -16,7 +16,7 @@ import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex
 import { doneSyncPrompts, saveSyncSnapshot, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
-import { HeadContent, showUndo, undo, UndoNode, UndoTree } from './undo';
+import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
 
 /** A target from a menu (a tree node), the details' buttons ({ type, root, name }), or nothing. */
 interface Ref { type: 'change' | 'spec' | 'group'; root: string; name: string; path?: string }
@@ -115,6 +115,75 @@ function runCli(p: Project, args: string[], title: string) {
   const q = (a: string) => (/^[\w./:=-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`);
   output.appendLine(`${title}: ${cli} ${args.join(' ')}`);
   t.sendText([cli, ...args].map(q).join(' '));
+}
+
+/** The OpenSpec CLI answers (openspec --version) in this folder. */
+function cliThere(root: string): boolean {
+  const cli = vscode.workspace.getConfiguration('lazyspec').get<string>('openspec', 'openspec');
+  try { return cp.spawnSync(cli, ['--version'], { cwd: root, shell: true, timeout: 20000, windowsHide: true }).status === 0; }
+  catch { return false; }
+}
+
+/** A workspace without openspec/: openspec init in a terminal there (it asks its own questions); the OpenSpec
+ *  CLI installed first when it is missing (asked). The project opens in the sidebar when openspec/ appears. */
+async function initOpenSpec() {
+  const folders = vscode.workspace.workspaceFolders || [];
+  if (!folders.length) { await vscode.commands.executeCommand('vscode.openFolder'); return; }
+  const root = folders.length === 1 ? folders[0].uri.fsPath
+    : (await vscode.window.showQuickPick(folders.map(f => ({ label: f.name, description: f.uri.fsPath, root: f.uri.fsPath })), { placeHolder: 'Initialize OpenSpec in which folder? (the project\'s root)' }))?.root;
+  if (!root) { return; }
+  const cli = vscode.workspace.getConfiguration('lazyspec').get<string>('openspec', 'openspec');
+  const lines: string[] = [];
+  if (!cliThere(root)) {
+    const ok = await vscode.window.showInformationMessage('The OpenSpec CLI is not installed.', { modal: true, detail: 'Install it (npm install -g @fission-ai/openspec, needs Node.js), then run openspec init in a terminal?' }, 'Install and Initialize');
+    if (!ok) { return; }
+    lines.push('npm install -g @fission-ai/openspec');
+  }
+  lines.push(`${cli} init`);
+  const t = vscode.window.createTerminal({ name: 'OpenSpec init', cwd: root });
+  t.show();
+  lines.forEach(l => t.sendText(l));
+  output.appendLine(`Initialize OpenSpec in ${root}: ${lines.join('; ')}`);
+  void vscode.window.showInformationMessage('openspec init asks in the terminal which AI tools to set up (choose at least one with Space, e.g. Claude Code, then Enter). LazySpec shows the project as soon as openspec/ is there.');
+}
+
+/** After New Change: once the CLI has made the folder, the proposal - written by the agent from a description,
+ *  started from the schema's template, or later. */
+async function afterNewChange(p: Project, name: string) {
+  const dir = path.join(p.root, 'openspec', 'changes', name);
+  for (let i = 0; i < 60 && !fs.existsSync(dir); i++) { await new Promise(r => setTimeout(r, 500)); }
+  if (!fs.existsSync(dir)) { return; }
+  const pick = await vscode.window.showQuickPick([
+    { label: '$(sparkle) Write the proposal with the agent', description: 'Claude Code writes it from your description, by the project\'s schema', v: 'agent' },
+    { label: '$(file-text) Start from the template', description: 'proposal.md from the schema\'s template, to fill in', v: 'template' },
+    { label: 'Later', description: 'the change stays a draft', v: 'later' },
+  ], { placeHolder: `${name}: its proposal`, title: 'LazySpec: New Change', ignoreFocusOut: true });
+  if (pick?.v === 'agent') {
+    const what = await vscode.window.showInputBox({ prompt: `${name}: what is it about? The problem, what should change, for whom - a few sentences.`, ignoreFocusOut: true });
+    if (!what?.trim()) { return; }
+    const prompt = [
+      `Write the proposal of the OpenSpec change "${name}" in openspec/changes/${name}/.`,
+      '1. Read openspec/config.yaml (its context and rules) and the main specs in openspec/specs/ the change touches.',
+      `2. Run \`openspec instructions proposal --change ${name}\` and follow its instructions and template; write the file it names.`,
+      '3. What the change is about, in the words of the person who asked:',
+      '', what.trim(), '',
+      `4. Run \`openspec validate ${name} --strict\` and fix what it reports. Write only the proposal: the other documents come after it is approved.`,
+    ].join('\n');
+    await agentTask(p, `Proposal for ${name}`, `proposal-${name}`, prompt);
+  } else if (pick?.v === 'template') {
+    const cli = vscode.workspace.getConfiguration('lazyspec').get<string>('openspec', 'openspec');
+    const r = cp.spawnSync(cli, ['instructions', 'proposal', '--change', name, '--json'], { cwd: p.root, shell: true, encoding: 'utf8', timeout: 30000, windowsHide: true });
+    let file = '', template = '';
+    try { const j = JSON.parse(r.stdout); template = j.template || ''; file = j.resolvedOutputPath || path.join(dir, j.outputPath || 'proposal.md'); }
+    catch { output.appendLine(`openspec instructions proposal --change ${name}: ${r.stderr || r.stdout}`); }
+    if (!template) { void vscode.window.showWarningMessage('The OpenSpec CLI gave no proposal template (see the LazySpec output).'); return; }
+    if (!path.isAbsolute(file)) { file = path.join(p.root, file); }
+    // The change's title comes from the first heading: "# Proposal: Add wishlist", not the template's bare "# Proposal".
+    const title = name.replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, ch => ch.toUpperCase());
+    const text = template.replace(/^# ([^:\n]+)$/m, (_m, h: string) => `# ${h.trim()}: ${title}`);
+    if (!fs.existsSync(file)) { fs.writeFileSync(file, text.endsWith('\n') ? text : text + '\n', 'utf8'); }
+    await openDocument(file, 'formatted');
+  }
 }
 
 // --- export -----------------------------------------------------------------------------------------------
@@ -538,6 +607,7 @@ function reload() {
   }
   void vscode.commands.executeCommand('setContext', 'lazyspec.hasGroups', projects.some(p => p.grouping));
   void vscode.commands.executeCommand('setContext', 'lazyspec.hasProject', projects.length > 0);
+  void vscode.commands.executeCommand('setContext', 'lazyspec.noChanges', projects.length > 0 && projects.every(p => !p.changes.some(c => !c.archived)));
   void vscode.commands.executeCommand('setContext', 'lazyspec.hasStale', projects.some(p => p.changes.some(c => !c.archived && staleOf(p, c)?.length)));
   plan.refresh();
   scope.refresh();
@@ -628,7 +698,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   status.command = 'workbench.view.extension.lazyspec';
   planView = vscode.window.createTreeView('lazyspec.plan', { treeDataProvider: plan, showCollapseAll: true, canSelectMany: true });
   scopeView = vscode.window.createTreeView('lazyspec.scope', { treeDataProvider: scope, showCollapseAll: true, canSelectMany: true });
-  undoView = vscode.window.createTreeView('lazyspec.undo', { treeDataProvider: undoTree });
+  undoView = vscode.window.createTreeView('lazyspec.undo', { treeDataProvider: undoTree, canSelectMany: true });
   const watchers: vscode.FileSystemWatcher[] = [];
   const watch = () => {
     watchers.splice(0).forEach(w => w.dispose());
@@ -639,8 +709,16 @@ export function activate(context: vscode.ExtensionContext): Api {
     }
   };
   watch();
+  // A project that appears (openspec init, a clone, a pull): open it in the sidebar.
+  const appears = vscode.workspace.createFileSystemWatcher('**/openspec/*', false, true, true);
+  appears.onDidCreate(u => {
+    const root = path.dirname(path.dirname(u.fsPath));
+    if (projects.some(p => p.root === root) || !Project.isProject(root)) { return; }
+    projects = findProjects(); watch(); reload();
+  });
+  context.subscriptions.push(appears);
 
-  const reg = (id: string, fn: (...a: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
+  const reg =(id: string, fn: (...a: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
   const fileOf = (n?: Node | vscode.Uri) => (n instanceof vscode.Uri ? n.fsPath : n && 'kind' in n ? docFile(n) : vscode.window.activeTextEditor?.document.uri.fsPath || '');
   reg('lazyspec.refresh', () => { projects = findProjects(); watch(); reload(); });
   reg('lazyspec.openFile', (file: string, line = 0) => openFile(file, line));
@@ -700,7 +778,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.agentStop', () => stopAgent());
   reg('lazyspec.undoRefresh', () => reload());
   reg('lazyspec.undoShow', (n: UndoNode) => showUndo(n));
-  reg('lazyspec.undoItem', async (n?: UndoNode) => { const x = n || undoView.selection[0]; if (x && await undo(x)) { reload(); } });
+  reg('lazyspec.undoItem', async (n?: UndoNode, ns?: UndoNode[]) => {
+    // Several selected (Ctrl/Shift-click): all of them; else the row clicked, or the selected one.
+    const xs = ns && ns.length > 1 ? ns : n ? [n] : [...undoView.selection];
+    if (xs.length && await undoNodes(xs)) { reload(); }
+  });
+  reg('lazyspec.undoAll', async (arg?: { root?: string }) => { const p = await pickProject(arg); if (p && await undoAll(p)) { reload(); } });
   reg('lazyspec.newChange', async (arg?: { root?: string }) => {
     const p = await pickProject(arg);
     if (!p) { return; }
@@ -708,8 +791,9 @@ export function activate(context: vscode.ExtensionContext): Api {
       prompt: 'New change: its name (kebab-case)', placeHolder: 'add-user-login',
       validateInput: v => (/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v.trim()) ? undefined : 'kebab-case: lowercase words with hyphens'),
     });
-    if (name) { runCli(p, ['new', 'change', name.trim()], 'New change'); }
+    if (name) { runCli(p, ['new', 'change', name.trim()], 'New change'); await afterNewChange(p, name.trim()); }
   });
+  reg('lazyspec.initOpenSpec', initOpenSpec);
   reg('lazyspec.validate', async (arg?: { root?: string }) => { const p = await pickProject(arg); if (p) { runCli(p, ['validate', '--all', '--strict', '--no-interactive'], 'Validate'); } });
   reg('lazyspec.archive', async (arg?: unknown) => {
     let t = targetOf(arg);

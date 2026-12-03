@@ -145,7 +145,12 @@ documents the agent was asked to update count as they are now. So:
 
 **Undo** (`u`) — every change to `openspec/` since the last git commit (yours, LazySpec's or the agent's), by
 file and by piece (a removed task, a changed requirement ...), the selected piece shown. `Enter` undoes the
-piece; on a file's row, the whole file as committed (a new file: deleted). A commit empties it. Needs git.
+piece; on a file's row, the whole file as committed (a new file: deleted). Several at once: `Space` marks a row,
+`a` marks all or none, `Enter` undoes the marked; `A` undoes everything (each asked once). A change's out-of-date
+record (`.lazyspec-sync.json`, below) isn't in the list: when you undo a document of a change whose record changed
+since the last commit (it was synced, or marked as in sync), LazySpec offers to put the record back too, so what is
+out of date shows again; `A` does it by itself. The list is what differs from the last commit: a commit empties it,
+nothing else does. Needs git.
 
 **Shared with the team** — the notes are kept in each change's folder (`openspec/changes/<change>/.lazyspec-sync.json`)
 and committed with the change. Whoever pulls a change that was updated - or marked as in sync - sees it in sync too,
@@ -225,7 +230,7 @@ the document, `Enter` read.
 | Changes as one | `↑` `↓` select · `Space` mark (a saved whole: its changes) · `a` all, none · `Enter` go on (a saved whole: read it; else a title, save it?, then Read) · `d` remove a saved whole · `Esc` cancel |
 | Find | type the search · `↑` `↓` `PgUp` `PgDn` select · `Tab` all, tasks, open tasks, requirements, scenarios, sections · `Shift+Tab` the document (all, proposal, specs, design, tasks ...) · `Ctrl+U` undo · `Ctrl+Y` out of date · `Enter` open in Read, at it · `→` into the results: `Space` mark · `a` all · `g` its group · `Del` delete · `Enter` the marked: delete, change, write again, unmark · `←`/`Esc` back to typing · `Esc` back |
 | Edit (Enter on an item in Read) | type · `↑` `↓` `←` `→` `Home` `End` move · `Enter` new line · `Backspace` `Del` · `Ctrl+S` save · `Esc` cancel |
-| Undo | `↑` `↓` `PgUp` `PgDn` `Home` `End` select · `Enter` undo it (asked first) · `r` refresh · `Esc` back |
+| Undo | `↑` `↓` `PgUp` `PgDn` `Home` `End` select · `Enter` undo it, or the marked (asked first) · `Space` mark · `a` all / none · `A` undo all · `r` refresh · `Esc` back |
 | Run | `PgUp` `PgDn` `Home` `End` scroll · `Esc` stop (asked first); when done `Enter`/`Esc` back |
 
 ## What the actions run

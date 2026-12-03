@@ -12,7 +12,7 @@ import { Entry, Project, searchIndex } from '../src/model';
 import {
   blockEnd, doneSyncPrompts, hunkSummary, itemBlock, newModifyChange, removeEntries, revisionPrompt, saveSyncSnapshot,
   savePrompt, setConfigBundle, setConfigValue, setInSync, setInSyncFromFile, setTaskText, syncPrompt, syncState, undoFile,
-  undoHunk, undoRows, writeItemEdit, syncPromptMany,
+  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord,
 } from '../src/ops';
 
 const repo = path.resolve(__dirname, '..', '..', '..');
@@ -319,4 +319,68 @@ test('undo: the files changed since the commit, a piece undone, a new file delet
     assert.strictEqual(read(tasks).replace(/\r/g, ''), original.replace(/\r/g, ''), 'as committed (its line ends as git checks it out)');
     assert.deepStrictEqual(undoRows(dir), []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('undo several, undo all, and a change\'s out-of-date record back with it', () => {
+  const dir = copyDemo();
+  const g = (...a: string[]) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...a], { cwd: dir, stdio: 'ignore' });
+  try {
+    const change = path.join(dir, 'openspec', 'changes', '01-add-user-signup');
+    setInSync(load(dir), load(dir).changes.find(c => c.name === '01-add-user-signup')!);
+    g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'start');
+    const tasks = path.join(change, 'tasks.md');
+    const record = path.join(change, '.lazyspec-sync.json');
+    const original = read(tasks).replace(/\r/g, '');
+    const recorded = read(record);
+    // Two pieces of one file, and a new file; the change marked as in sync again (its record changes).
+    let p = load(dir);
+    removeEntries(p, [entry(p, 'task', '1.4 Nightly removal of unverified accounts'), entry(p, 'task', '3.2 Test the e-mail in the common mail clients')]);
+    fs.writeFileSync(path.join(change, 'notes.md'), '# Notes\n');
+    fs.writeFileSync(record, recorded.replace(/"self": "[0-9A-F]+"/, '"self": "0000000000000000"'));
+    let rows = undoRows(dir)!;
+    assert.ok(!rows.some(r => r.rel.endsWith('.lazyspec-sync.json')), 'the record is not in the list');
+    assert.deepStrictEqual(changedSyncRecords(dir, rows.map(r => r.rel)), ['openspec/changes/01-add-user-signup/.lazyspec-sync.json']);
+    assert.deepStrictEqual(changedSyncRecords(dir, ['openspec/specs/user-accounts/spec.md']), [], 'not for a file outside the change');
+    // Both pieces at once (bottom up), the new file with them.
+    const f = rows.find(r => r.rel.endsWith('tasks.md'))!;
+    assert.deepStrictEqual(undoMany(dir, rows.filter(r => r.kind === 'new'), f.hunks), []);
+    assert.strictEqual(read(tasks).replace(/\r/g, ''), original, 'both pieces undone');
+    assert.ok(!fs.existsSync(path.join(change, 'notes.md')), 'the new file deleted');
+    undoSyncRecord(dir, 'openspec/changes/01-add-user-signup/.lazyspec-sync.json');
+    assert.strictEqual(read(record).replace(/\r/g, ''), recorded.replace(/\r/g, ''), 'the record as committed (its line ends as git checks it out)');
+    assert.deepStrictEqual(changedSyncRecords(dir), []);
+    // Undo all: every file back, a new change (folder and record) gone.
+    p = load(dir);
+    removeEntries(p, [entry(p, 'task', '1.4 Nightly removal of unverified accounts')]);
+    fs.mkdirSync(path.join(dir, 'openspec', 'changes', '04-new'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'openspec', 'changes', '04-new', 'proposal.md'), '# Proposal: New\n');
+    fs.writeFileSync(path.join(dir, 'openspec', 'changes', '04-new', '.lazyspec-sync.json'), '{}');
+    rows = undoRows(dir)!;
+    assert.deepStrictEqual(undoMany(dir, rows, []), []);
+    for (const r of changedSyncRecords(dir)) { undoSyncRecord(dir, r); }
+    assert.deepStrictEqual(undoRows(dir), []);
+    assert.ok(!fs.existsSync(path.join(dir, 'openspec', 'changes', '04-new')), 'the new change gone');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('undo in a project below its repository\'s top (apps/portal): its pieces found and undone', () => {
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-mono-'));
+  const g = (...a: string[]) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...a], { cwd: top, stdio: 'ignore' });
+  try {
+    const dir = path.join(top, 'apps', 'portal');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.cpSync(demo, dir, { recursive: true, filter: (s: string) => !s.endsWith('.lazyspec-sync.json') });
+    g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'start');
+    const tasks = path.join(dir, 'openspec', 'changes', '01-add-user-signup', 'tasks.md');
+    const original = read(tasks).replace(/\r/g, '');
+    const p = load(dir);
+    removeEntries(p, [entry(p, 'task', '1.4 Nightly removal of unverified accounts')]);
+    const rows = undoRows(dir)!;
+    const f = rows.find(r => r.rel.endsWith('tasks.md'))!;
+    assert.strictEqual(f.rel, 'openspec/changes/01-add-user-signup/tasks.md', 'from the project\'s folder, not the repository\'s top');
+    assert.strictEqual(f.hunks.length, 1, 'its piece found');
+    undoHunk(dir, f.hunks[0]);
+    assert.strictEqual(read(tasks).replace(/\r/g, ''), original);
+    assert.deepStrictEqual(undoRows(dir), []);
+  } finally { fs.rmSync(top, { recursive: true, force: true }); }
 });

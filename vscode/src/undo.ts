@@ -4,7 +4,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Project } from './model';
-import { git, Hunk, hunkSummary, undoFile, UndoFile, undoHunk, undoRows } from './ops';
+import { changedSyncRecords, git, Hunk, hunkSummary, undoFile, UndoFile, undoHunk, undoMany, undoRows, undoSyncRecord } from './ops';
 
 export type UndoNode =
   | { kind: 'project'; project: Project; files: UndoFile[] }
@@ -93,6 +93,48 @@ export async function undo(n: UndoNode): Promise<boolean> {
   if (!ok) { return false; }
   try {
     if (n.kind === 'hunk') { undoHunk(n.project.root, n.hunk); } else { undoFile(n.project.root, n.file); }
-    return true;
   } catch (e) { void vscode.window.showErrorMessage(`Not undone: ${(e as Error).message}`); return false; }
+  await offerSyncRecords(n.project, [n.file.rel]);
+  return true;
+}
+/** Several rows undone together (asked once): whole files, and the pieces of the others. */
+export async function undoNodes(nodes: UndoNode[]): Promise<boolean> {
+  const rows = nodes.filter((n): n is Extract<UndoNode, { kind: 'file' | 'hunk' }> => n.kind === 'file' || n.kind === 'hunk');
+  if (rows.length <= 1) { return rows.length ? undo(rows[0]) : false; }
+  const files = rows.filter(n => n.kind === 'file');
+  const pieces = rows.filter(n => n.kind === 'hunk' && !files.some(f => f.project === n.project && f.file.rel === n.file.rel));
+  const what = [files.length ? `${files.length} file${files.length === 1 ? '' : 's'} back as committed (new ones deleted)` : '', pieces.length ? `${pieces.length} piece${pieces.length === 1 ? '' : 's'}` : ''].filter(x => x).join(' and ');
+  const ok = await vscode.window.showWarningMessage(`Undo ${what}?`, { modal: true }, 'Undo');
+  if (!ok) { return false; }
+  const errors: string[] = [];
+  for (const project of new Set(rows.map(n => n.project))) {
+    const mine = rows.filter(n => n.project === project);
+    errors.push(...undoMany(project.root, mine.filter(n => n.kind === 'file').map(n => n.file), mine.flatMap(n => (n.kind === 'hunk' ? [n.hunk] : []))));
+  }
+  if (errors.length) { void vscode.window.showErrorMessage(`Not all undone: ${errors.join('; ')}`); }
+  for (const project of new Set(rows.map(n => n.project))) { await offerSyncRecords(project, rows.filter(n => n.project === project).map(n => n.file.rel)); }
+  return true;
+}
+/** Every file of openspec/ back as committed, new ones deleted, and the changes' out-of-date records too (asked once). */
+export async function undoAll(project: Project): Promise<boolean> {
+  const rows = undoRows(project.root);
+  if (rows === null) { void vscode.window.showInformationMessage('Undo needs git: this project is not a git repository.'); return false; }
+  const records = changedSyncRecords(project.root);
+  if (!rows.length && !records.length) { void vscode.window.showInformationMessage('Nothing changed in openspec/ since the last commit.'); return false; }
+  const ok = await vscode.window.showWarningMessage(`Undo everything in openspec/ since the last commit? ${rows.length} file${rows.length === 1 ? '' : 's'}${records.length ? `, and ${records.length} change${records.length === 1 ? '\'s' : 's\''} out-of-date record${records.length === 1 ? '' : 's'}` : ''}.`, { modal: true, detail: 'Changed files go back as committed, new ones are deleted. Only a commit keeps work from this.' }, 'Undo All');
+  if (!ok) { return false; }
+  const errors = undoMany(project.root, rows, []);
+  for (const r of changedSyncRecords(project.root)) { try { undoSyncRecord(project.root, r); } catch (e) { errors.push((e as Error).message); } }
+  if (errors.length) { void vscode.window.showErrorMessage(`Not all undone: ${errors.join('; ')}`); }
+  return true;
+}
+/** After an undo in a change: its out-of-date record changed since the last commit too (a sync, or marked as in
+ *  sync)? Then offer it back, so what is out of date shows again. */
+async function offerSyncRecords(project: Project, rels: string[]) {
+  const records = changedSyncRecords(project.root, rels);
+  if (!records.length) { return; }
+  const names = records.map(r => r.split('/')[2]).join(', ');
+  const ok = await vscode.window.showInformationMessage(`${names}: marked as in sync since the last commit. Put the out-of-date record back too, so what is out of date shows again?`, 'Put It Back', 'Keep It');
+  if (ok !== 'Put It Back') { return; }
+  for (const r of records) { try { undoSyncRecord(project.root, r); } catch (e) { void vscode.window.showErrorMessage(`Not undone: ${(e as Error).message}`); } }
 }

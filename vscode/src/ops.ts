@@ -555,15 +555,25 @@ export function git(root: string, args: string[]): { code: number; out: string }
 export interface Hunk { rel: string; oldStart: number; newStart: number; lines: string[] }
 export interface UndoFile { rel: string; kind: 'changed' | 'new' | 'deleted'; hunks: Hunk[] }
 /** Every file changed in openspec/ (not the exports) and its pieces (hunks of the diff against HEAD); null: no git. */
+/** The project's folder within its git repository ('' at the top, 'apps/portal/' below it): git status names files
+ *  from the repository's top, the project's commands from the project's folder. */
+function gitPrefix(root: string): string {
+  const r = git(root, ['rev-parse', '--show-prefix']);
+  return r.code === 0 ? r.out.trim() : '';
+}
+/** A path git status gave (from the repository's top), from the project's folder. */
+function fromTop(prefix: string, rel: string): string { return prefix && rel.startsWith(prefix) ? rel.slice(prefix.length) : rel; }
 export function undoRows(root: string): UndoFile[] | null {
   const st = git(root, ['status', '--porcelain=v1', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports', ':(exclude,glob)openspec/changes/**/' + CHANGE_SYNC_FILE]);
   if (st.code !== 0) { return null; }
+  const prefix = gitPrefix(root);
   const files: UndoFile[] = [];
   for (const line of st.out.replace(/\r/g, '').split('\n').filter(l => l.length > 3)) {
     const code = line.slice(0, 2);
     let rel = line.slice(3).replace(/^"|"$/g, '');
     const mv = / -> (.+)$/.exec(rel);
     if (mv) { rel = mv[1]; }
+    rel = fromTop(prefix, rel);
     const kind: UndoFile['kind'] = code === '??' || code.includes('A') ? 'new' : code.includes('D') ? 'deleted' : 'changed';
     const f: UndoFile = { rel, kind, hunks: [] };
     files.push(f);
@@ -623,4 +633,30 @@ export function undoFile(root: string, f: UndoFile) {
     return;
   }
   if (git(root, ['checkout', 'HEAD', '--', f.rel]).code !== 0) { throw new Error(`git couldn't put ${f.rel} back`); }
+}
+/** Several files and pieces undone together: the whole files, then the other pieces of each file from the bottom
+ *  up (so the others' places stay right). What could not be undone, one message each. */
+export function undoMany(root: string, files: UndoFile[], hunks: Hunk[]): string[] {
+  const errors: string[] = [];
+  const whole = new Set(files.map(f => f.rel));
+  for (const f of files) { try { undoFile(root, f); } catch (e) { errors.push((e as Error).message); } }
+  const rest = hunks.filter(h => !whole.has(h.rel)).sort((a, b) => (a.rel === b.rel ? b.newStart - a.newStart : a.rel.localeCompare(b.rel)));
+  for (const h of rest) { try { undoHunk(root, h); } catch (e) { errors.push((e as Error).message); } }
+  return errors;
+}
+/** The changes' out-of-date records (.lazyspec-sync.json, not in the undo list: LazySpec's own) changed since the
+ *  last commit - of the changes these files are in, or (no files given) of every change. */
+export function changedSyncRecords(root: string, rels?: string[]): string[] {
+  const st = git(root, ['status', '--porcelain=v1', '--untracked-files=all', '--', ':(glob)openspec/changes/*/' + CHANGE_SYNC_FILE]);
+  if (st.code !== 0) { return []; }
+  // Changed only: a new record is LazySpec's first look at a change, not a sync to take back.
+  const prefix = gitPrefix(root);
+  const changed = st.out.replace(/\r/g, '').split('\n').filter(l => l.length > 3 && l[0] !== '?' && !l.slice(0, 2).includes('A')).map(l => fromTop(prefix, l.slice(3).replace(/^"|"$/g, '')));
+  if (!rels) { return changed; }
+  const changes = new Set(rels.map(r => /^openspec\/changes\/([^/]+)\//.exec(r.replace(/\\/g, '/'))?.[1]).filter((c): c is string => !!c && c !== 'archive'));
+  return changed.filter(r => changes.has(r.split('/')[2]));
+}
+/** A change's out-of-date record back as committed: what is out of date shows again. */
+export function undoSyncRecord(root: string, rel: string) {
+  if (git(root, ['checkout', 'HEAD', '--', rel]).code !== 0) { throw new Error(`git couldn't put ${rel} back`); }
 }

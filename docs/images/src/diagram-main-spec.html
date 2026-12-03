@@ -1,0 +1,64 @@
+<!-- Source of ../diagram-main-spec.png. Render: python <netmedia-document>/scripts/render_images.py docs/images/src --only diagram-main-spec --out docs/images -->
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="render-size" content="1344x620">
+<style>
+  body { margin: 0; background: #fff; }
+  text { font-family: "Segoe UI", sans-serif; fill: #0b0b0b; }
+  .title { font-size: 26px; font-weight: 600; }
+  .name { font-size: 21px; font-weight: 600; }
+  .sub { font-size: 18px; fill: #52514e; }
+  .lbl { font-size: 17px; fill: #52514e; }
+  .box { fill: #fff; stroke: #c3c2b7; stroke-width: 2; }
+  .hi { fill: #e5effa; stroke: #2a78d6; stroke-width: 2.5; }
+  .ln { stroke: #c3c2b7; stroke-width: 2; fill: none; }
+  .dash { stroke-dasharray: 7 6; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="620" viewBox="0 0 1344 620">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c3c2b7"/>
+    </marker>
+  </defs>
+
+  <text class="title" x="40" y="52">A main spec changes only when a change that says so is archived</text>
+
+  <rect class="box" x="40" y="100" width="300" height="120" rx="12"/>
+  <text class="name" x="190" y="142" text-anchor="middle">Edit or delete</text>
+  <text class="sub" x="190" y="174" text-anchor="middle">a requirement or scenario</text>
+  <text class="sub" x="190" y="200" text-anchor="middle">in openspec/specs/</text>
+
+  <path class="ln" d="M340,160 L420,160" marker-end="url(#a)"/>
+
+  <polygon points="560,84 700,160 560,236 420,160" fill="#fff" stroke="#c3c2b7" stroke-width="2"/>
+  <text class="sub" x="560" y="154" text-anchor="middle" style="fill:#0b0b0b">Through a</text>
+  <text class="sub" x="560" y="180" text-anchor="middle" style="fill:#0b0b0b">change?</text>
+
+  <!-- yes -->
+  <path class="ln" d="M700,160 L780,160" marker-end="url(#a)"/>
+  <text class="lbl" x="712" y="148">yes</text>
+  <rect class="hi" x="782" y="100" width="522" height="120" rx="12"/>
+  <text class="name" x="1043" y="142" text-anchor="middle">New change: MODIFIED or REMOVED</text>
+  <text class="sub" x="1043" y="174" text-anchor="middle">the whole requirement as edited, a proposal, a task</text>
+  <text class="sub" x="1043" y="200" text-anchor="middle">(remove-from-specs-&lt;date&gt; for deletions)</text>
+
+  <path class="ln" d="M1043,220 L1043,290" marker-end="url(#a)"/>
+
+  <rect class="box" x="782" y="292" width="522" height="100" rx="12"/>
+  <text class="name" x="1043" y="332" text-anchor="middle">Validate, review, merge</text>
+  <text class="sub" x="1043" y="364" text-anchor="middle">the main spec is still as it was</text>
+
+  <path class="ln" d="M1043,392 L1043,462" marker-end="url(#a)"/>
+
+  <rect class="hi" x="782" y="464" width="522" height="110" rx="12"/>
+  <text class="name" x="1043" y="506" text-anchor="middle">Archive the change</text>
+  <text class="sub" x="1043" y="538" text-anchor="middle">its delta is applied to openspec/specs/</text>
+
+  <!-- no -->
+  <path class="ln dash" d="M560,236 L560,462" marker-end="url(#a)"/>
+  <text class="lbl" x="574" y="300">no (terminal UI, VS Code)</text>
+  <rect class="box dash" x="330" y="464" width="420" height="110" rx="12"/>
+  <text class="name" x="540" y="506" text-anchor="middle">Directly, in place</text>
+  <text class="sub" x="540" y="538" text-anchor="middle">only when you choose it; Claude never does</text>
+</svg>
+</body></html>

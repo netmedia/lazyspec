@@ -95,10 +95,12 @@ pull request.
 | Find by task number, item id, words, group | ✓ | ✓ | ✓ (`find`) |
 | Edit one item, tick a task, delete | ✓ | ✓ (formatted editor) | ✓ (`edit_document`, `tick_task`, `remove_items`) |
 | Main spec changed through a change | ✓ | ✓ | ✓ (`change_spec_requirement`, `remove_items`) |
-| Write a new change and its documents | `n`, then your editor | New Change, then the editor | ✓ (`new_change`, `instructions`, `write_document`) |
+| Initialize OpenSpec in a project | `openspec init` yourself | ✓ (Initialize OpenSpec Here) | - (`netmedia:openspec-init` in Claude Code) |
+| Write a new change and its documents | `n`, then your editor | New Change, then the agent or the template | ✓ (`new_change`, `instructions`, `write_document`) |
 | Out of date: see, update, mark in sync | ✓ (agent: Claude Code) | ✓ (agent: Claude Code) | ✓ (Claude updates them itself) |
 | Hand an item to the agent | ✓ | ✓ | - (Claude is the agent) |
-| Undo since the last commit | ✓ | ✓ | ✓ (`undo_list`, `undo`) |
+| Undo since the last commit: a piece, a file | ✓ | ✓ | ✓ (`undo_list`, `undo`) |
+| Undo several or all; a sync's record back with it | ✓ (`Space`, `a`, `A`) | ✓ (select, Undo All) | - |
 | Validate, archive | ✓ | ✓ | ✓ |
 | Changes as one, saved bundles | ✓ | ✓ | Export by bundle key |
 | Export PDF, Word, HTML; Markdown; another language | ✓ | ✓ | ✓ (`export_document`) |
@@ -285,6 +287,36 @@ The screenshots below come from LazySpec 0.10.0 itself, run on the made-up demo 
 
 ![Read screen showing a change's tasks](images/screen-read-tasks.png)
 
+**Help (`?`):** every key of every screen, the version and the links.
+
+![Help: the keys of every screen](images/screen-help.png)
+
+### Prompts and choices
+
+Every question LazySpec asks appears in the bottom line of the screen. `←` `→` choose, `Enter` takes the chosen
+one, the letter shown in the bottom line takes it at once, `Esc` cancels.
+
+| Prompt | When | Choices |
+| --- | --- | --- |
+| Export the specification as | `x` on Home | PDF, Word, HTML |
+| What goes in | After the format, with active changes | Specs only, Specs + the plan, Chosen changes as one |
+| For whom | Then | For the client (scenarios as sentences), Technical (as written) |
+| New change | `n` | The name, kebab-case |
+| Archive `<change>`? | `A` | Yes, No (open tasks are counted first) |
+| Delete `<item>`? | `Del` in Read or Find | Yes, No |
+| Edit a main spec | `Enter` on a requirement or scenario of `openspec/specs/` | Through a change (`MODIFIED`), Directly |
+| The agent | `a` on an item | Change it (your note), Write it again (from the specs) |
+| How to run the agent | Each time work goes to Claude Code | Here, In the background, Save the prompt |
+| Out of date | `y` on a change with `!` | Update them (the agent), Mark them as in sync |
+| Watch for this in this project? | The first time a change is out of date | Yes, watch; No (`lazyspec: syncCheck:`) |
+| Marked items | `Enter` in Find with items marked | Delete them, Change them (the agent), Write them again (the agent), Unmark them |
+| Changes as one | `Enter` in Changes as one | The title, then Save the bundle or Not now |
+| Undo this piece / file? | `Enter` in Undo | Yes, No |
+| Undo the marked? | `Enter` in Undo with rows marked | Yes, No (the count of files and pieces) |
+| Undo everything? | `A` in Undo | Yes, No (the count of files and out-of-date records) |
+| Put the out-of-date record back too? | After an undo in a change that was synced since the last commit | Yes, No |
+| Stop? | `Esc` while the CLI or an export runs | Yes, No |
+
 ### Keys
 
 | Screen | Keys |
@@ -294,7 +326,7 @@ The screenshots below come from LazySpec 0.10.0 itself, run on the made-up demo 
 | Changes as one | `↑` `↓` select · `Space` mark · `a` all/none · `Enter` continue · `d` remove saved bundle · `Esc` cancel |
 | Find | type · `↑` `↓` select · `Tab` all / tasks / open tasks / requirements / scenarios / sections · `Shift+Tab` the document · `Enter` open in Read · `→` mark (`Space`, `a`, `g`), then `Del` delete or `Enter` delete / change / write again · `Esc` back |
 | Edit | type · arrows `Home` `End` move · `Enter` new line · `Ctrl+S` save · `Esc` cancel |
-| Undo | `↑` `↓` select · `Enter` undo it · `r` refresh · `Esc` back |
+| Undo | `↑` `↓` select · `Enter` undo it (or the marked) · `Space` mark · `a` all / none · `A` undo all · `r` refresh · `Esc` back |
 | Run | `PgUp` `PgDn` `Home` `End` scroll · `Esc` stop (asked first); when done `Enter`/`Esc` back |
 
 The screen refreshes by itself when files under `openspec/` change, whether from your editor, git or an agent.
@@ -321,11 +353,18 @@ LazySpec refreshes as files change, so you can keep it open through every step; 
 4. `o` cycles sort (name A–Z, Z–A, recently modified); `/` filters; `.` shows archived changes; `p`, `s`, `d` jump to the plan, the scope and the details; `h` goes back to the document last read.
 5. `z` widens the details pane for a long summary.
 
+![z: the details over the whole width](images/screen-zoom.png)
+
+![/ filters the lists as you type](images/screen-filter.png)
+
 ### 2. Start a new change
 
 **When:** a new feature, fix or refactor needs a spec before code.
 
 1. Home, `n`, type the name (spaces become `-`, e.g. `add-user-signup`).
+
+   ![n asks the new change's name](images/screen-new-change.png)
+
 2. LazySpec runs `openspec new change <name>` and shows the output.
 3. The change appears in Plan as `○` draft. `e` opens its proposal in `$VISUAL`/`$EDITOR`, else VS Code.
 4. Number changes (`01-...`, `02-...`) if you want the Plan list in delivery order.
@@ -353,6 +392,8 @@ LazySpec refreshes as files change, so you can keep it open through every step; 
 1. Home, `v` — runs `openspec validate --all --strict --no-interactive`.
 2. Fix anything marked `✗`, then `v` again.
 
+![The run screen: the OpenSpec CLI's validation, every change and spec passed](images/screen-validate.png)
+
 ### 6. Archive a finished change
 
 **When:** the change is implemented and merged.
@@ -360,6 +401,8 @@ LazySpec refreshes as files change, so you can keep it open through every step; 
 1. Select it, `A` (`Shift+A`). LazySpec asks first and shows the open task count.
 2. It runs `openspec archive <change> --yes`: delta specs merge into `openspec/specs`, the folder moves to `changes/archive/<date>-<name>/`.
 3. Commit the result.
+
+![A asks before it archives a change](images/screen-archive.png)
 
 ### Exports at a glance
 
@@ -379,6 +422,8 @@ Scenarios 7 to 11 are all the same pipeline: the UI asks the options in order, t
 Every export has a cover and a contents; in PDF the contents shows page numbers with dot leaders, as Word's does. Tables get column widths from their content: short columns as wide as their longest word or identifier, the rest to the longest text, the same in PDF, HTML and Word.
 
 ![Export prompt at the bottom of the Home screen: PDF, Word or HTML](images/screen-export-prompt.png)
+
+![Then what goes in: the specs only, with the plan, or chosen changes as one](images/screen-export-options.png)
 
 Command line: `lazyspec -Export Pdf`, `lazyspec -Export Word -IncludeChanges -ClientFriendly -Open`, `-Out D:\Clients\X.pdf` to write elsewhere.
 
@@ -413,6 +458,10 @@ Command line: `lazyspec -Export Word -Item add-user-signup,add-online-payments -
 3. Home shows the plan by group: a row per group with its changes and task progress. `c` folds a group, `g` toggles grouped/flat; the group's details list what it requires, its capabilities and cross-group dependencies.
 4. `Space` chooses groups; the groups they require come along (`+`). `Enter` reads them, `x` exports one document: a part per group, its changes under it, the group names on the cover.
 5. Find in one group: `t`, then `g1` or `group 1` with your words.
+
+![The plan by phase: a row per phase with its changes; the phase's details](images/screen-groups.png)
+
+![Space chooses phases: Phase 2 requires Phase 1, so both are chosen; Enter reads them, x exports them](images/screen-groups-chosen.png)
 
 Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require), `-Item group:2` (that group alone). A saved bundle can hold `groups: 1, 3` instead of `changes:`.
 
@@ -494,6 +543,17 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 - `Enter` edits only that item in a window (`Ctrl+S` saves it into its file, `Esc` cancels). In a main spec you choose: directly, or through a change (`MODIFIED`), as OpenSpec prefers.
 - `Space` ticks a task done or not done; `Del` deletes the item (asked first); `a` hands it to the agent (change it with your note, or write it again).
 
+![Enter: the item alone in the editor window, its file and line on top; Ctrl+S saves](images/screen-edit.png)
+
+![Del asks first](images/screen-delete.png)
+
+![a: change it with your note, or write it again from the specs](images/screen-agent.png)
+
+**A main spec** is changed through a change, as OpenSpec wants it: the main spec stays as it was until the change
+is archived.
+
+![A main spec changes only when a change that says so is archived](images/diagram-main-spec.png)
+
 **Several at once:**
 
 1. `t`, find them (a word such as `prototype`, a task number, a capability), `→` into the results.
@@ -501,9 +561,13 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 3. `Del` deletes them (asked first): out of the change's documents; for the main specs, a new change with `REMOVED Requirements` (archive it to apply it). LazySpec validates afterwards.
 4. `Enter` on the marked: delete, change (type what), write again (from the current specs) or unmark. Change and write again go to the agent, see below.
 
+![Two results marked in Find; Enter: delete them, change them, write them again, or unmark them](images/screen-find-revise.png)
+
 ### 18. Keep tasks in step with the specs
 
 **When:** a spec was changed (by you, the client's feedback, an agent) after the tasks were written.
+
+![A changed spec marks what was written from it, until it is updated or confirmed](images/diagram-out-of-date.png)
 
 1. The change shows `!` in Plan; its details list *OUT OF DATE*: which document, and which requirements were added (`+`), changed (`~`) or removed (`-`).
 2. `y`: **update them** (the agent gets exactly what changed, before and now) or **mark them as in sync** if nothing needs to change.
@@ -530,9 +594,19 @@ Your answer is the default next time (`lazyspec: agent:`). Add `.lazyspec/` (the
 
 1. `u` lists every change to `openspec/` since the last git commit, by file and by piece, the selected piece shown (red: before, green: now).
 2. `Enter` undoes the piece (asked first); on a file's row, the whole file back as committed, or a new file deleted.
-3. A commit empties the list. It needs the project in git.
+3. **Several at once:** `Space` marks a row (`✓`), `a` marks all or none, `Enter` undoes the marked ones (asked once).
+   **Everything:** `A` puts all of `openspec/` back as committed, new files deleted (asked once, with the count).
+4. **After a sync:** a sync writes the documents (by the agent) and the change's out-of-date record
+   (`.lazyspec-sync.json`); *mark as in sync* writes only the record. The documents are in the list like any edit;
+   the record isn't (it is LazySpec's own). When you undo a document of a change whose record changed since the last
+   commit, LazySpec offers to put the record back too, so what is out of date shows again; `A` does it by itself.
+5. The list is not a log: it is what differs from the last commit. It empties when you commit (or undo it all) -
+   nothing else clears it, and nothing can be taken off it without undoing it. A commit can't be undone here (that
+   is `git revert`). It needs the project in git.
 
-![Undo: every file changed in openspec/ since the last commit](images/screen-undo.png)
+![Undo: every file changed in openspec/ since the last commit, piece by piece; the selected piece's diff below](images/screen-undo.png)
+
+![Space marks rows: Enter undoes the marked ones, A everything](images/screen-undo-marked.png)
 
 ## LazySpec in VS Code
 
@@ -548,34 +622,78 @@ files: you can switch between the two at any time.
 4. Exports use the project's own `tools/lazyspec/lazyspec.ps1` when it has one, else the copy built into the
    extension; on macOS install PowerShell 7 (`brew install powershell`).
 
+### A project without OpenSpec yet
+
+Click the LazySpec icon (the checklist) in the activity bar. The Plan says there is no `openspec` folder and offers
+**Initialize OpenSpec Here**: it runs `openspec init` in a terminal in the project's root, and installs the OpenSpec
+CLI first when it is missing (asked; it needs Node.js). `openspec init` asks which AI tools to set up: choose at
+least one with `Space` (Claude Code, for example), then `Enter`. As soon as `openspec/` is there the sidebar shows
+the project - no reload. For the Netmedia setup (schemas, templates, document theme, `netmedia.yaml`) run
+`netmedia:openspec-init` in Claude Code instead.
+
+![A workspace without openspec/: Initialize OpenSpec Here](images/vscode-init.png)
+
+### Start a change
+
+An empty Plan has a **New Change** button; otherwise the `+` in the Plan's title bar. Type the name (kebab-case,
+`add-wishlist`); LazySpec runs `openspec new change <name>`, and once the folder is there asks how to start its
+proposal:
+
+- **Write the proposal with the agent:** type a few sentences (the problem, what should change, for whom); Claude
+  Code reads `config.yaml` and the specs the change touches, follows `openspec instructions proposal` and validates.
+  It runs here, in the background, or as a saved prompt, as every agent task.
+- **Start from the template:** `proposal.md` from the schema's template, titled after the change
+  (`# Proposal: Add wishlist`), opened in the formatted editor to fill in.
+- **Later:** the change stays a draft (`○`).
+
+![After New Change: how to start the proposal](images/vscode-new-change.png)
+
+![Start from the template: proposal.md titled after the change, in the formatted editor](images/vscode-proposal-template.png)
+
+The proposal approved, the next documents (delta specs, design, tasks) follow the schema: Read shows which are
+missing (*not yet*), and `openspec instructions <document> --change <name>` gives each one's template - or ask the
+agent, or Claude with LazySpec for Claude.
+
 ### The sidebar
 
 ![The LazySpec sidebar: Scope, Plan with a change opened down to its tasks, Undo and Details; Read on the right](images/vscode-sidebar.png)
 
 - **Scope**: the specifications, each with its sections, requirements and scenarios.
-- **Plan**: the active changes with their stage and tasks done; by group when the project has groups. A change
+- **Plan**: the active changes with their stage and tasks done; by group when the project has groups (click a
+  group to read it, its changes as one; its arrow folds it). A change
   whose documents are out of date gets `!` and a warning icon. Under a change are its documents in its workflow's
   order (the missing ones say *not yet*), under a document its sections, under **Tasks** the tasks with
   checkboxes, under **Specs** the capabilities, their requirements and scenarios. `openspec/project-tasks.md`
   comes first as *Project tasks*.
 - **Undo (since the last commit)**: every change to `openspec/` since the last git commit, by file and by piece.
-  Click a piece for its diff; the discard button undoes it.
+  Click a piece for its diff; the discard button (or `Delete`) undoes it. Select several (`Ctrl`/`Shift`-click) to
+  undo them together; **Undo All** in its title bar puts everything back as committed. After an undo in a change
+  that was synced since the last commit, it offers to put the change's out-of-date record back too (see workflow 19).
 - **Details**: the selected change, spec or group - progress, out of date (with *Update them* and *Mark as in
   sync*), tasks by group, capabilities, why, documents; a group's requirements and dependencies.
 - **Status bar**: tasks done, and how many changes are out of date (`⚠`; click it to sync them all).
-- The Plan's title bar: sync all, find, new change, export, grouped/flat, refresh, help, and the `...` menu with
-  Validate All, Read Changes as One, Read Groups, archived, sort, Export Groups, Export in Another Language, saved
-  wholes, `openspec/config.yaml` and the terminal UI.
+
+![Details of an out-of-date change: what changed, Update them (the agent) and Mark as in sync, tasks by group](images/vscode-details.png)
+
+The Plan's title bar has sync all (`⚠`), find, new change, export, grouped/flat, refresh and help; its `...` menu has
+the rest: Validate All, Read Changes as One, Read Groups (with groups), archived, sort, Export Groups, Export in
+Another Language, remove a saved whole, the background agent's answer, output and stop, `openspec/config.yaml` and
+the terminal UI.
+
+![The Plan's ... menu](images/vscode-plan-menu.png)
 
 ### Read and edit
 
-**Read** (the book button on a change, spec or group, or `Ctrl+Alt+Enter` in the Plan or the Scope) shows it
+**Read** (the book button on a change, spec or group, a click on a group, or `Ctrl+Alt+Enter` in the Plan or the
+Scope) shows it
 formatted, with a tab per document. For several changes or groups as one it has a tab per kind of document, each
 change's part under its title. Click a task, requirement, scenario or section to select it (`Ctrl`/`Cmd`-click for
 several), then **Edit**, **Done / not**, **Delete** or **Agent...**; **Source** opens the Markdown, **Export...**
 exports what you read.
 
 ![Read: a change's delta specs, one requirement selected; Edit, Delete, Agent, Source, Export above](images/vscode-read.png)
+
+![A click on a phase: its changes read as one, a tab per kind of document](images/vscode-groups.png)
 
 **Edit** opens the item alone in the **formatted editor**: a bar with headings, bold, italic, strikethrough, code,
 lists, task lists, links, tables, code blocks, quotes and rules; Markdown shortcuts work as you type. **Save**
@@ -586,7 +704,10 @@ main spec's requirement or scenario is saved through a new change (`MODIFIED`), 
 
 - A document clicked in the trees opens formatted, as the preview or as its source (`lazyspec.documents`;
   right-click for the other). Markdown under `openspec/` opens formatted wherever it is opened from
-  (`lazyspec.openMarkdownFormatted`).
+  (`lazyspec.openMarkdownFormatted`); Source and Preview switch, the editor's title bar says which is open.
+
+  ![A whole document in the formatted editor: a models table with its + rows](images/vscode-document.png)
+
 - The title bar of any Markdown file has **Formatted** and a **LazySpec** menu: Formatted Editor, Source,
   Preview, Read in LazySpec, Export as a document. Right-click any `.md` in the Explorer to export it.
 - In the trees: `F2` edits, `Space` ticks a task, `Delete` (Mac `⌘⌫`) deletes (asked first; from the main specs
@@ -600,7 +721,20 @@ several can be selected for one action.
 
 ![Find in VS Code: "verification" in every document, with actions on each result](images/vscode-find.png)
 
+### Export
+
+**Export for the Client...** (the Plan's title bar) asks what: the specification, the specification and the plan,
+a change, chosen changes as one, a saved bundle or a spec; then the format and client or technical, as in the
+terminal UI. **Export This...** on a change or spec, **Export Groups...** and **Export in Another Language...** (the
+`...` menu) and **Export...** in Read do the rest; any `.md` exports from the Explorer's right-click menu.
+
+![Export for the Client: what goes in](images/vscode-export.png)
+
 ### The agent and out of date
+
+![Sync Out-of-Date Documents: update them, or mark them as in sync](images/vscode-sync.png)
+
+![How the agent runs: here, in the background, or only the prompt saved](images/vscode-agent.png)
 
 - **The agent** (Claude Code) runs **here** (a terminal; it may ask, you answer), **in the background** (it
   decides; its output in the *LazySpec: Claude Code* channel, a spinner in the status bar, *Answer Claude Code* to
@@ -627,7 +761,10 @@ several can be selected for one action.
 | `Ctrl+Alt+R` | `⌃⌥R` | Refresh (also in the documents and in Read) |
 | `F2`, `Space`, `Delete` | `F2`, `Space`, `⌘⌫` | Edit, done / not done, delete |
 
-All keys: **Help and Keys** (the `?` in the Plan's title bar). More in [`vscode/README.md`](../vscode/README.md).
+All keys: **Help and Keys** (the `?` in the Plan's title bar), with your system's column marked. More in
+[`vscode/README.md`](../vscode/README.md).
+
+![Help and Keys in VS Code](images/vscode-help.png)
 
 ## LazySpec for Claude
 
@@ -713,6 +850,8 @@ The same on every surface; Claude Code follows them through the skills.
   commit first; it asks before `archive_change` and `undo` too.
 
 ### Workflows in Claude
+
+![The PM works in a chat, the developers get a pull request](images/diagram-pm-claude.png)
 
 Every request below is ordinary language in a chat; Claude picks the tools. Name the project when there are
 several (`list_projects` shows them).
