@@ -8,12 +8,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { answer, agentTask, offerDoneSync, onSynced, runningSyncs, showAgentOutput, stopAgent, syncingChanges } from './agent';
+import { askText } from './ask';
 import { DetailsView, Selected } from './details';
 import { editItemFormatted, FormattedEditorProvider } from './formatted';
 import { showHelp } from './help';
 import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask } from './items';
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
-import { doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
+import { addConfigGroup, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
@@ -147,44 +148,91 @@ async function initOpenSpec() {
   void vscode.window.showInformationMessage('openspec init asks in the terminal which AI tools to set up (choose at least one with Space, e.g. Claude Code, then Enter). LazySpec shows the project as soon as openspec/ is there.');
 }
 
-/** After New Change: once the CLI has made the folder, the proposal - written by the agent from a description,
- *  started from the schema's template, or later. */
+/** A new group (module, phase ...) for New Change: its name, what it is (a few sentences) and what it requires;
+ *  written to config.yaml's groups:. Returns its id. */
+async function newGroup(p: Project): Promise<string | undefined> {
+  const label = p.config.groupLabel || 'Group';
+  const name = (await vscode.window.showInputBox({ title: `LazySpec: New ${label}`, prompt: `The new ${label.toLowerCase()}'s name`, placeHolder: 'Online payments', ignoreFocusOut: true }))?.trim();
+  if (!name) { return undefined; }
+  const description = await askText(`New ${label.toLowerCase()}: ${name}`, `What it is: what it delivers and for whom (optional; shown in Details and the exports).`, { ok: `Add the ${label.toLowerCase()}` });
+  if (description === undefined) { return undefined; }
+  let requires: string[] = [];
+  if (p.config.groups.length) {
+    const r = await vscode.window.showQuickPick(p.config.groups.map(x => ({ label: p.groupTitle(x.id), id: x.id })), { title: `LazySpec: New ${label} - ${name}`, placeHolder: `What it requires (none: Enter)`, canPickMany: true, ignoreFocusOut: true });
+    if (!r) { return undefined; }
+    requires = r.map(x => x.id);
+  }
+  try {
+    const id = addConfigGroup(p, name, description, requires);
+    p.load();
+    return id;
+  } catch (e) { void vscode.window.showErrorMessage(`openspec/config.yaml: ${(e as Error).message}`); return undefined; }
+}
+/** A change's next document to write: the first not written whose requirements are (null: all written). */
+function nextDoc(c: Change) {
+  const written = (d: Change['docs'][number]) => d.isSpecs ? c.caps.length > 0 : d.files.length > 0;
+  const missing = c.docs.filter(d => !d.extra && !written(d));
+  return missing.find(d => d.requires.every(r => { const x = c.docs.find(y => y.id === r); return !x || written(x); })) || missing[0] || null;
+}
+/** Write a change's document (the next one when none is named): by the agent from a description, or from the
+ *  schema's template to fill in (not for delta specs: the agent writes those). */
+async function writeDoc(arg?: { root?: string; name?: string; doc?: string; how?: string }) {
+  const p = projects.find(x => x.root === arg?.root) || await pickProject();
+  const c = p?.changes.find(x => x.name === arg?.name);
+  if (!p || !c) { return; }
+  const d = arg?.doc ? c.docs.find(x => x.id === arg.doc) : nextDoc(c);
+  if (!d) { void vscode.window.showInformationMessage(`${c.name}: every document is written.`); return; }
+  const what = d.isSpecs ? 'delta specs' : (d.title || d.id).toLowerCase();
+  let how = arg?.how;
+  if (!how) {
+    const pick = await vscode.window.showQuickPick([
+      { label: '$(sparkle) Write it with the agent', description: `Claude Code writes the ${what} by the project's schema`, v: 'agent' },
+      ...(d.isSpecs ? [] : [{ label: '$(file-text) Start from the template', description: `${d.generates || d.id} from the schema's template, to fill in`, v: 'template' }]),
+      { label: 'Later', description: 'the change stays as it is', v: 'later' },
+    ], { placeHolder: `${c.name}: its ${what}`, title: 'LazySpec: Write', ignoreFocusOut: true });
+    how = pick?.v;
+  }
+  if (how === 'agent') {
+    const first = c.docs[0]?.id === d.id;
+    const text = await askText(`${c.name}: ${first ? 'what is it about?' : `the ${what}`}`,
+      first ? 'The problem, what should change, for whom - as many sentences as it takes. The agent writes it from this.'
+        : `Anything the agent should know for the ${what} (optional): it is written from the change's other documents.`,
+      { ok: `Write the ${what}`, placeholder: first ? 'Today ... . We want ... , so that ... .' : '' });
+    if (text === undefined || (first && !text.trim())) { return; }
+    const prompt = [
+      `Write the ${what} of the OpenSpec change "${c.name}" in openspec/changes/${c.name}/.`,
+      '1. Read openspec/config.yaml (its context and rules), the change\'s documents written so far, and the main specs in openspec/specs/ it touches.',
+      `2. Run \`openspec instructions ${d.id} --change ${c.name}\` and follow its instructions and template; write what it names.`,
+      ...(text.trim() ? ['3. What the person who asked says about it:', '', text.trim(), ''] : []),
+      `${text.trim() ? '4' : '3'}. Run \`openspec validate ${c.name} --strict\` and fix what it reports. Write only the ${what}: the other documents come after.`,
+    ].join('\n');
+    await agentTask(p, `${d.title || d.id} for ${c.name}`, `${d.id}-${c.name}`, prompt);
+  } else if (how === 'template' && !d.isSpecs) {
+    const cli = vscode.workspace.getConfiguration('lazyspec').get<string>('openspec', 'openspec');
+    const r = cp.spawnSync(cli, ['instructions', d.id, '--change', c.name, '--json'], { cwd: p.root, shell: true, encoding: 'utf8', timeout: 30000, windowsHide: true });
+    let file = '', template = '';
+    try { const j = JSON.parse(r.stdout); template = j.template || ''; file = j.resolvedOutputPath || path.join(c.dir, j.outputPath || d.generates || `${d.id}.md`); }
+    catch { output.appendLine(`openspec instructions ${d.id} --change ${c.name}: ${r.stderr || r.stdout}`); }
+    if (!template) { void vscode.window.showWarningMessage(`The OpenSpec CLI gave no ${what} template (see the LazySpec output).`); return; }
+    if (!path.isAbsolute(file)) { file = path.join(p.root, file); }
+    // The change's title comes from the first heading: "# Proposal: Add wishlist", not the template's bare "# Proposal".
+    const title = c.name.replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, ch => ch.toUpperCase());
+    const text = template.replace(/^# ([^:\n]+)$/m, (_m, h: string) => `# ${h.trim()}: ${title}`);
+    if (!fs.existsSync(file)) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text.endsWith('\n') ? text : text + '\n', 'utf8'); }
+    reload();
+    await openDocument(file, 'formatted');
+  }
+}
+/** After New Change: once the CLI has made the folder, its first document (the proposal, or what the schema starts
+ *  with) - written by the agent from a description, started from the schema's template, or later (Details and the
+ *  Read page offer it again). */
 async function afterNewChange(p: Project, name: string, group = '') {
   const dir = path.join(p.root, 'openspec', 'changes', name);
   for (let i = 0; i < 60 && !fs.existsSync(path.join(dir, '.openspec.yaml')); i++) { await new Promise(r => setTimeout(r, 500)); }
   if (!fs.existsSync(dir)) { return; }
-  if (group) { setChangeGroup(dir, group); reload(); }
-  const pick = await vscode.window.showQuickPick([
-    { label: '$(sparkle) Write the proposal with the agent', description: 'Claude Code writes it from your description, by the project\'s schema', v: 'agent' },
-    { label: '$(file-text) Start from the template', description: 'proposal.md from the schema\'s template, to fill in', v: 'template' },
-    { label: 'Later', description: 'the change stays a draft', v: 'later' },
-  ], { placeHolder: `${name}: its proposal`, title: 'LazySpec: New Change', ignoreFocusOut: true });
-  if (pick?.v === 'agent') {
-    const what = await vscode.window.showInputBox({ prompt: `${name}: what is it about? The problem, what should change, for whom - a few sentences.`, ignoreFocusOut: true });
-    if (!what?.trim()) { return; }
-    const prompt = [
-      `Write the proposal of the OpenSpec change "${name}" in openspec/changes/${name}/.`,
-      '1. Read openspec/config.yaml (its context and rules) and the main specs in openspec/specs/ the change touches.',
-      `2. Run \`openspec instructions proposal --change ${name}\` and follow its instructions and template; write the file it names.`,
-      '3. What the change is about, in the words of the person who asked:',
-      '', what.trim(), '',
-      `4. Run \`openspec validate ${name} --strict\` and fix what it reports. Write only the proposal: the other documents come after it is approved.`,
-    ].join('\n');
-    await agentTask(p, `Proposal for ${name}`, `proposal-${name}`, prompt);
-  } else if (pick?.v === 'template') {
-    const cli = vscode.workspace.getConfiguration('lazyspec').get<string>('openspec', 'openspec');
-    const r = cp.spawnSync(cli, ['instructions', 'proposal', '--change', name, '--json'], { cwd: p.root, shell: true, encoding: 'utf8', timeout: 30000, windowsHide: true });
-    let file = '', template = '';
-    try { const j = JSON.parse(r.stdout); template = j.template || ''; file = j.resolvedOutputPath || path.join(dir, j.outputPath || 'proposal.md'); }
-    catch { output.appendLine(`openspec instructions proposal --change ${name}: ${r.stderr || r.stdout}`); }
-    if (!template) { void vscode.window.showWarningMessage('The OpenSpec CLI gave no proposal template (see the LazySpec output).'); return; }
-    if (!path.isAbsolute(file)) { file = path.join(p.root, file); }
-    // The change's title comes from the first heading: "# Proposal: Add wishlist", not the template's bare "# Proposal".
-    const title = name.replace(/^\d+-/, '').replace(/-/g, ' ').replace(/^./, ch => ch.toUpperCase());
-    const text = template.replace(/^# ([^:\n]+)$/m, (_m, h: string) => `# ${h.trim()}: ${title}`);
-    if (!fs.existsSync(file)) { fs.writeFileSync(file, text.endsWith('\n') ? text : text + '\n', 'utf8'); }
-    await openDocument(file, 'formatted');
-  }
+  if (group) { setChangeGroup(dir, group); }
+  reload();
+  await writeDoc({ root: p.root, name });
 }
 
 // --- export -----------------------------------------------------------------------------------------------
@@ -521,7 +569,7 @@ async function readAt(e: Entry) {
 
 /** Out-of-date changes brought up to date: the clicked one with the others selected; none - every one of the
  *  project (all: chosen, all preselected). Then the agent (one run for all of them) or marked as in sync. */
-async function syncCommand(node?: unknown, nodes?: unknown[], all = false) {
+async function syncCommand(node?: unknown, nodes?: unknown[], all = false, direct = false) {
   let p: Project | undefined;
   let list: Change[] = [];
   const picked = (nodes?.length ? nodes : node ? [node] : []).map(n => targetOf(n)).filter(t => t?.change);
@@ -542,7 +590,8 @@ async function syncCommand(node?: unknown, nodes?: unknown[], all = false) {
   const items = list.map(c => ({ change: c, stale: staleOf(proj, c) || [] })).filter(i => i.stale.length);
   if (!items.length) { void vscode.window.showInformationMessage(`${list.map(c => c.name).join(', ')}: up to date.`); return; }
   const what = items.length === 1 ? items[0].change.name : `${items.length} changes`;
-  const pick = await vscode.window.showQuickPick([
+  // From Details' button: straight to the agent (Mark in sync is a button of its own there).
+  const pick = direct ? { v: 'update' } : await vscode.window.showQuickPick([
     { label: '$(sparkle) Update them', description: items.length > 1 ? 'one agent run for all of them; each validated and marked after' : 'the agent gets what changed, before and now', v: 'update' },
     { label: '$(check) Mark them as in sync', description: 'as they are now (nothing needs to change)', v: 'mark' },
   ], { placeHolder: items.length === 1 ? `${what}: ${items[0].stale.map(d => d.doc.title).join(', ')} older than what they are written from` : `${what} out of date: ${items.map(i => i.change.name).join(', ')}` });
@@ -787,6 +836,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.readItem', (n?: Node, ns?: Node[]) => { const e = entriesOf(n, ns)[0]; if (e) { return readAt(e); } });
   reg('lazyspec.sync', (n?: unknown, ns?: unknown[]) => syncCommand(n, ns));
   reg('lazyspec.syncAll', (arg?: { root?: string }) => syncCommand(arg, undefined, true));
+  reg('lazyspec.syncNow', (n?: unknown) => syncCommand(n, undefined, false, true));
+  reg('lazyspec.syncAllNow', (arg?: { root?: string }) => syncCommand(arg, undefined, true, true));
   reg('lazyspec.markInSync', (arg?: unknown) => { const t = targetOf(arg); if (t?.change) { setInSync(t.project, t.change); reload(); } });
   reg('lazyspec.agentAnswer', () => answer());
   reg('lazyspec.agentOutput', () => showAgentOutput());
@@ -816,9 +867,11 @@ export function activate(context: vscode.ExtensionContext): Api {
       const g = await vscode.window.showQuickPick([
         ...p.config.groups.map(x => ({ label: p.groupTitle(x.id), description: x.description, id: x.id })),
         { label: 'No group', description: '', id: '' },
+        { label: `$(add) New ${p.config.groupLabel.toLowerCase() || 'group'}...`, description: 'added to openspec/config.yaml', id: '\u0000new' },
       ], { title: `LazySpec: New Change - ${n}`, placeHolder: `Its ${p.config.groupLabel.toLowerCase()}`, ignoreFocusOut: true });
       if (!g) { return; }
-      group = g.id;
+      group = g.id === '\u0000new' ? await newGroup(p) || '' : g.id;
+      if (g.id === '\u0000new' && !group) { return; }
     }
     const schemas = p.schemaNames();
     let schema = schemas[0];
@@ -831,6 +884,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     await afterNewChange(p, n, group);
   });
   reg('lazyspec.initOpenSpec', initOpenSpec);
+  reg('lazyspec.writeDoc', writeDoc);
   reg('lazyspec.validate', async (arg?: { root?: string }) => { const p = await pickProject(arg); if (p) { runCli(p, ['validate', '--all', '--strict', '--no-interactive'], 'Validate'); } });
   reg('lazyspec.archive', async (arg?: unknown) => {
     let t = targetOf(arg);

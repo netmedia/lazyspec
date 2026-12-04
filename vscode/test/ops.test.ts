@@ -12,7 +12,7 @@ import { Entry, Project, searchIndex } from '../src/model';
 import {
   blockEnd, doneSyncPrompts, hunkSummary, itemBlock, newModifyChange, removeEntries, revisionPrompt, saveSyncSnapshot,
   savePrompt, setConfigBundle, setConfigValue, setInSync, setInSyncFromFile, setTaskText, syncPrompt, syncState, undoFile,
-  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord, setChangeGroup,
+  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord, setChangeGroup, addConfigGroup,
 } from '../src/ops';
 
 const repo = path.resolve(__dirname, '..', '..', '..');
@@ -399,5 +399,23 @@ test('a new change: its group in .openspec.yaml (kept when there); the schemas t
     fs.writeFileSync(path.join(dir, 'openspec', 'schemas', 'tiny', 'schema.yaml'), 'name: tiny\nartifacts:\n  - id: proposal\n    generates: proposal.md\n');
     fs.writeFileSync(path.join(dir, 'openspec', 'config.yaml'), 'schema: tiny\n');
     assert.deepStrictEqual(new Project(dir, env).load().schemaNames(), ['tiny', 'spec-driven']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a new group from New Change: at the end of config.yaml groups:, the next number; a list made when there is none', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-group-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'openspec'), { recursive: true });
+    const cfg = path.join(dir, 'openspec', 'config.yaml');
+    fs.writeFileSync(cfg, 'schema: spec-driven\n\ngroupLabel: "Modul"\ngroups:\n  - id: 1\n    name: "Osnova"\n    requires: []\n  - id: 2\n    name: "Upiti"\n    description: "Upiti online"\n    requires: [1]\n\nlazyspec:\n  name: Test\n');
+    const p = new Project(dir, env).load();
+    assert.strictEqual(addConfigGroup(p, 'Revolut "plaćanje"', 'Plaćanje karticom\npreko Revoluta', ['1', '2']), '3');
+    const g = new Project(dir, env).load().config.groups;
+    assert.deepStrictEqual(g.map(x => [x.id, x.name, x.description, x.requires.join(',')]),
+      [['1', 'Osnova', '', ''], ['2', 'Upiti', 'Upiti online', '1'], ['3', 'Revolut "plaćanje"', 'Plaćanje karticom preko Revoluta', '1,2']]);
+    assert.match(fs.readFileSync(cfg, 'utf8'), /requires: \[1, 2\]\n\nlazyspec:\n  name: Test\n$/, 'the rest of the file as it was');
+    fs.writeFileSync(cfg, 'schema: spec-driven\n');
+    assert.strictEqual(addConfigGroup(new Project(dir, env).load(), 'Launch'), 'launch');
+    assert.deepStrictEqual(new Project(dir, env).load().config.groups.map(x => [x.id, x.name]), [['launch', 'Launch']]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -113,4 +113,23 @@ window.addEventListener('keydown', e => {
 }, true);
 // For tests in a browser: window.lazyspecLoad(md) -> its Markdown as the editor writes it.
 (window as unknown as { lazyspecLoad: (md: string) => Promise<string> }).lazyspecLoad = load;
+// Where the caret is: its block marked at the left (drawn over the page, outside the editor's own DOM).
+const line = document.createElement('div');
+line.id = 'lazyspec-line';
+document.body.appendChild(line);
+function markLine() {
+  const pm = document.querySelector('.milkdown .ProseMirror');
+  const n = window.getSelection()?.anchorNode || null;
+  const el = n ? (n.nodeType === 1 ? n as Element : n.parentElement) : null;
+  const block = pm && el && pm.contains(el) && pm.classList.contains('ProseMirror-focused') ? el.closest('li, p, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th') : null;
+  if (!pm || !block) { line.style.display = 'none'; return; }
+  const r = block.getBoundingClientRect(), w = pm.getBoundingClientRect();
+  Object.assign(line.style, { display: 'block', left: `${w.left + window.scrollX + 14}px`, width: `${w.width - 28}px`, top: `${r.top + window.scrollY - 1}px`, height: `${Math.max(r.height, 18) + 2}px` });
+}
+document.addEventListener('selectionchange', markLine);
+document.addEventListener('focusin', markLine);
+document.addEventListener('focusout', () => setTimeout(markLine, 0));
+window.addEventListener('scroll', markLine, true);
+window.addEventListener('resize', markLine);
+document.addEventListener('input', () => requestAnimationFrame(markLine));
 vscode.postMessage({ type: 'init' });
