@@ -154,7 +154,7 @@ export class ReadPanel {
 <style>${BASE_CSS}
 body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)); font-size: var(--vscode-markdown-font-size, 14px); line-height: var(--vscode-markdown-line-height, 1.6); background: var(--vscode-editor-background); }
 .bar { position: sticky; top: 0; z-index: 3; background: var(--vscode-editor-background); border-bottom: 1px solid var(--vscode-panel-border); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); line-height: normal; }
-.bar-in, .page { max-width: 920px; margin: 0 auto; padding: 0 32px; }
+.bar-in, .page { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .head { display: flex; align-items: center; gap: 8px; padding-top: 14px; }
 .head h1 { font-size: 1.15em; font-weight: 600; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; padding: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 6px 0 0 -10px; }

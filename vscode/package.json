@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -105,6 +105,12 @@
         "title": "Find a Task, Requirement, Scenario or Section",
         "category": "LazySpec",
         "icon": "$(search)"
+      },
+      {
+        "command": "lazyspec.overview",
+        "title": "Overview",
+        "category": "LazySpec",
+        "icon": "$(dashboard)"
       },
       {
         "command": "lazyspec.read",
@@ -383,6 +389,11 @@
           "command": "lazyspec.find",
           "when": "(view == lazyspec.plan || view == lazyspec.scope)",
           "group": "navigation@2"
+        },
+        {
+          "command": "lazyspec.overview",
+          "when": "view == lazyspec.plan",
+          "group": "navigation@3"
         },
         {
           "command": "lazyspec.newChange",
