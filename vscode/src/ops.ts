@@ -536,6 +536,13 @@ export function setConfigBundle(p: Project, id: string, title: string, changes: 
   } else if (!lines.slice(b + 1, bEnd).some(l => l.trim())) { lines.splice(b, 1); }
   save();
 }
+/** A new change's group: x-group: <id> in its .openspec.yaml (kept when it has one). */
+export function setChangeGroup(changeDir: string, group: string) {
+  const meta = path.join(changeDir, '.openspec.yaml');
+  const t = readText(meta);
+  if (!group || /^x-group:/m.test(t)) { return; }
+  fs.writeFileSync(meta, `${t.replace(/\s*$/, '')}${t.trim() ? '\n' : ''}x-group: ${group}\n`, 'utf8');
+}
 /** A name for a key or a file: lowercase, without accents, words joined by hyphens. */
 export function slug(text: string): string {
   return text.toLowerCase().normalize('NFD').replace(/\p{Mn}/gu, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

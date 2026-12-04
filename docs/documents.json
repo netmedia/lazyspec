@@ -16,7 +16,8 @@
         ["23.11.2026", "0.8.0", "Item ids: keys.yaml, project-tasks.md, ids shown and found by prefix"],
         ["30.11.2026", "0.9.0", "Out of date shared with the team: each change's .lazyspec-sync.json, committed"],
         ["03.12.2026", "0.10.0", "netmedia.yaml: the export folder and translation settings shared by every Netmedia tool; how it works, the VS Code and LazySpec for Claude chapters (every tool), every screen and prompt with screenshots, process diagrams"],
-        ["04.12.2026", "0.11.0", "Initialize OpenSpec and the first change in VS Code; a click on a group reads it; undo several or all, and a sync taken back fully"]
+        ["04.12.2026", "0.11.0", "Initialize OpenSpec and the first change in VS Code; a click on a group reads it; undo several or all, and a sync taken back fully"],
+        ["04.12.2026", "0.12.0", "VS Code in its own look (screenshots retaken); New Change asks the group, the schema and the proposal everywhere; Initialize OpenSpec in the terminal UI; saved wholes in LazySpec for Claude"]
       ]
     },
     {
@@ -31,7 +32,8 @@
         ["23.11.2026", "0.7.0", "Netmedia documents (Word and PDF), the project's template copy, the theme for HTML; built with netmedia-document"],
         ["30.11.2026", "0.9.0", "Out of date shared with the team: each change's .lazyspec-sync.json, committed"],
         ["03.12.2026", "0.10.0", "netmedia.yaml: the export folder and translation settings shared by every Netmedia tool"],
-        ["04.12.2026", "0.11.0", "Undo several (Space, a) or everything (A); a synced change's out-of-date record offered back"]
+        ["04.12.2026", "0.11.0", "Undo several (Space, a) or everything (A); a synced change's out-of-date record offered back"],
+        ["04.12.2026", "0.12.0", "n: the new change's group, schema and proposal; Enter where there is no openspec/: openspec init"]
       ]
     },
     {

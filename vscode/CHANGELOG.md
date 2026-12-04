@@ -1,7 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
+- **New Change works the same everywhere.** The terminal UI (`n`), VS Code (New Change) and LazySpec for Claude
+  (`new_change`) ask the change's name, its **group** (when the project has groups: `x-group:` in its
+  `.openspec.yaml`) and its **schema** (when there is more than one, e.g. `tiny` for a small change). The terminal
+  UI now also asks how to start the proposal, as VS Code does: the agent writes it from your description, from the
+  schema's template, or later.
+- **Initialize OpenSpec from the terminal UI.** Where there is no `openspec/`, `Enter` runs `openspec init` in that
+  terminal (the OpenSpec CLI installed first when it is missing, asked), then opens the project.
+- **LazySpec for Claude 0.11.0: saved wholes.** `save_bundle` saves several changes (or groups) as one whole for
+  the client, under `lazyspec: bundles:` in `openspec/config.yaml`, and `remove_bundle` takes one out. Before,
+  Claude could only read and export one that was already saved.
 - **A new look, VS Code's own.** Every pane and page now uses only the theme's colours, VS Code's buttons and
   action bars, and icons drawn like codicons. Colour shows only where something needs a look or is done: out of
   date in the warning colour, done in the passed colour, added, modified and removed in Source Control's colours.

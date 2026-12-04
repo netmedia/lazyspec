@@ -4,7 +4,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Change, Entry, find, FindKind, itemTitle, Project, readText, searchIndex, setTaskDone } from '../../vscode/src/model';
-import { kindWord, newModifyChange, removeEntries, requirementBlocks, setInSync, slug, syncState, undoFile, undoHunk, undoRows } from '../../vscode/src/ops';
+import { kindWord, newModifyChange, removeEntries, requirementBlocks, setChangeGroup, setConfigBundle, setInSync, slug, syncState, undoFile, undoHunk, undoRows } from '../../vscode/src/ops';
 import { Tool, UserError } from './mcp';
 import {
   checkToolArgs, clip, discover, exportDir, git, isFile, json, KNOWLEDGE_PATHS, kitScript, missingRoots, NETMEDIA_TOOLS, netmediaScript, onPath, openspec,
@@ -282,6 +282,43 @@ export const tools: Tool[] = [
     },
   },
   {
+    name: 'save_bundle', title: 'Save changes as one',
+    description: 'Several changes (or groups) saved as one whole for the client - lazyspec: bundles: in openspec/config.yaml, as LazySpec in the terminal and VS Code save them. read_document and export_document then take it by its name (item). Saving under a name that is there replaces it.',
+    inputSchema: schema({
+      title: str('The whole\'s title (on the cover).'),
+      changes: { type: 'array', items: { type: 'string' }, description: 'The changes (their folder names), two or more.' },
+      groups: { type: 'array', items: { type: 'string' }, description: 'Instead of changes: these groups (the groups they require come with them on export).' },
+      name: str('Its name (kebab-case); default: from the title.'),
+    }, ['title']),
+    run: (a) => {
+      const p = project(a.project);
+      const title = s(a.title).trim();
+      const id = slug(s(a.name)) || slug(title);
+      if (!id) { throw new UserError('title is required.'); }
+      const names = (Array.isArray(a.changes) ? a.changes : []).map(n => change(p, n).name);
+      const groups = (Array.isArray(a.groups) ? a.groups : []).map(g => s(g).trim()).filter(g => g);
+      if (names.length && groups.length) { throw new UserError('changes or groups, not both.'); }
+      if (!groups.length && names.length < 2) { throw new UserError('Two or more changes (or groups): one change is exported as itself.'); }
+      const unknown = groups.filter(g => !p.config.groups.some(x => x.id === g));
+      if (unknown.length) { throw new UserError(`No group ${unknown.join(', ')} in openspec/config.yaml. Groups: ${p.config.groups.map(x => x.id).join(', ') || 'none'}.`); }
+      const was = p.config.bundles.some(b => b.id === id);
+      setConfigBundle(p, id, title, names, groups);
+      return { text: `${was ? 'Replaced' : 'Saved'} '${id}' (${title}) in openspec/config.yaml: ${groups.length ? `groups ${groups.join(', ')}` : names.join(', ')}.` };
+    },
+  },
+  {
+    name: 'remove_bundle', title: 'Remove a saved whole', destructive: true,
+    description: 'A saved whole taken out of openspec/config.yaml (lazyspec: bundles:). Its changes stay as they are.',
+    inputSchema: schema({ name: str('The saved whole\'s name.') }, ['name']),
+    run: (a) => {
+      const p = project(a.project);
+      const b = p.config.bundles.find(x => x.id === s(a.name) || x.title === s(a.name));
+      if (!b) { throw new UserError(`No saved whole "${a.name}". Saved: ${p.config.bundles.map(x => x.id).join(', ') || 'none'}.`); }
+      setConfigBundle(p, b.id, '', []);
+      return { text: `'${b.id}' removed from openspec/config.yaml; its changes stay.` };
+    },
+  },
+  {
     name: 'list_exports', title: 'List the export folder', readOnly: true,
     description: 'The files in the project\'s export folder (exportDir in netmedia.yaml, default openspec/exports/): spec exports, estimate workbooks, offers - newest first, with size and date.',
     inputSchema: schema({ pattern: str('Only names that contain this text (e.g. .xlsx).') }),
@@ -378,11 +415,7 @@ export const tools: Tool[] = [
       }
       const made = new Project(p.root).load().changes.find(x => x.name === name);
       if (made?.workflow.missing) { fs.rmSync(dir, { recursive: true, force: true }); throw new UserError(`There's no schema "${wanted}" (openspec/schemas/ or the CLI's).`); }
-      if (a.group) {
-        const meta = path.join(dir, '.openspec.yaml');
-        const t = readText(meta);
-        if (!/^x-group:/m.test(t)) { writeRaw(meta, `${t.replace(/\n*$/, '\n')}x-group: ${slug(s(a.group)) || s(a.group)}\n`); }
-      }
+      if (a.group) { setChangeGroup(dir, slug(s(a.group)) || s(a.group)); }
       const c = new Project(p.root).load().changes.find(x => x.name === name);
       return { text: `openspec/changes/${name}/ made${r.missing ? ' (without the OpenSpec CLI)' : ''}. Its documents (${c?.workflow.name}): ${c?.docs.map(d => `${d.id} → ${d.generates}${d.requires.length ? ` (after ${d.requires.join(', ')})` : ''}`).join('; ')}.` };
     },

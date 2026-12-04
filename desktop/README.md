@@ -17,7 +17,7 @@ Made for product managers: refine, clarify and investigate specs with Claude, wi
 | Process files outside the specs | `write_file` (the export folder's sources, the team's shared knowledge), `list_exports` |
 | Netmedia tools | `run_tool`: the Netmedia plugins' scripts (estimate, offer and project plan preparation, offer, document, translate, hasek) - the same scripts Claude Code runs |
 | Git, for people who don't use git | `git_status`, `get_latest`, `save` (commits `openspec/` and the shared knowledge, on a `spec/...` branch, pushes, opens a pull request) |
-| For the client | `export_document` (PDF, Word, HTML in the company look, into the export folder) |
+| For the client | `export_document` (PDF, Word, HTML in the company look, into the export folder), `save_bundle` / `remove_bundle` (several changes or groups saved as one whole, under `lazyspec: bundles:` in `openspec/config.yaml`) |
 
 Prompts: **refine**, **clarify**, **investigate** (in Claude's `+` / slash menu).
 
