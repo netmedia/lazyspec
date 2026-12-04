@@ -135,11 +135,12 @@ export async function run(): Promise<void> {
     fs.writeFileSync(page, html);
     try {
       const dom = cp.execFileSync(browser, ['--headless=new', '--disable-gpu', `--user-data-dir=${profile}`, '--dump-dom', 'file:///' + page.replace(/\\/g, '/')], { encoding: 'utf8', timeout: 60000 });
+      if (!dom.trim()) { console.log('        (the headless browser gave no page: skipped)'); return; }
       const items = (dom.match(/class="[^"]*\bitem\b[^"]*"/g) || []).length;
       assert.ok(items >= 3, `items: ${items}`);
       assert.ok(!/<ul[^>]*data-item=/.test(dom), 'a list is not an item, its entries are');
       assert.ok(/<h2[^>]*data-item="\d+"[^>]*>Why/.test(dom) || /<h2[^>]*class="[^"]*item[^"]*"[^>]*>Why/.test(dom), 'the section ## Why is an item');
-    } finally { fs.rmSync(page, { force: true }); fs.rmSync(profile, { recursive: true, force: true }); }
+    } finally { fs.rmSync(page, { force: true }); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the browser may still hold it: a temporary folder */ } }
     // The tasks' document: checkboxes, without the [ ] text.
     const tasksHtml = await vscode.commands.executeCommand<string>('markdown.api.render', fs.readFileSync(path.join(work, 'openspec', 'changes', '01-add-user-signup', 'tasks.md'), 'utf8'));
     assert.ok(/<li data-line="\d+"[^>]*>\[x\] 1\.1/.test(tasksHtml), 'tasks rendered as text with their box: the page turns them into checkboxes');

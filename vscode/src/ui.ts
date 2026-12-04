@@ -59,6 +59,11 @@ a:hover { color: var(--nm-accent-text); text-decoration: underline; }
 .btn.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
 .btn.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
 .btn[disabled] { opacity: .5; cursor: default; }
+/* Working: a small spinner before the label. */
+.btn.busy { opacity: .85; }
+.btn.busy::before { content: ''; width: 11px; height: 11px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: nm-spin .7s linear infinite; flex: none; }
+.btn.busy .ico { display: none; }
+@keyframes nm-spin { to { transform: rotate(360deg); } }
 
 /* Action-bar buttons: an icon (and a word), the toolbar's hover. */
 .act { display: inline-flex; align-items: center; gap: 4px; height: 22px; min-width: 22px; padding: 0 3px; border: none; border-radius: 5px; background: none;

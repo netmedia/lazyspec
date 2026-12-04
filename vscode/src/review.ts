@@ -174,12 +174,20 @@ export async function sendForReview(t: ReviewTarget, branch: string, title: stri
 }
 
 /** After the merge: back to the integration branch, up to date, the review branch removed. */
+/** Still on the review branch (so Done has something to do). */
+export function onReviewBranch(t: ReviewTarget): boolean {
+  return run(t.project.root, 'git', ['rev-parse', '--abbrev-ref', 'HEAD']).out === branchOf(t);
+}
 export async function finishReview(t: ReviewTarget) {
-  const s = sent(t);
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `${t.title}: back to develop` }, progress => finishSteps(t, s => progress.report({ message: s })));
+}
+async function finishSteps(t: ReviewTarget, step: (s: string) => void) {
+  const s = sent(t) || { branch: branchOf(t), base: run(t.project.root, 'git', ['rev-parse', '--verify', '--quiet', 'origin/develop']).code === 0 ? 'develop' : 'main', title: t.title };
   const root = t.project.root;
-  if (!s) { return; }
+  const what: Record<string, string> = { switch: `switching to ${s.base}`, pull: 'getting the merged work (pull)', branch: `removing ${s.branch}` };
   for (const args of [['switch', s.base], ['pull'], ['branch', '-d', s.branch]]) {
-    const r = run(root, 'git', args);
+    step(what[args[0]]);
+    const r = await runAsync(root, 'git', args);
     output.appendLine(`> git ${args.join(' ')}\n${[r.out, r.err].filter(x => x).join('\n')}`);
     if (r.code !== 0) { void vscode.window.showWarningMessage(`git ${args.join(' ')}: ${r.err || r.out}`, 'Show Output').then(p => { if (p) { output.show(true); } }); return; }
   }
@@ -331,7 +339,8 @@ export class ReviewPanel {
     let h = `<div class="pr ${pr.state.toLowerCase()} ${pr.decision.toLowerCase()}"><b>Pull request #${pr.number}</b> <span>${st}</span> <span class="muted">${ck}</span><span class="grow"></span>`
       + `<button class="act label" data-cmd="refresh">${icon('refresh')}<span>Check now</span></button><button class="btn secondary" data-cmd="pr">Open on GitHub</button>`
       + (canMerge ? '<button class="btn" data-cmd="merge">Merge</button>' : '')
-      + (pr.state === 'MERGED' && sent(this.t) ? '<button class="btn" data-cmd="done">Done: back to develop</button>' : '') + '</div>';
+      + (pr.state === 'MERGED' && onReviewBranch(this.t) ? '<button class="btn" data-cmd="done">Done: back to develop</button>' : '')
+      + (pr.state === 'MERGED' && !onReviewBranch(this.t) ? `<span class="muted">${icon('pass', 'ok')}done - on ${esc(run(this.t.project.root, 'git', ['rev-parse', '--abbrev-ref', 'HEAD']).out)}</span>` : '') + '</div>';
     // What was said: the reviews with a text and the general comments, then the line comments.
     const said = [...pr.reviews.filter(r => r.body).map(r => ({ ...r, tag: r.state === 'CHANGES_REQUESTED' ? 'asked for changes' : r.state === 'APPROVED' ? 'approved' : 'commented' })), ...pr.comments.map(c => ({ ...c, tag: 'commented' }))]
       .sort((a, b) => a.at.localeCompare(b.at));
@@ -469,7 +478,8 @@ document.addEventListener('click', e => {
   if (!b) { return; }
   e.preventDefault();
   const m = { cmd: b.dataset.cmd, f: b.dataset.f !== undefined ? Number(b.dataset.f) : undefined, h: b.dataset.h !== undefined ? Number(b.dataset.h) : undefined, th: b.dataset.th };
-  if (m.cmd === 'send') { b.disabled = true; m.branch = document.getElementById('branch').value; m.title = document.getElementById('title').value; m.body = document.getElementById('body').value; }
+  if (b.matches('.btn')) { b.disabled = true; b.classList.add('busy'); setTimeout(() => { b.disabled = false; b.classList.remove('busy'); }, 8000); }
+  if (m.cmd === 'send') { m.branch = document.getElementById('branch').value; m.title = document.getElementById('title').value; m.body = document.getElementById('body').value; }
   vscode.postMessage(m);
 });
 window.addEventListener('message', e => { if (e.data.log !== undefined) { document.getElementById('log').textContent = e.data.log; } });

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.1
+
+- **Buttons show they are working:** a clicked button in Details and on the Review page turns into a spinner until
+  the page is drawn again.
+- **Done: back to develop** shows its steps in a progress message (switching, getting the merged work, removing the
+  branch) and says when it is done; after it, Details and the Review page no longer offer it (*done - on develop*).
+- **The Review box goes once it is done:** merged and back on develop, Details shows no Review box for that change
+  or group any more (nothing left to do); the Review page keeps its history.
+
 ## 0.19.0
 
 - **The review comes back to LazySpec.** A pull request sent from here is followed to its end: *merged* (accepted),
