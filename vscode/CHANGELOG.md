@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.4
+
+- **Long texts in three lines:** a group's description, a change's *Why* and a spec's *Purpose* show three lines in
+  Details, with *Read more ›* at the end of the third; *‹ Collapse* closes it again. Only when the text is longer;
+  what is open stays open while Details redraws.
+
 ## 0.19.3
 
 - **Claude Code in the terminal says when it is done:** the prompt asks it to create `<prompt>.done` at the end;

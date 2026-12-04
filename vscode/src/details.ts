@@ -44,6 +44,11 @@ function header(ico: string, title: string, meta: string, where: string, primary
   return `<header><div class="who"><div class="title">${icon(ico, `lead tint h-${LEAD[ico] || 'accent'}`)}<h2>${esc(title)}</h2></div><div class="meta">${meta}</div>${where ? `<div class="where mono" title="${esc(where)}">${esc(where)}</div>` : ''}</div>
 ${primary || actions ? `<div class="tools">${primary}${actions}</div>` : ''}</header>`;
 }
+/** A long text, three lines until Read more (its choice kept by key while Details redraws). */
+const openTexts = new Set<string>();
+function clamp(key: string, text: string, cls = ''): string {
+  return `<div class="clamp-box"><p class="clamp ${cls}" data-clamp="${esc(key)}" data-expanded="${openTexts.has(key) ? 1 : 0}">${esc(text)}</p><a href="#" class="more" data-more="${esc(key)}" hidden>Read more ›</a></div>`;
+}
 /** How long ago, in words. */
 function ago(ms: number): string {
   const m = Math.round((Date.now() - ms) / 60000);
@@ -87,6 +92,15 @@ p { margin: 4px 0; line-height: 1.45; }
 .why { color: var(--vscode-foreground); }
 .docs .row .ico { width: 14px; height: 14px; }
 .flip { transform: scaleX(-1); }
+.clamp-box { position: relative; margin: 4px 0 0; }
+.clamp { margin: 0; }
+.clamp.shut { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* Read more: at the right end of the third line, over the text's end (faded in); Collapse: under the text. */
+.more[hidden] { display: none; }
+.more { font-size: .92em; white-space: nowrap; }
+.more.over { position: absolute; right: 0; bottom: 0; padding-left: 2.5em; background: linear-gradient(to right, transparent, var(--vscode-sideBar-background, var(--vscode-editor-background)) 2em); }
+.more.under { display: inline-block; margin-top: 2px; }
+.more:focus:not(:focus-visible) { outline: none; }
 .spin.small { width: 13px; height: 13px; border-width: 2px; }
 .spin { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--nm-accent); border-right-color: transparent; animation: nm-spin .8s linear infinite; }
 .next { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--vscode-panel-border); border-radius: 6px; }
@@ -132,6 +146,7 @@ export class DetailsView implements vscode.WebviewViewProvider {
     view.webview.onDidReceiveMessage(m => {
       if (m.open) { void vscode.commands.executeCommand('lazyspec.openAt', m.open, m.line || 0, m.text || ''); }
       if (m.run) { void vscode.commands.executeCommand(m.run, ...(m.args || [])); }
+      if (typeof m.clamp === 'string') { if (m.expanded) { openTexts.add(m.clamp); } else { openTexts.delete(m.clamp); } return; }
       if (m.go) { this.go(m.go); }
       if (m.back) { const b = this.history.pop(); if (b) { this.selected = b; this.render(); } }
       if (typeof m.web === 'string' && /^https:\/\/(netmedia\.agency$|github\.com\/)/.test(m.web)) { void vscode.env.openExternal(vscode.Uri.parse(m.web)); }
@@ -181,6 +196,33 @@ export class DetailsView implements vscode.WebviewViewProvider {
 <div class="muted"><a href="#" data-web="https://netmedia.agency" title="https://netmedia.agency">netmedia.agency</a> · <a href="#" class="keys" ${run('lazyspec.help')}><b>?</b>help and keys</a></div></div></footer>
 <script>
 const vscode = acquireVsCodeApi();
+// Long texts: three lines with Read more at the end of the third, Collapse under the whole text - only when longer
+// than three lines. Measured once it has a size (the page isn't laid out yet when this runs); open stays open.
+const toggles = new Map();
+for (const el of document.querySelectorAll('[data-clamp]')) {
+  const key = el.dataset.clamp, more = document.querySelector('[data-more="' + CSS.escape(key) + '"]');
+  let open = el.dataset.expanded === '1';
+  const show = () => {
+    el.classList.toggle('shut', !open);
+    more.textContent = open ? '\u2039 Collapse' : 'Read more \u203a';
+    more.classList.toggle('over', !open); more.classList.toggle('under', open);
+  };
+  let width = 0;
+  const measure = () => {
+    // Only when its width changed (its own height changes when it opens or closes).
+    if (!el.clientWidth || el.clientWidth === width) { return; }
+    width = el.clientWidth;
+    el.classList.remove('shut');
+    const full = el.getBoundingClientRect().height;
+    el.classList.add('shut');
+    const long = full > el.getBoundingClientRect().height + 4;
+    more.hidden = !long;
+    if (long) { show(); } else { el.classList.remove('shut'); }
+  };
+  toggles.set(key, () => { open = !open; show(); vscode.postMessage({ clamp: key, expanded: open }); });
+  new ResizeObserver(() => measure()).observe(el);
+  measure();
+}
 // Working: the clicked button turns into a spinner until the page is drawn again (8 s at most).
 function busy(b) {
   if (!b.matches('.btn')) { return; }
@@ -188,6 +230,8 @@ function busy(b) {
   setTimeout(() => { b.disabled = false; b.classList.remove('busy'); }, 8000);
 }
 document.addEventListener('click', e => {
+  const mo = e.target.closest('[data-more]');
+  if (mo) { e.preventDefault(); const f = toggles.get(mo.dataset.more); if (f) { f(); } return; }
   const a = e.target.closest('[data-open]');
   if (a) { e.preventDefault(); vscode.postMessage({ open: a.dataset.open, line: Number(a.dataset.line), text: a.dataset.text }); return; }
   const k = e.target.closest('[data-back]');
@@ -262,7 +306,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += '</div>';
     }
     const why = section(readText(path.join(c.dir, 'proposal.md')), 'Why');
-    if (why) { h += `<div class="section">${sectionTitle('Why', undefined, 'amber')}<p class="why">${esc(summary(why))}</p></div>`; }
+    if (why) { h += `<div class="section">${sectionTitle('Why', undefined, 'amber')}${clamp(`why:${c.dir}`, summary(why, 4000), 'why')}</div>`; }
     h += `<div class="section docs">${sectionTitle('Documents', `${written}/${c.docs.length}`, 'ink')}`;
     for (const d of c.docs) {
       if (d.isSpecs) {
@@ -295,7 +339,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       `<button class="btn" ${run('lazyspec.read', [target])}>${icon('book')}Read</button>`,
       action('lazyspec.openFile', 'code', 'Source (the Markdown)', [s.path]) + action('lazyspec.exportItem', 'export', 'Export for the client...', [target]));
     h += `<div class="stats">${stat(s.reqs, s.reqs === 1 ? 'requirement' : 'requirements', 'h-accent')}${stat(s.scenarioCount, s.scenarioCount === 1 ? 'scenario' : 'scenarios', 'h-ink')}</div>`;
-    if (s.purpose) { h += `<div class="section">${sectionTitle('Purpose', undefined, 'amber')}<p>${esc(summary(s.purpose))}</p></div>`; }
+    if (s.purpose) { h += `<div class="section">${sectionTitle('Purpose', undefined, 'amber')}${clamp(`purpose:${s.path}`, summary(s.purpose, 4000))}</div>`; }
     if (s.requirements.length) {
       h += `<div class="section">${sectionTitle('Requirements', s.requirements.length, 'accent')}`;
       for (const r of s.requirements) { h += `${link(s.path, r.name, r.line)}<span class="grow">${esc(r.name)}</span><span class="n" title="scenarios">${r.scenarios.length}</span></a>`; }
@@ -399,7 +443,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     let h = header('layers', p.groupTitle(id), `<span class="muted">${esc(p.config.groupLabel)}</span>${note ? `<span class="warn">${esc(note)}</span>` : ''}`, '',
       `<button class="btn" ${run('lazyspec.read', [{ type: 'group', root: p.root, name: id }])}>${icon('book')}Read</button>`
       + (changes.length ? `<button class="btn secondary" title="openspec validate --strict, each of its changes" ${run('lazyspec.validateItem', [{ type: 'group', root: p.root, name: id }])}>${icon('pass')}Validate all</button>` : ''), actions);
-    if (d?.description) { h += `<p style="margin-top:10px">${esc(d.description)}</p>`; }
+    if (d?.description) { h += `<div style="margin-top:10px">${clamp(`group:${p.root}:${id}`, d.description)}</div>`; }
     if (total) {
       const pct = Math.round((100 * done) / total);
       h += `<div class="progress"><div class="line"><span>${done} of ${total} tasks</span><span>${pct}%</span></div>${meter(done, total)}</div>`;
