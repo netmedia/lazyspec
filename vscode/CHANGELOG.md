@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.2
+
+- **The Netmedia line stays in view.** The foot of Details (LazySpec, by Netmedia, netmedia.agency, help and keys)
+  is fixed at the bottom of the pane, in two lines; only what is above it scrolls.
+
 ## 0.12.1
 
 - **More colour.** The panes and pages keep VS Code's look and the theme's own colours, now with its chart colours
