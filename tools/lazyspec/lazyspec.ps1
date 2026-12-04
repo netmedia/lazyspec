@@ -1194,6 +1194,7 @@ $script:editor = $null
 $script:lastPickTitle = ''
 $script:run = $null
 $script:quit = $false
+$script:restartRoot = ''
 $script:tick = 0
 $script:signature = ''
 
@@ -6951,6 +6952,8 @@ function On-UndoKey($K) {
 
 # The command and how to start it (npm puts openspec.cmd on Windows: it runs through cmd.exe).
 function Resolve-OpenSpec {
+    # LAZYSPEC_OPENSPEC: another command (the tests), as LAZYSPEC_AGENT for Claude Code.
+    if ($env:LAZYSPEC_OPENSPEC) { return $env:LAZYSPEC_OPENSPEC }
     $cmd = Get-Command openspec -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $cmd) { return $null }
     return [string]$cmd.Source
@@ -7077,6 +7080,8 @@ function Update-Run {
         $run.Done = $true
         $run.Watch.Stop()
         Reload
+        # A new change made: its group, then how its proposal starts.
+        if ($run.PSObject.Properties['NewChange'] -and $run.Code -eq 0) { Complete-NewChange $run }
     }
     if ($changed) { $script:dirty = $true }
 }
@@ -7227,7 +7232,7 @@ function Draw-Help([int]$W, [int]$H) {
         @('z', 'zoom: the details over the whole width (z again or Esc: the lists back)'),
         @('PgUp PgDn', 'scroll the details a page (Home, End: top, end)'), @('Enter', 'read it in full'), @('v', 'validate all (openspec validate --all --strict)'),
         @('A', 'archive the selected change (Shift+A; asked first; merges its delta specs into openspec/specs)'),
-        @('n', 'new change (asks its name: kebab-case, e.g. add-user-login)'),
+        @('n', 'new change: its name (kebab-case, e.g. add-user-login), its group and schema, then its proposal - the agent, the template, or later'),
         @('x', 'export the specification for the client: PDF, Word or HTML (openspec\exports\; opens it)'),
         @('m', 'changes as one: mark the ones that go to the client as one whole, read them together (x there: export)'),
         @('g', 'groups (grouping: [group] in the schema, x-group: <id> in .openspec.yaml): the plan by group, or flat'),
@@ -7289,12 +7294,49 @@ function Draw-None([int]$W, [int]$H) {
     [void]$lines.Add(@(S '    npm install -g @fission-ai/openspec' $st.ok))
     [void]$lines.Add(@(S '    openspec init' $st.ok))
     [void]$lines.Add(@())
+    foreach ($l in (Wrap "Or press Enter: LazySpec runs openspec init here, in $where (it installs the OpenSpec CLI first when it is missing, asked), and opens the project when it is done." ($W - 8))) { [void]$lines.Add(@(S "  $l" $st.bold)) }
+    [void]$lines.Add(@())
     foreach ($l in (Wrap 'Or point LazySpec at a project: .\tools\lazyspec\lazyspec.ps1 -Root <the project''s root>' ($W - 8))) { [void]$lines.Add(@(S "  $l" $st.muted)) }
     $rows = New-Object Collections.ArrayList
     [void]$rows.Add((Border-Top $W 'no openspec' $where 0))
     foreach ($r in (Full-Rows ($H - 2) $W $lines)) { [void]$rows.Add($r) }
-    [void]$rows.Add((Border-Bottom $W @(@('?', 'help'), @('q', 'quit')) 0))
+    [void]$rows.Add((Border-Bottom $W @(@('Enter', 'initialize OpenSpec here'), @('?', 'help'), @('q', 'quit')) 0))
     return , $rows
+}
+# Enter where there is no openspec/: openspec init in this terminal (it asks its own questions), the OpenSpec CLI
+# installed first when it is missing (asked); openspec/ there, LazySpec starts again on the project.
+function Start-InitHere {
+    $where = (Get-Location).Path
+    if ($Root) { $where = $Root }
+    if ($harness) { $script:message = "would run openspec init in $where"; return }
+    [Console]::Out.Write("$E[0m$E[?25h$E[?1049l")
+    Set-TerminalKeys $false
+    [Console]::TreatControlCAsInput = $false
+    Write-Host ''
+    Write-Host "  LazySpec $($g.caret) openspec init in $where" -ForegroundColor Cyan
+    Write-Host '  It asks which AI tools to set up: choose at least one with Space (e.g. Claude Code), then Enter.' -ForegroundColor DarkGray
+    Write-Host ''
+    Push-Location -LiteralPath $where
+    try {
+        if (-not (Resolve-OpenSpec)) {
+            $a = Read-Host '  The OpenSpec CLI is not installed. Install it now (npm install -g @fission-ai/openspec, needs Node.js)? [y/N]'
+            if ($a -match '^(y|yes)$') { & npm install -g '@fission-ai/openspec' }
+        }
+        $tool = Resolve-OpenSpec
+        if ($tool) {
+            if ($tool -match '\.(cmd|bat)$') { & cmd.exe /d /c "`"$tool`" init" } else { & $tool init }
+        } else { Write-Host '  No OpenSpec CLI: nothing initialized.' -ForegroundColor Yellow }
+    } catch { Write-Host "  $($_.Exception.Message)" -ForegroundColor Red }
+    finally { Pop-Location }
+    if (Test-Path -LiteralPath (Join-Path $where 'openspec') -PathType Container) { $script:restartRoot = $where; $script:quit = $true; return }
+    Write-Host ''
+    Read-Host '  No openspec folder yet. Enter: back to LazySpec' | Out-Null
+    Enable-Ansi
+    [Console]::TreatControlCAsInput = $true
+    Set-TerminalKeys $true
+    [Console]::Out.Write("$E[?1049h$E[?25l$E[2J")
+    $script:prev = @()
+    $script:dirty = $true
 }
 
 # --- keys ----------------------------------------------------------------------------------------------
@@ -7360,12 +7402,121 @@ function Start-Archive {
     # No GetNewClosure: its scriptblock can't see this script's functions when lazyspec.exe starts it. The question carries its data.
     $script:confirm = [pscustomobject]@{ Text = $text; Choice = 1; Name = $name; Do = { param($c) Start-Cli "Archive $($c.Name)" @('archive', $c.Name, '--yes') } }
 }
+# n: a new change - its name, its group (when the project has groups), its schema (when there is more than one),
+# then how its proposal starts: written by the agent, from the schema's template, or later. As in VS Code and
+# LazySpec for Claude.
 function Start-NewChange {
     $script:input = [pscustomobject]@{ Label = 'New change:'; Value = ''; Hint = 'kebab-case, e.g. add-user-login'; Do = {
             param($v)
             if ($v -notmatch '^[a-z0-9]+(-[a-z0-9]+)*$') { $script:message = "'$v' isn't kebab-case (lowercase words with hyphens)."; return }
-            Start-Cli "New change $v" @('new', 'change', $v)
+            if (Test-Path -LiteralPath (Join-Path $osDir "changes\$v")) { $script:message = "openspec/changes/$v is there already."; return }
+            Ask-NewChangeGroup $v
         } }
+}
+# The schemas a change can follow: the project's default first, then the project's own and the CLI's.
+function Get-SchemaNames {
+    if ($null -eq $script:schemaDirs) { $script:schemaDirs = @(Get-SchemaDirs) }
+    $def = Get-YamlValue (Read-Text (Join-Path $osDir 'config.yaml')) 'schema'
+    if (-not $def) { $def = 'spec-driven' }
+    $names = @($def, 'spec-driven')
+    foreach ($d in $script:schemaDirs) {
+        if (-not (Test-Path -LiteralPath $d -PathType Container)) { continue }
+        foreach ($s in (Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            if (Test-Path -LiteralPath (Join-Path $s.FullName 'schema.yaml') -PathType Leaf) { $names += $s.Name }
+        }
+    }
+    return @($names | Select-Object -Unique)
+}
+function Ask-NewChangeGroup([string]$Name) {
+    $groups = @((Get-ProjectGroups).List)
+    if (-not $groups.Count) { Ask-NewChangeSchema $Name ''; return }
+    $groups = @($groups | Select-Object -First 9)
+    $opts = @($groups | ForEach-Object { Get-GroupTitle $_.Id }) + @('No group')
+    $keys = @(1..$groups.Count | ForEach-Object { [string]$_ }) + @('n')
+    $script:choose = [pscustomobject]@{ Text = "${Name}, its $((Get-ProjectGroups).Label.ToLower()):"; Options = $opts; Short = @($groups | ForEach-Object { $_.Id }) + @('none'); Keys = $keys; Choice = 0
+        Name = $Name; Ids = @($groups | ForEach-Object { $_.Id }); Do = {
+            param($k, $c)
+            $id = ''
+            if ($k -lt $c.Ids.Count) { $id = $c.Ids[$k] }
+            Ask-NewChangeSchema $c.Name $id
+        } }
+}
+function Ask-NewChangeSchema([string]$Name, [string]$Group) {
+    $names = @(Get-SchemaNames | Select-Object -First 9)
+    if ($names.Count -le 1) { Start-NewChangeRun $Name $Group $names[0]; return }
+    $script:choose = [pscustomobject]@{ Text = "${Name}, its schema:"; Options = $names; Keys = @(1..$names.Count | ForEach-Object { [string]$_ }); Choice = 0
+        Name = $Name; Group = $Group; Names = $names; Do = { param($k, $c); Start-NewChangeRun $c.Name $c.Group $c.Names[$k] } }
+}
+function Start-NewChangeRun([string]$Name, [string]$Group, [string]$Schema) {
+    $cliArgs = @('new', 'change', $Name)
+    if ($Schema) { $cliArgs += @('--schema', $Schema) }
+    Start-Cli "New change $Name" $cliArgs
+    # When the CLI is done: its group, then its proposal (Complete-NewChange).
+    $script:run | Add-Member -NotePropertyName NewChange -NotePropertyValue ([pscustomobject]@{ Name = $Name; Group = $Group }) -Force
+}
+function Complete-NewChange($Run) {
+    $nc = $Run.NewChange
+    $dir = Join-Path $osDir "changes\$($nc.Name)"
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return }
+    if ($nc.Group) {
+        $meta = Join-Path $dir '.openspec.yaml'
+        $t = Read-Text $meta
+        if ($t -notmatch '(?m)^x-group:') { [IO.File]::WriteAllText($meta, ($t.TrimEnd("`r", "`n") + "`nx-group: $($nc.Group)`n").TrimStart("`n"), (New-Object Text.UTF8Encoding $false)) }
+        Reload
+    }
+    # Home again, asked about the proposal there.
+    $script:screen = $Run.Back
+    if ($script:screen -eq 'run') { $script:screen = 'home' }
+    $script:choose = [pscustomobject]@{ Text = "$($nc.Name), its proposal:"; Options = @('Write it with the agent', 'Start from the template', 'Later'); Short = @('the agent', 'template', 'later'); Keys = @('a', 't', 'l'); Choice = 0
+        Name = $nc.Name; Do = {
+            param($k, $c)
+            switch ($k) {
+                0 { Ask-ProposalByAgent $c.Name }
+                1 { Write-ProposalTemplate $c.Name }
+                2 { $script:message = "$($c.Name): a draft, its proposal later." }
+            }
+        } }
+}
+function Ask-ProposalByAgent([string]$Name) {
+    $script:input = [pscustomobject]@{ Label = "${Name}, what is it about?"; Value = ''; Hint = 'the problem, what should change, for whom - a few sentences'; Free = $true; Name = $Name; Do = {
+            param($v, $i)
+            if (-not $v) { $script:message = "$($i.Name): no description, no proposal written."; return }
+            $n = $i.Name
+            $prompt = @(
+                "Write the proposal of the OpenSpec change `"$n`" in openspec/changes/$n/.",
+                '1. Read openspec/config.yaml (its context and rules) and the main specs in openspec/specs/ the change touches.',
+                "2. Run ``openspec instructions proposal --change $n`` and follow its instructions and template; write the file it names.",
+                '3. What the change is about, in the words of the person who asked:',
+                '', $v, '',
+                "4. Run ``openspec validate $n --strict`` and fix what it reports. Write only the proposal: the other documents come after it is approved."
+            ) -join "`n"
+            Start-AgentTask "Proposal for $n" "proposal-$n" $prompt $null
+        } }
+}
+# The proposal from the schema's template (openspec instructions proposal --json), titled after the change.
+function Write-ProposalTemplate([string]$Name) {
+    $tool = Resolve-OpenSpec
+    if (-not $tool) { $script:message = "The OpenSpec CLI isn't installed: no template (npm install -g @fission-ai/openspec)."; return }
+    $out = ''
+    Push-Location -LiteralPath $Root
+    try {
+        if ($tool -match '\.(cmd|bat)$') { $out = (& cmd.exe /d /c "`"$tool`" instructions proposal --change $Name --json" 2>$null) -join "`n" }
+        else { $out = (& $tool instructions proposal --change $Name --json 2>$null) -join "`n" }
+    } catch { } finally { Pop-Location }
+    $j = $null
+    try { $j = $out.Substring([Math]::Max(0, $out.IndexOf('{'))) | ConvertFrom-Json } catch { }
+    if (-not $j -or -not $j.template) { $script:message = 'The OpenSpec CLI gave no proposal template.'; return }
+    $file = [string]$j.resolvedOutputPath
+    if (-not $file) { $file = Join-Path $osDir "changes\$Name\$(if ($j.outputPath) { $j.outputPath } else { 'proposal.md' })" }
+    if (-not [IO.Path]::IsPathRooted($file)) { $file = Join-Path $Root $file }
+    $title = ($Name -replace '^\d+-', '') -replace '-', ' '
+    if ($title) { $title = $title.Substring(0, 1).ToUpper() + $title.Substring(1) }
+    $text = ([regex]'(?m)^# ([^:\r\n]+)$').Replace([string]$j.template, { param($m) "# $($m.Groups[1].Value.Trim()): $title" }, 1)
+    if (-not $text.EndsWith("`n")) { $text += "`n" }
+    if (-not (Test-Path -LiteralPath $file)) { [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding $false)) }
+    Reload
+    $script:message = "$Name/proposal.md from the template: e edits it."
+    Open-InEditor $file
 }
 # x: the specification as a document for the client: the format, then (with active changes) whether the plan goes in.
 function Start-ExportMenu {
@@ -7491,6 +7642,7 @@ function On-Key($K) {
     }
     if ($script:screen -eq 'none') {
         if ([string]$ch -eq '?') { $script:helpBack = 'none'; $script:helpScroll = 0; $script:screen = 'help'; return }
+        if ($name -eq 'Enter') { Start-InitHere; return }
         if (([string]$ch).ToLower() -eq 'q' -or $name -eq 'Esc') { $script:quit = $true }
         return
     }
@@ -7858,6 +8010,8 @@ try {
     }
 }
 if ($err) { Write-Host "lazyspec: $($err.Exception.Message)" -ForegroundColor Red; Write-Host $err.ScriptStackTrace -ForegroundColor DarkGray }
+# OpenSpec initialized from the empty screen: LazySpec again, on the new project.
+if ($script:restartRoot -and -not $err) { & $PSCommandPath -Root $script:restartRoot; exit $LASTEXITCODE }
 if (-not $harness) {
     Show-Author
     Write-Host '  .\tools\lazyspec\lazyspec.ps1 -Help: screens, keys and commands   |   tools\lazyspec\LAZYSPEC.md: everything else' -ForegroundColor DarkGray

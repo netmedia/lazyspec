@@ -95,14 +95,14 @@ pull request.
 | Find by task number, item id, words, group | ✓ | ✓ | ✓ (`find`) |
 | Edit one item, tick a task, delete | ✓ | ✓ (formatted editor) | ✓ (`edit_document`, `tick_task`, `remove_items`) |
 | Main spec changed through a change | ✓ | ✓ | ✓ (`change_spec_requirement`, `remove_items`) |
-| Initialize OpenSpec in a project | `openspec init` yourself | ✓ (Initialize OpenSpec Here) | - (`netmedia:openspec-init` in Claude Code) |
-| Write a new change and its documents | `n`, then your editor | New Change, then the agent or the template | ✓ (`new_change`, `instructions`, `write_document`) |
+| Initialize OpenSpec in a project | ✓ (`Enter` where there is no `openspec/`) | ✓ (Initialize OpenSpec Here) | - (`netmedia:openspec-init` in Claude Code) |
+| Write a new change and its documents (its group, its schema, the proposal by the agent or the template) | ✓ (`n`) | ✓ (New Change) | ✓ (`new_change`, `instructions`, `write_document`) |
 | Out of date: see, update, mark in sync | ✓ (agent: Claude Code) | ✓ (agent: Claude Code) | ✓ (Claude updates them itself) |
 | Hand an item to the agent | ✓ | ✓ | - (Claude is the agent) |
 | Undo since the last commit: a piece, a file | ✓ | ✓ | ✓ (`undo_list`, `undo`) |
 | Undo several or all; a sync's record back with it | ✓ (`Space`, `a`, `A`) | ✓ (select, Undo All) | - |
 | Validate, archive | ✓ | ✓ | ✓ |
-| Changes as one, saved bundles | ✓ | ✓ | Export by bundle key |
+| Changes as one, saved bundles | ✓ | ✓ | ✓ (`save_bundle`, `remove_bundle`; read and export by its name) |
 | Export PDF, Word, HTML; Markdown; another language | ✓ | ✓ | ✓ (`export_document`) |
 | Read the code (read-only) | - | (the editor) | ✓ (`search_code`, `read_code`) |
 | Save as a pull request | - (you commit) | - (you commit) | ✓ (`save`) |
@@ -301,7 +301,7 @@ one, the letter shown in the bottom line takes it at once, `Esc` cancels.
 | Export the specification as | `x` on Home | PDF, Word, HTML |
 | What goes in | After the format, with active changes | Specs only, Specs + the plan, Chosen changes as one |
 | For whom | Then | For the client (scenarios as sentences), Technical (as written) |
-| New change | `n` | The name, kebab-case |
+| New change | `n` | The name (kebab-case), its group, its schema, then its proposal: the agent, the template, later |
 | Archive `<change>`? | `A` | Yes, No (open tasks are counted first) |
 | Delete `<item>`? | `Del` in Read or Find | Yes, No |
 | Edit a main spec | `Enter` on a requirement or scenario of `openspec/specs/` | Through a change (`MODIFIED`), Directly |
@@ -365,9 +365,13 @@ LazySpec refreshes as files change, so you can keep it open through every step; 
 
    ![n asks the new change's name](images/screen-new-change.png)
 
-2. LazySpec runs `openspec new change <name>` and shows the output.
-3. The change appears in Plan as `○` draft. `e` opens its proposal in `$VISUAL`/`$EDITOR`, else VS Code.
-4. Number changes (`01-...`, `02-...`) if you want the Plan list in delivery order.
+2. When the project has groups, choose the change's group (`1`, `2` ... or `n` for none); when there is more than
+   one schema, its schema (the project's default first, e.g. `tiny` for a small change).
+3. LazySpec runs `openspec new change <name> --schema <schema>`, shows the output and writes `x-group: <id>` into
+   the change's `.openspec.yaml`.
+4. Then its proposal: `a` the agent writes it from your description, `t` from the schema's template (opened in
+   `$VISUAL`/`$EDITOR`), `l` later. The change appears in Plan as `○` draft; `e` opens its proposal.
+5. Number changes (`01-...`, `02-...`) if you want the Plan list in delivery order.
 
 ### 3. Review a change or spec
 
@@ -669,16 +673,23 @@ agent, or Claude with LazySpec for Claude.
   Click a piece for its diff; the discard button (or `Delete`) undoes it. Select several (`Ctrl`/`Shift`-click) to
   undo them together; **Undo All** in its title bar puts everything back as committed. After an undo in a change
   that was synced since the last commit, it offers to put the change's out-of-date record back too (see workflow 19).
-- **Details**: the selected change, spec or group - progress, out of date (with *Update them* and *Mark as in
-  sync*), tasks by group, capabilities, why, documents; a group's requirements and dependencies.
-- **Status bar**: tasks done, and how many changes are out of date (`⚠`; click it to sync them all).
+- **Details**: the selected change, spec or group - its state, **Read** and its actions (Source, Export, Archive),
+  progress and counts, out of date (a notice with *Update with the agent* and *Mark in sync*), tasks by group,
+  capabilities, why, documents; a group's requirements and dependencies.
+- **Status bar**: `LazySpec` with the tasks done, and how many changes are out of date (`⚠`; click it to sync them
+  all).
 
-![Details of an out-of-date change: what changed, Update them (the agent) and Mark as in sync, tasks by group](images/vscode-details.png)
+Every pane and page uses VS Code's own look: the theme's colours, its buttons and action bars, codicons. Colour
+shows only where something needs a look (out of date) or is done; added, modified and removed use Source Control's
+colours.
 
-The Plan's title bar has sync all (`⚠`), find, new change, export, grouped/flat, refresh and help; its `...` menu has
-the rest: Validate All, Read Changes as One, Read Groups (with groups), archived, sort, Export Groups, Export in
-Another Language, remove a saved whole, the background agent's answer, output and stop, `openspec/config.yaml` and
-the terminal UI.
+![Details of an out-of-date change: its state, Read and its actions, the counts, what changed with Update with the agent and Mark in sync, tasks by group](images/vscode-details.png)
+
+The Plan's title bar has sync all (`⚠`, when something is out of date), new change, find and refresh; its `...`
+menu has the rest: Validate All, Read Changes as One, Read Groups (with groups), grouped/flat, archived, sort,
+Export for the Client, Export Groups, Export in Another Language, remove a saved whole, the background agent's
+answer, output and stop, `openspec/config.yaml`, the terminal UI and Help and Keys. On a row, only **Read** (a
+change, spec or group) or **Edit** and **Agent** (an item) show; Export and Delete are in its right-click menu.
 
 ![The Plan's ... menu](images/vscode-plan-menu.png)
 
@@ -688,8 +699,8 @@ the terminal UI.
 Scope) shows it
 formatted, with a tab per document. For several changes or groups as one it has a tab per kind of document, each
 change's part under its title. Click a task, requirement, scenario or section to select it (`Ctrl`/`Cmd`-click for
-several), then **Edit**, **Done / not**, **Delete** or **Agent...**; **Source** opens the Markdown, **Export...**
-exports what you read.
+several), then **Edit**, **Done**, **Agent** or **Delete** in its action bar; the icons on the right: **Source**
+opens the Markdown, **Export** exports what you read, **Refresh** reads it again.
 
 ![Read: a change's delta specs, one requirement selected; Edit, Delete, Agent, Source, Export above](images/vscode-read.png)
 

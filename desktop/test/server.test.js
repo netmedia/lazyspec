@@ -95,6 +95,7 @@ test('finds, ticks and edits; main specs only through a change', async () => {
 
 test('new change, documents, out of date, undo', async () => {
   assert.match(await ok('new_change', { name: 'Add invoice export', group: '2' }), /add-invoice-export/);
+  assert.match(fs.readFileSync(path.join(root, 'openspec/changes/add-invoice-export/.openspec.yaml'), 'utf8'), /^x-group: 2$/m);
   await ok('write_document', { path: 'openspec/changes/add-invoice-export/proposal.md', content: '# Proposal: Add invoice export\n\n## Why\nClients ask.\n\n## What Changes\n- Export.\n' });
   assert.ok((await tool('write_document', { path: 'openspec/changes/add-invoice-export/proposal.md', content: 'x' })).isError, 'no overwrite by default');
   await ok('out_of_date');
@@ -103,6 +104,20 @@ test('new change, documents, out of date, undo', async () => {
   assert.ok(tasks && tasks.pieces.length >= 1);
   await ok('undo', { file: tasks.file });
   assert.match(fs.readFileSync(path.join(root, 'openspec/changes/01-add-user-signup/tasks.md'), 'utf8'), /- \[ \] 1\.4/);
+});
+
+test('saved wholes: save, replace, remove', async () => {
+  const plan = JSON.parse(await ok('list_plan'));
+  const names = JSON.stringify(plan).match(/"\d\d-[a-z0-9-]+"/g).map(x => JSON.parse(x)).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2);
+  assert.strictEqual(names.length, 2, JSON.stringify(plan).slice(0, 300));
+  assert.match(await ok('save_bundle', { title: 'First release', changes: names }), /Saved 'first-release'/);
+  assert.match(fs.readFileSync(path.join(root, 'openspec/config.yaml'), 'utf8'), /first-release:/);
+  assert.match(await ok('save_bundle', { title: 'First release', changes: names }), /Replaced/);
+  assert.ok((await tool('save_bundle', { title: 'One', changes: names.slice(0, 1) })).isError, 'one change is not a whole');
+  assert.ok((await tool('save_bundle', { title: 'Nope', groups: ['99'] })).isError, 'an unknown group');
+  assert.match(await ok('remove_bundle', { name: 'first-release' }), /removed/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'openspec/config.yaml'), 'utf8'), /first-release:/);
+  assert.ok((await tool('remove_bundle', { name: 'first-release' })).isError, 'gone');
 });
 
 test('code is read-only and secrets stay out', async () => {

@@ -129,7 +129,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += `<div class="progress"><div class="line"><span>${c.done} of ${c.total} tasks</span><span>${pct}%</span></div>${meter(c.done, c.total)}</div>`;
     }
     const written = c.docs.filter(d => d.isSpecs ? c.caps.length > 0 : d.files.length > 0).length;
-    h += `<div class="stats">${stat(`${c.done}/${c.total}`, 'tasks')}${stat(c.caps.length, c.caps.length === 1 ? 'spec' : 'specs')}${stat(`${written}/${c.docs.length}`, 'documents')}${stale?.length ? stat(stale.length, 'out of date', 'warn') : ''}</div>`;
+    h += `<div class="stats">${stat(`${c.done}/${c.total}`, 'tasks')}${stat(c.caps.length, c.caps.length === 1 ? 'spec' : 'specs')}${stat(`${written}/${c.docs.length}`, 'documents')}</div>`;
 
     // Out of date: which documents, and what changed in what they're written from.
     if (stale?.length) {

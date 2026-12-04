@@ -20,9 +20,10 @@ by itself.
 - **No `openspec/` yet**: the Plan offers **Initialize OpenSpec Here** - `openspec init` in a terminal in the
   project's root (the OpenSpec CLI installed first when it is missing, asked). The project shows as soon as
   `openspec/` is there.
-- **No changes yet**: the Plan offers **New Change**. After New Change (there, or the `+` in the Plan's title bar)
-  you choose how to start its proposal: written by the agent from your description, from the schema's template
-  (opened formatted), or later.
+- **No changes yet**: the Plan offers **New Change**. New Change (there, or the `+` in the Plan's title bar) asks
+  the change's name, its group (when the project has groups), its schema (when there is more than one, e.g.
+  `tiny` for a small change), then how to start its proposal: written by the agent from your description, from
+  the schema's template (opened formatted), or later.
 
 - **Plan**: the active changes, with their stage and tasks done.
   - In a project with groups (phases, modules) the plan is **by group**: a row per group, its changes and
@@ -36,7 +37,7 @@ by itself.
 - **Scope**: the specifications, each with its sections, requirements and scenarios.
 - **Details**: the selected change, spec or group.
   - A change: its progress, tasks by group, capabilities, why and documents. When it is out of date: which
-    documents and what changed, with *Update them* and *Mark as in sync*.
+    documents and what changed, with *Update with the agent* and *Mark in sync*.
   - A group: its description, what it requires and what requires it, its changes, capabilities and
     dependencies on other groups.
 - **Undo**: every change to `openspec/` since the last git commit (yours, LazySpec's
@@ -89,7 +90,7 @@ also checks again which documents are out of date.
   with a tab per document. For several changes or groups as one, it has a tab per kind of document, with each
   change's part under its title.
   - Click a task, requirement, scenario or section to select it; `Ctrl`/`Cmd`-click selects several.
-  - Then **Edit**, **Done / not**, **Delete**, or **Agent...**. Keys: `Enter`, `Space`, `Delete`, `A`;
+  - Then **Edit**, **Done**, **Agent** or **Delete** in its action bar. Keys: `Enter`, `Space`, `A`, `Delete`;
     `↑` `↓` move, `Esc` clears.
   - Double-click edits. Tasks have checkboxes. **Source** opens the Markdown itself.
 - A **document** clicked in the trees opens formatted (the Markdown preview) or as its source, as

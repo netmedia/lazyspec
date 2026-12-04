@@ -442,6 +442,15 @@ export class Project {
     this.schemaDirs = dirs;
     return dirs;
   }
+  /** The schemas a new change can follow: the project's default first, then the project's own and the CLI's. */
+  schemaNames(): string[] {
+    const names = [this.config.schema || 'spec-driven', 'spec-driven'];
+    for (const d of this.getSchemaDirs()) {
+      if (!isDir(d)) { continue; }
+      for (const n of fs.readdirSync(d).sort()) { if (isFile(path.join(d, n, 'schema.yaml'))) { names.push(n); } }
+    }
+    return [...new Set(names)];
+  }
   /** As the CLI: the change's .openspec.yaml schema:, else config.yaml schema:, else spec-driven. */
   workflowFor(changeDir: string): Workflow {
     const name = yamlValue(readText(path.join(changeDir, '.openspec.yaml')), 'schema') || this.config.schema || 'spec-driven';

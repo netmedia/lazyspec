@@ -12,7 +12,7 @@ import { Entry, Project, searchIndex } from '../src/model';
 import {
   blockEnd, doneSyncPrompts, hunkSummary, itemBlock, newModifyChange, removeEntries, revisionPrompt, saveSyncSnapshot,
   savePrompt, setConfigBundle, setConfigValue, setInSync, setInSyncFromFile, setTaskText, syncPrompt, syncState, undoFile,
-  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord,
+  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord, setChangeGroup,
 } from '../src/ops';
 
 const repo = path.resolve(__dirname, '..', '..', '..');
@@ -383,4 +383,21 @@ test('undo in a project below its repository\'s top (apps/portal): its pieces fo
     assert.strictEqual(read(tasks).replace(/\r/g, ''), original);
     assert.deepStrictEqual(undoRows(dir), []);
   } finally { fs.rmSync(top, { recursive: true, force: true }); }
+});
+
+test('a new change: its group in .openspec.yaml (kept when there); the schemas to choose from', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-new-'));
+  try {
+    const change = path.join(dir, 'openspec', 'changes', 'add-x');
+    fs.mkdirSync(change, { recursive: true });
+    fs.writeFileSync(path.join(change, '.openspec.yaml'), 'schema: tiny\ncreated: 2026-12-04\n');
+    setChangeGroup(change, '2');
+    assert.strictEqual(fs.readFileSync(path.join(change, '.openspec.yaml'), 'utf8'), 'schema: tiny\ncreated: 2026-12-04\nx-group: 2\n');
+    setChangeGroup(change, '3');
+    assert.match(fs.readFileSync(path.join(change, '.openspec.yaml'), 'utf8'), /x-group: 2\n$/);
+    fs.mkdirSync(path.join(dir, 'openspec', 'schemas', 'tiny'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'openspec', 'schemas', 'tiny', 'schema.yaml'), 'name: tiny\nartifacts:\n  - id: proposal\n    generates: proposal.md\n');
+    fs.writeFileSync(path.join(dir, 'openspec', 'config.yaml'), 'schema: tiny\n');
+    assert.deepStrictEqual(new Project(dir, env).load().schemaNames(), ['tiny', 'spec-driven']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

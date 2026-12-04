@@ -239,7 +239,8 @@ the document, `Enter` read.
 |---|---|---|
 | `v` | `openspec validate --all --strict --no-interactive` | |
 | `a` | `openspec archive <change> --yes` | asked first (with the open task count); merges the delta specs into `openspec/specs` |
-| `n` | `openspec new change <name>` | the name is asked: kebab-case (a space becomes `-`) |
+| `n` | `openspec new change <name> --schema <schema>` | the name is asked (kebab-case, a space becomes `-`), then its group (when the project has groups: `x-group:` in its `.openspec.yaml`), its schema (when there is more than one), then its proposal: the agent, the template, or later |
+| `Enter` (no `openspec/`) | `openspec init` | in the folder LazySpec was started in (or `-Root`), in this terminal (it asks which AI tools to set up); the OpenSpec CLI installed first when it is missing (asked). LazySpec then opens the project |
 | `x` | `lazyspec -Export Pdf\|Word\|Html [-IncludeChanges] -Open` | the format is asked (`p` `w` `h`), then, with active changes, specs only or with the plan, then for the client or technical (`c` `t`); with two or more active changes also *chosen changes, as one* (`c`: marked as with `m`); no specs yet: the selected change alone or chosen changes as one; see [Export](#export-for-the-client) |
 | `m`, then `x` | `lazyspec -Export Pdf\|Word\|Html -Item <change>,<change> -Title <title> -Open`, a saved whole: `-Item <its key>` | changes as one whole; see [Several changes as one](#export-for-the-client) |
 | `x` (Read) | `lazyspec -Export Pdf\|Word\|Html -Item <name> -Open` | the spec or change being read, alone; the format is asked (`p` `w` `h`), then for the client or technical (`c` `t`) |

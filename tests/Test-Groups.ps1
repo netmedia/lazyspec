@@ -176,6 +176,21 @@ try {
         if ($kind -eq 'grouped') { Check ($f[0] -match 'Group 1 \(1\)' -and $f[0] -match 'Group 2 \(1\)') 'grouping: [group] in the schema: by the folders'' g<id>- (Group: the default word)' $f[0] }
         else { Check ($f[0] -notmatch 'Group 1' -and $f[0] -notmatch 'Ungrouped' -and $f[0] -match 'Add g1-add-a') 'no grouping, no x-group: the plan flat, as before' $f[0] }
     }
+
+    # 8. n: a new change asks its group and its schema, then how its proposal starts (the CLI: a stand-in).
+    Write-File (Join-Path $proj 'openspec\schemas\tiny\schema.yaml') "name: tiny`nversion: 1`nartifacts:`n  - id: proposal`n    generates: proposal.md`n"
+    $fake = Join-Path $work 'fake-openspec.cmd'
+    [IO.File]::WriteAllText($fake, "@echo off`r`nmkdir `"openspec\changes\%3`"`r`n> `"openspec\changes\%3\.openspec.yaml`" echo schema: %5`r`n", $utf8)
+    $env:LAZYSPEC_OPENSPEC = $fake
+    try { $f = Invoke-Keys $proj 'n,text:add-wishlist,Enter,snap,2,snap,2,wait:done,snap,l' }
+    finally { Remove-Item Env:\LAZYSPEC_OPENSPEC -ErrorAction SilentlyContinue }
+    Check ($f[0] -match 'add-wishlist, its phase:' -and $f[0] -match 'Phase 2') 'new change: its group asked (the project''s word, its groups)' $f[0]
+    Check ($f[1] -match 'add-wishlist, its schema:' -and $f[1] -match 'tiny') 'new change: its schema asked (the project''s own too)' $f[1]
+    Check ($f[2] -match 'add-wishlist, its proposal:' -and $f[2] -match 'Write it with the agent' -and $f[2] -match 'Start from the template') 'new change: then how its proposal starts' $f[2]
+    $mf = Join-Path $proj 'openspec\changes\add-wishlist\.openspec.yaml'
+    $meta = ''
+    if (Test-Path -LiteralPath $mf) { $meta = [IO.File]::ReadAllText($mf) }
+    Check ($meta -match 'schema: tiny' -and $meta -match '(?m)^x-group: 2\s*$') 'new change: made with --schema tiny, x-group: 2 in its .openspec.yaml' $meta
 }
 finally {
     if ($Keep) { Write-Host "  kept: $work" } else { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }

@@ -13,7 +13,7 @@ import { editItemFormatted, FormattedEditorProvider } from './formatted';
 import { showHelp } from './help';
 import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask } from './items';
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
-import { doneSyncPrompts, saveSyncSnapshot, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
+import { doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
@@ -149,10 +149,11 @@ async function initOpenSpec() {
 
 /** After New Change: once the CLI has made the folder, the proposal - written by the agent from a description,
  *  started from the schema's template, or later. */
-async function afterNewChange(p: Project, name: string) {
+async function afterNewChange(p: Project, name: string, group = '') {
   const dir = path.join(p.root, 'openspec', 'changes', name);
-  for (let i = 0; i < 60 && !fs.existsSync(dir); i++) { await new Promise(r => setTimeout(r, 500)); }
+  for (let i = 0; i < 60 && !fs.existsSync(path.join(dir, '.openspec.yaml')); i++) { await new Promise(r => setTimeout(r, 500)); }
   if (!fs.existsSync(dir)) { return; }
+  if (group) { setChangeGroup(dir, group); reload(); }
   const pick = await vscode.window.showQuickPick([
     { label: '$(sparkle) Write the proposal with the agent', description: 'Claude Code writes it from your description, by the project\'s schema', v: 'agent' },
     { label: '$(file-text) Start from the template', description: 'proposal.md from the schema\'s template, to fill in', v: 'template' },
@@ -799,7 +800,29 @@ export function activate(context: vscode.ExtensionContext): Api {
       prompt: 'New change: its name (kebab-case)', placeHolder: 'add-user-login',
       validateInput: v => (/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v.trim()) ? undefined : 'kebab-case: lowercase words with hyphens'),
     });
-    if (name) { runCli(p, ['new', 'change', name.trim()], 'New change'); await afterNewChange(p, name.trim()); }
+    if (!name) { return; }
+    const n = name.trim();
+    if (fs.existsSync(path.join(p.osDir, 'changes', n))) { void vscode.window.showWarningMessage(`openspec/changes/${n} is there already.`); return; }
+    // Its group (when the project has groups) and its schema (when there is more than one), as in the terminal
+    // UI and LazySpec for Claude.
+    let group = '';
+    if (p.config.groups.length) {
+      const g = await vscode.window.showQuickPick([
+        ...p.config.groups.map(x => ({ label: p.groupTitle(x.id), description: x.description, id: x.id })),
+        { label: 'No group', description: '', id: '' },
+      ], { title: `LazySpec: New Change - ${n}`, placeHolder: `Its ${p.config.groupLabel.toLowerCase()}`, ignoreFocusOut: true });
+      if (!g) { return; }
+      group = g.id;
+    }
+    const schemas = p.schemaNames();
+    let schema = schemas[0];
+    if (schemas.length > 1) {
+      const s = await vscode.window.showQuickPick(schemas.map((x, i) => ({ label: x, description: i === 0 ? 'the project\'s default' : '' })), { title: `LazySpec: New Change - ${n}`, placeHolder: 'Its schema (the documents it has)', ignoreFocusOut: true });
+      if (!s) { return; }
+      schema = s.label;
+    }
+    runCli(p, ['new', 'change', n, '--schema', schema], 'New change');
+    await afterNewChange(p, n, group);
   });
   reg('lazyspec.initOpenSpec', initOpenSpec);
   reg('lazyspec.validate', async (arg?: { root?: string }) => { const p = await pickProject(arg); if (p) { runCli(p, ['validate', '--all', '--strict', '--no-interactive'], 'Validate'); } });

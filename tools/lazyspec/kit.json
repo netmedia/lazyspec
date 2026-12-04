@@ -1,7 +1,7 @@
 {
   "$comment": "LazySpec: the kit's version and the files that are the kit's (initintoproject.ps1 -Update replaces these; the project's openspec/ is never touched).",
   "name": "LazySpec",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "author": "Netmedia",
   "web": "https://netmedia.agency",
   "email": "netmedia@netmedia.hr",
