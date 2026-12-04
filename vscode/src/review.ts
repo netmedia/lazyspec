@@ -26,6 +26,9 @@ let onChange: () => void = () => { /* set by init */ };
 let output: vscode.OutputChannel;
 let findTarget: (w: Watched) => ReviewTarget | undefined = () => undefined;
 let reloadAll: () => void = () => { /* set by init */ };
+let staleOf: (t: ReviewTarget) => string[] = () => [];
+/** The changes of a target that are out of date (their titles), set by the extension. */
+export function setStaleCheck(fn: (t: ReviewTarget) => string[]) { staleOf = fn; }
 export function initReview(m: vscode.Memento, changed: () => void, out: vscode.OutputChannel, find: (w: Watched) => ReviewTarget | undefined, reload: () => void): vscode.Disposable {
   memento = m; onChange = changed; output = out; findTarget = find; reloadAll = reload;
   // The pull requests sent from here, checked every two minutes (and soon after the start).
@@ -381,7 +384,10 @@ export class ReviewPanel {
   private render(focus: 'send' | 'feedback' | '' = '') {
     const t = this.t;
     this.files = changedFiles(t);
-    const pr = prState(t);
+    // A pull request merged before, and back on develop since: done - not this round's.
+    const last = prState(t);
+    const pr = last && last.state === 'MERGED' && !onReviewBranch(t) ? null : last;
+    const stale = staleOf(t);
     const root = t.project.root;
     const kind = { new: 'new', deleted: 'deleted', changed: '' } as Record<string, string>;
     let body = pr ? this.feedbackHtml(pr) : '';
@@ -420,7 +426,7 @@ export class ReviewPanel {
 <label>Branch<input id="branch" value="${esc(branchOf(t))}"></label>
 <label>Title<input id="title" value="${esc(again ? `docs: ${t.title} - review fixes` : `docs: ${t.title}`)}"></label>
 <label>What changed<textarea id="body" rows="5">${esc(changedList)}</textarea></label>
-<div class="actions">${this.files.length || left ? `<button class="btn" data-cmd="send">${icon('export')}${again ? 'Send the fixes' : 'Send for review'}</button>` : ''}</div>
+${stale.length ? `<div class="callout" style="margin-top:12px"><div class="head">${icon('warning')}Out of date first</div><p>${esc(stale.join(', '))}: documents older than what they are written from. Update them (Details: Update with the agent) or mark them in sync, then send - so the reviewers get documents that agree.</p></div>` : ''}<div class="actions">${this.files.length || left ? `<button class="btn${stale.length ? ' secondary' : ''}" data-cmd="send">${icon('export')}${stale.length ? 'Send anyway' : again ? 'Send the fixes' : 'Send for review'}</button>` : ''}</div>
 <pre id="log">${esc(this.log.join('\n'))}</pre></section>` : '';
     this.panel.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">

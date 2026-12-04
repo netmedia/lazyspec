@@ -68,7 +68,22 @@ async function showPrompt(rel: string, why: string) {
 function here(p: Project, label: string, rel: string, syncFiles: string[] = []) {
   const tool = agentTool();
   if (!tool) { syncFiles.forEach(f => runningSyncs.delete(f)); void showPrompt(rel, 'Claude Code (claude) is not installed. '); return; }
-  const args = [agentInstruction(rel), '--permission-mode', 'acceptEdits'];
+  // Claude Code stays open in the terminal after its work, so it says when it's done: an empty <prompt>.done file.
+  const doneFile = path.join(p.root, `${rel}.done`);
+  try { fs.rmSync(doneFile, { force: true }); } catch { /* none */ }
+  const args = [`${agentInstruction(rel)} When all of it is done, create the empty file ${rel}.done (that tells LazySpec you are done).`, '--permission-mode', 'acceptEdits'];
+  const started = Date.now();
+  const poll = setInterval(() => {
+    if (Date.now() - started > 8 * 3600000) { clearInterval(poll); return; }
+    if (!fs.existsSync(doneFile)) { return; }
+    clearInterval(poll);
+    try { fs.rmSync(doneFile, { force: true }); } catch { /* gone */ }
+    const mine = syncFiles.filter(f => runningSyncs.has(f));
+    if (mine.length) { void completeSyncs(p, mine, 0); return; }
+    if (!syncFiles.length) {
+      void vscode.window.showInformationMessage(`Claude Code is done: ${label}.`, 'Review the Changes').then(pick => { if (pick) { void vscode.commands.executeCommand('lazyspec.review'); } });
+    }
+  }, 3000);
   if (!syncFiles.length) {
     const t = vscode.window.createTerminal({ name: `Claude Code: ${label}`, cwd: p.root });
     t.show();
@@ -85,6 +100,8 @@ function here(p: Project, label: string, rel: string, syncFiles: string[] = []) 
   const sub = vscode.window.onDidCloseTerminal(async closed => {
     if (closed !== t) { return; }
     sub.dispose();
+    clearInterval(poll);
+    if (!syncFiles.some(f => runningSyncs.has(f))) { return; }
     const code = closed.exitStatus?.code;
     syncFiles.forEach(f => runningSyncs.delete(f));
     const names = syncFiles.map(f => readSyncSnapshot(f)?.change || '').filter(n => n);
@@ -104,6 +121,11 @@ function mark(p: Project, syncFile: string, how: string) {
   const n = setInSyncFromFile(p, syncFile);
   if (n) { void vscode.window.showInformationMessage(`${n}: ${how}.`); }
   afterSync();
+}
+/** Claude Code is done with a change's update (said by the user, when it didn't say so itself): validated, then marked. */
+export async function finishSync(p: Project, change: string) {
+  const files = [...runningSyncs].filter(f => readSyncSnapshot(f)?.change === change);
+  if (files.length) { await completeSyncs(p, files, 0); }
 }
 /** A sync run in the background ended: 0 - validated (openspec validate <change>, its output in the channel),
  *  then marked; else not marked, said so. */

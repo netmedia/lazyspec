@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.3
+
+- **Claude Code in the terminal says when it is done:** the prompt asks it to create `<prompt>.done` at the end;
+  LazySpec sees it, checks the change (openspec validate) and marks it in sync - no more *updating...* forever while
+  the terminal stays open. Details shows *Claude Code is updating it* with *It is done: check and mark* for when it
+  didn't say so.
+- **Out of date first, then review:** in Details the Review box comes after Out of date (a change, a group, the
+  overview); while something is out of date it says *Out of date first: ...* and offers no Send for review; the
+  Review page warns too (*Send anyway*).
+- **An old merged pull request isn't shown** once you are back on develop - only this round's.
+
 ## 0.19.2
 
 - **The first load says so:** while LazySpec reads a project when VS Code opens it, the Plan, Scope and Undo say

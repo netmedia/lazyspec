@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { answer, agentTask, offerDoneSync, onSynced, runningSyncs, showAgentOutput, stopAgent, syncingChanges } from './agent';
+import { answer, agentTask, finishSync, offerDoneSync, onSynced, runningSyncs, showAgentOutput, stopAgent, syncingChanges } from './agent';
 import { askText } from './ask';
 import { DetailsView, Selected } from './details';
 import { editItemFormatted, FormattedEditorProvider } from './formatted';
@@ -17,7 +17,7 @@ import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask }
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
 import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
-import { changedFiles, finishReview, initReview, onReviewBranch, prState, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
+import { changedFiles, finishReview, initReview, setStaleCheck, onReviewBranch, prState, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
 
@@ -835,6 +835,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   scope = new ScopeTree(() => projects, settings, hooks);
   details = new DetailsView(staleOf, String(ctx.extension.packageJSON.version || ''), () => projects);
   undoTree = new UndoTree(() => projects);
+  details.syncing = c => syncingChanges().has(c.name);
+  setStaleCheck(t => t.changes.filter(c => staleOf(t.project, c)?.length).map(c => itemTitle(c)));
   // Review: its pull request's state, fetched in the background, shown in Details when it's there.
   context.subscriptions.push(initReview(context.workspaceState, () => details.refresh(s => s), output, w => {
     const p = projects.find(x => x.root === w.root);
@@ -928,6 +930,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.sync', (n?: unknown, ns?: unknown[]) => syncCommand(n, ns));
   reg('lazyspec.syncAll', (arg?: { root?: string }) => syncCommand(arg, undefined, true));
   reg('lazyspec.syncNow', (n?: unknown) => syncCommand(n, undefined, false, true));
+  reg('lazyspec.syncDone', async (n?: unknown) => { const t = targetOf(n); if (t?.change) { await finishSync(t.project, t.change.name); reload(); } });
   reg('lazyspec.revertSource', revertSource);
   reg('lazyspec.review', (arg?: unknown) => { const t = reviewTarget(arg); if (t) { ReviewPanel.show(t, reload); } });
   reg('lazyspec.feedback', (arg?: unknown) => { const t = reviewTarget(arg); if (t) { ReviewPanel.show(t, reload, 'feedback'); } });
