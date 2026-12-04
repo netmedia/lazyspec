@@ -12,7 +12,7 @@ import { Entry, Project, searchIndex } from '../src/model';
 import {
   blockEnd, doneSyncPrompts, hunkSummary, itemBlock, newModifyChange, removeEntries, revisionPrompt, saveSyncSnapshot,
   savePrompt, setConfigBundle, setConfigValue, setInSync, setInSyncFromFile, setTaskText, syncPrompt, syncState, undoFile,
-  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord, setChangeGroup, addConfigGroup,
+  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord, setChangeGroup, addConfigGroup, revertPlan, git,
 } from '../src/ops';
 
 const repo = path.resolve(__dirname, '..', '..', '..');
@@ -417,5 +417,39 @@ test('a new group from New Change: at the end of config.yaml groups:, the next n
     fs.writeFileSync(cfg, 'schema: spec-driven\n');
     assert.strictEqual(addConfigGroup(new Project(dir, env).load(), 'Launch'), 'launch');
     assert.deepStrictEqual(new Project(dir, env).load().config.groups.map(x => [x.id, x.name]), [['launch', 'Launch']]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('revert: what the documents were written from put back - requirement by requirement, or as committed', () => {
+  const dir = copyDemo();
+  try {
+    setConfigValue(load(dir), 'syncCheck', 'on');
+    assert.strictEqual(syncState(load(dir)).size, 0, 'the baseline');
+    const spec = path.join(dir, 'openspec', 'changes', '01-add-user-signup', 'specs', 'user-accounts', 'spec.md');
+    const original = read(spec);
+    const change = (p: Project) => p.changes.find(c => c.name === '01-add-user-signup')!;
+    // A requirement changed and one added: put back requirement by requirement (no git here).
+    fs.writeFileSync(spec, original.replace('at least 12', 'at least 14').trimEnd() + '\n\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n');
+    let p = load(dir);
+    assert.ok(syncState(p).get('01-add-user-signup'), 'out of date');
+    let plan = revertPlan(p, change(p));
+    assert.deepStrictEqual(plan.files.map(f => [f.rel, f.how]), [['openspec/changes/01-add-user-signup/specs/user-accounts/spec.md', 'requirements']]);
+    assert.strictEqual(plan.files[0].then.replace(/\r/g, ''), original.replace(/\r/g, ''));
+    // Text outside the requirements changed: only a commit can give it back.
+    fs.writeFileSync(spec, original.replace(/^(#[^\n]*\n)/, '$1\nA note.\n'));
+    p = load(dir);
+    plan = revertPlan(p, change(p));
+    assert.strictEqual(plan.files.length, 0);
+    assert.match(plan.cannot[0], /outside its requirements/);
+    fs.writeFileSync(spec, original);
+    if (git(dir, ['init', '-q']).code === 0) {
+      git(dir, ['add', '-A']);
+      git(dir, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'base']);
+      fs.writeFileSync(spec, original.replace(/^(#[^\n]*\n)/, '$1\nA note.\n'));
+      p = load(dir);
+      plan = revertPlan(p, change(p));
+      assert.deepStrictEqual(plan.files.map(f => f.how), ['commit']);
+      assert.strictEqual(plan.files[0].then.replace(/\r/g, ''), original.replace(/\r/g, ''));
+    }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

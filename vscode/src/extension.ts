@@ -5,6 +5,7 @@
 
 import * as cp from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { answer, agentTask, offerDoneSync, onSynced, runningSyncs, showAgentOutput, stopAgent, syncingChanges } from './agent';
@@ -14,7 +15,7 @@ import { editItemFormatted, FormattedEditorProvider } from './formatted';
 import { showHelp } from './help';
 import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask } from './items';
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
-import { addConfigGroup, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
+import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
@@ -603,6 +604,34 @@ async function syncCommand(node?: unknown, nodes?: unknown[], all = false, direc
   }
 }
 
+/** Out of date the other way round: what the documents were written from put back (they are in sync again) - each
+ *  file's change shown first (a diff: now, and as it will be), then asked. */
+async function revertSource(arg?: unknown) {
+  const t = targetOf(arg);
+  if (!t?.change) { return; }
+  const p = t.project, c = t.change;
+  const { files, cannot } = revertPlan(p, c);
+  if (!files.length) {
+    void vscode.window.showWarningMessage(`${c.name}: nothing to revert${cannot.length ? ` - ${cannot.join('; ')}` : ''}. Undo (since the last commit) or Update with the agent instead.`);
+    return;
+  }
+  // The change, shown: each file now and as it will be (read-only, in a temporary folder).
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-revert-'));
+  for (const f of files) {
+    const then = path.join(tmp, f.rel.replace(/[\\/:]/g, '_'));
+    fs.writeFileSync(then, f.then, 'utf8');
+    await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(f.file), vscode.Uri.file(then), `${path.basename(f.rel)}: now ↔ after the revert`, { preview: false });
+  }
+  const list = files.map(f => `${f.rel} (${f.how === 'commit' ? 'as committed' : 'its requirements as they were'})`).join('\n');
+  const ok = await vscode.window.showWarningMessage(`Revert ${files.length === 1 ? files[0].rel : `${files.length} files`} to what ${c.name}'s documents were written from?`,
+    { modal: true, detail: `The diff is open: left as it is now, right as it will be.\n\n${list}${cannot.length ? `\n\nNot reverted: ${cannot.join('; ')}` : ''}\n\nThe edit is lost (Undo since the last commit can't bring back what wasn't committed).` }, 'Revert');
+  if (ok !== 'Revert') { return; }
+  for (const f of files) { fs.writeFileSync(f.file, f.then, 'utf8'); }
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* temporary */ }
+  reload();
+  void vscode.window.showInformationMessage(`${c.name}: ${files.length === 1 ? files[0].rel : `${files.length} files`} reverted.`);
+}
+
 // --- the views ---------------------------------------------------------------------------------------------------
 
 let plan: PlanTree;
@@ -837,6 +866,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.sync', (n?: unknown, ns?: unknown[]) => syncCommand(n, ns));
   reg('lazyspec.syncAll', (arg?: { root?: string }) => syncCommand(arg, undefined, true));
   reg('lazyspec.syncNow', (n?: unknown) => syncCommand(n, undefined, false, true));
+  reg('lazyspec.revertSource', revertSource);
   reg('lazyspec.syncAllNow', (arg?: { root?: string }) => syncCommand(arg, undefined, true, true));
   reg('lazyspec.markInSync', (arg?: unknown) => { const t = targetOf(arg); if (t?.change) { setInSync(t.project, t.change); reload(); } });
   reg('lazyspec.agentAnswer', () => answer());

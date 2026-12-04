@@ -217,7 +217,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
         }
         if (st.diffs.length > 8) { h += `<div class="row static muted">... ${st.diffs.length - 8} more</div>`; }
       }
-      h += '<div class="actions">' + button('lazyspec.syncNow', 'Update with the agent', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target]) + '</div></div>';
+      h += '<div class="actions">' + button('lazyspec.syncNow', 'Update with the agent', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target]) + button('lazyspec.revertSource', 'Revert...', [target]) + '</div></div>';
     }
     if (c.taskGroups.length) {
       h += `<div class="section">${sectionTitle('Tasks', `${c.done}/${c.total}`, 'green')}`;
@@ -340,6 +340,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += `<div class="progress"><div class="line"><span>${done} of ${total} tasks</span><span>${pct}%</span></div>${meter(done, total)}</div>`;
     }
     h += `<div class="stats">${stat(changes.length, changes.length === 1 ? 'change' : 'changes', 'h-accent')}${stat(`${done}/${total}`, 'tasks', 'h-green')}</div>`;
+    // Its out-of-date changes, as the overview shows them.
+    const stale = changes.filter(c => this.staleOf(p, c)?.length);
+    if (stale.length) {
+      h += `<div class="callout"><div class="head">${icon('warning')}Out of date <span class="muted" style="font-weight:400">${stale.length} ${stale.length === 1 ? 'change' : 'changes'}</span></div>`
+        + stale.map(c => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}><span class="grow">${esc(itemTitle(c))} <span class="muted">${esc((this.staleOf(p, c) || []).map(s => s.doc.title).join(', '))}</span></span></a>`).join('')
+        + `<div class="actions">${button('lazyspec.syncAllNow', 'Update with the agent', [{ root: p.root }], false)}</div></div>`;
+    }
     if (d?.requires.length) { h += `<div class="section">${sectionTitle('Requires', undefined, 'amber')}` + d.requires.map(r => `<a href="#" class="row" ${go({ kind: 'group', id: r })}>${icon('arrow')}<span class="grow">${esc(p.groupTitle(r))}</span></a>`).join('') + '</div>'; }
     const by = p.config.groups.filter(x => id && x.requires.includes(id));
     if (by.length) { h += `<div class="section">${sectionTitle('Required by', undefined, 'amber')}` + by.map(x => `<a href="#" class="row" ${go({ kind: 'group', id: x.id })}>${icon('layers', 'tint h-accent')}<span class="grow">${esc(p.groupTitle(x.id))}</span></a>`).join('') + '</div>'; }
