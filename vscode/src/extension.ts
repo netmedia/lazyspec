@@ -867,6 +867,14 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.syncAll', (arg?: { root?: string }) => syncCommand(arg, undefined, true));
   reg('lazyspec.syncNow', (n?: unknown) => syncCommand(n, undefined, false, true));
   reg('lazyspec.revertSource', revertSource);
+  // openspec validate --strict: a change, or each change of a group (one after the other, in the OpenSpec terminal).
+  reg('lazyspec.validateItem', (arg?: unknown) => {
+    const t = targetOf(arg);
+    if (!t) { return; }
+    const names = t.change ? [t.change.name] : t.group !== undefined ? (t.project.groups().find(g => g.id === t.group)?.changes || []).map(c => c.name) : [];
+    if (!names.length) { void vscode.window.showInformationMessage('Nothing to validate.'); return; }
+    for (const n of names) { runCli(t.project, ['validate', n, '--strict', '--no-interactive'], `Validate ${n}`); }
+  });
   reg('lazyspec.syncAllNow', (arg?: { root?: string }) => syncCommand(arg, undefined, true, true));
   reg('lazyspec.markInSync', (arg?: unknown) => { const t = targetOf(arg); if (t?.change) { setInSync(t.project, t.change); reload(); } });
   reg('lazyspec.agentAnswer', () => answer());

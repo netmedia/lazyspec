@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0
+
+- **Validate in Details:** a change has *Validate* next to Read (`openspec validate <change> --strict`), a group
+  *Validate all* (each of its changes, one after the other), in the OpenSpec terminal - fast, no agent.
+
 ## 0.16.0
 
 - **Revert, the third way out of "out of date":** next to *Update with the agent* and *Mark in sync*, *Revert...*
