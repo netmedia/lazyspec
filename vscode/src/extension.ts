@@ -204,7 +204,7 @@ async function writeDoc(arg?: { root?: string; name?: string; doc?: string; how?
       '1. Read openspec/config.yaml (its context and rules), the change\'s documents written so far, and the main specs in openspec/specs/ it touches.',
       `2. Run \`openspec instructions ${d.id} --change ${c.name}\` and follow its instructions and template; write what it names.`,
       ...(text.trim() ? ['3. What the person who asked says about it:', '', text.trim(), ''] : []),
-      `${text.trim() ? '4' : '3'}. Run \`openspec validate ${c.name} --strict\` and fix what it reports. Write only the ${what}: the other documents come after.`,
+      `${text.trim() ? '4' : '3'}. Run \`openspec validate ${c.name} --strict\` and fix what it reports. Write only the ${what}: the other documents come after. Don't change the change's .openspec.yaml: its schema and its group (x-group) are the user's choice.`,
     ].join('\n');
     await agentTask(p, `${d.title || d.id} for ${c.name}`, `${d.id}-${c.name}`, prompt);
   } else if (how === 'template' && !d.isSpecs) {

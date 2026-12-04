@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 import { BASE_CSS, esc } from './ui';
 
-export function askText(title: string, prompt: string, opts: { placeholder?: string; value?: string; ok?: string } = {}): Promise<string | undefined> {
+export function askText(title: string, prompt: string, opts: { placeholder?: string; value?: string; ok?: string; context?: string } = {}): Promise<string | undefined> {
   return new Promise(resolve => {
     const panel = vscode.window.createWebviewPanel('lazyspec.ask', title, vscode.ViewColumn.Active, { enableScripts: true });
     let done = false;
@@ -23,6 +23,8 @@ body { background: var(--vscode-editor-background); }
 .wrap { max-width: 820px; margin: 0 auto; padding: 28px 16px; }
 h1 { font-size: 1.25em; font-weight: 600; margin: 0 0 6px; color: var(--nm-accent); }
 .prompt { color: var(--vscode-descriptionForeground); margin: 0 0 14px; line-height: 1.5; }
+.ctx { white-space: pre-wrap; max-height: 45vh; overflow: auto; margin: 0 0 14px; padding: 10px 12px; border-left: 3px solid var(--nm-accent); border-radius: 0 6px 6px 0;
+  background: var(--vscode-textBlockQuote-background); line-height: 1.5; }
 textarea { width: 100%; min-height: 260px; resize: vertical; padding: 10px 12px; border-radius: 6px; font-family: var(--vscode-font-family); font-size: 1.05em; line-height: 1.55;
   color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); caret-color: var(--nm-accent); }
 textarea:focus { outline: none; border-color: var(--nm-accent); box-shadow: 0 0 0 1px var(--nm-accent); }
@@ -30,7 +32,7 @@ textarea:focus { outline: none; border-color: var(--nm-accent); box-shadow: 0 0 
 .bar .hint { margin-left: auto; color: var(--vscode-descriptionForeground); font-size: .9em; }
 </style></head><body><div class="wrap">
 <h1>${esc(title)}</h1>
-<p class="prompt">${esc(prompt)}</p>
+${opts.context ? `<div class="ctx">${esc(opts.context)}</div>` : ''}<p class="prompt">${esc(prompt)}</p>
 <textarea id="t" placeholder="${esc(opts.placeholder || '')}">${esc(opts.value || '')}</textarea>
 <div class="bar"><button class="btn" id="ok">${esc(opts.ok || 'OK')}</button><button class="btn secondary" id="cancel">Cancel</button><span class="hint">Ctrl+Enter to confirm · Escape to cancel</span></div>
 </div>
