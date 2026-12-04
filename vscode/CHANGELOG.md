@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.1
+
+- **Answer Claude Code shows its question.** After a run in the background, *Answer It* opens a page with what
+  Claude Code said last (its question and options) above the text area for your answer, instead of a one-line box
+  with the question hidden in the output channel.
+- **The agent leaves a change's group alone:** writing a document, it no longer edits `.openspec.yaml` (it had
+  put an ungrouped change into a group of its choosing, so the change seemed gone from *Ungrouped*).
+
 ## 0.15.0
 
 - **New Change can make a new group:** *New module...* (by the project's `groupLabel`) at the end of the group list

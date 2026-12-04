@@ -6,11 +6,14 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { askText } from './ask';
 import { Project } from './model';
 import { agentInstruction, readSyncSnapshot, savePrompt, setConfigValue, setInSyncFromFile } from './ops';
 
 let channel: vscode.OutputChannel | undefined;
 let lastRoot = '';
+/** What the last background run said at its end (its question, when it asks one): shown when you answer it. */
+let lastReply = '';
 const MODES = [
   { mode: 'here', label: '$(terminal) Here', description: 'Claude Code in a terminal: it may ask, you answer' },
   { mode: 'background', label: '$(sync) In the background', description: 'no questions: it decides and says what; answer it after' },
@@ -164,7 +167,7 @@ function streamLine(line: string, step: (s: string) => void) {
   if (o.type === 'system' && o.subtype === 'init') { channel!.appendLine(`› started${o.model ? ` (${o.model})` : ''}`); return; }
   if (o.type === 'assistant') {
     for (const c of o.message?.content || []) {
-      if (c.type === 'text' && c.text?.trim()) { channel!.appendLine(c.text.trim()); }
+      if (c.type === 'text' && c.text?.trim()) { channel!.appendLine(c.text.trim()); lastReply = c.text.trim(); }
       if (c.type === 'tool_use') {
         const i = c.input || {};
         const what = String(i.file_path || i.path || i.command || i.pattern || i.description || i.url || '').replace(/\\/g, '/');
@@ -176,6 +179,7 @@ function streamLine(line: string, step: (s: string) => void) {
     return;
   }
   if (o.type === 'result') {
+    if (o.result?.trim()) { lastReply = o.result.trim(); }
     const secs = o.duration_ms ? Math.round(o.duration_ms / 1000) : 0;
     channel!.appendLine(`${o.is_error ? '! ended with an error' : '✓ done'}${secs ? ` in ${secs} s` : ''}${o.num_turns ? `, ${o.num_turns} turns` : ''}`);
   }
@@ -189,6 +193,7 @@ async function background(p: Project, label: string, args: string[], quiet = fal
   const streamArgs = process.env.LAZYSPEC_AGENT ? args : [...args, '--output-format', 'stream-json', '--verbose'];
   channel.appendLine(`\n> claude ${args.map(quote).join(' ')}`);
   lastRoot = p.root;
+  lastReply = '';
   // While it runs: a spinner in the status bar - the time, its last step; a click shows its output.
   status ||= vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
   status.command = 'lazyspec.agentOutput';
@@ -239,7 +244,9 @@ async function background(p: Project, label: string, args: string[], quiet = fal
 export async function answer(p?: Project) {
   const root = p?.root || lastRoot;
   if (!root) { void vscode.window.showInformationMessage('Nothing to answer: no agent ran in the background yet.'); return; }
-  const v = await vscode.window.showInputBox({ prompt: 'Answer Claude Code: its question\'s option (1, 2 ...) or anything to go on with (claude -c)' });
-  if (!v) { return; }
+  // What it said last (its question and options) above the answer, not hidden in the output channel.
+  const v = await askText('Answer Claude Code', 'Its question\'s option (1, 2 ...), your answer, or anything to go on with - the same conversation (claude -c).',
+    { ok: 'Send', context: lastReply || '(Nothing it said was kept: see LazySpec: Claude Code in the Output panel.)', placeholder: '1' });
+  if (!v?.trim()) { return; }
   await background({ root } as Project, 'your answer', ['-c', '-p', v, '--permission-mode', 'acceptEdits']);
 }
