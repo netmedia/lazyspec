@@ -197,7 +197,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     const actions = action('lazyspec.openFile', 'code', 'Source (the Markdown)', [c.path]) + action('lazyspec.exportItem', 'export', 'Export for the client...', [target])
       + (c.archived ? '' : action('lazyspec.archive', 'archive', 'Archive...', [target]));
     let h = header('change', itemTitle(c), meta, `openspec/changes/${c.archived ? 'archive/' : ''}${c.name}/`,
-      `<button class="btn" ${run('lazyspec.read', [target])}>${icon('book')}Read</button>`, actions);
+      `<button class="btn" ${run('lazyspec.read', [target])}>${icon('book')}Read</button>`
+      + (c.archived ? '' : `<button class="btn secondary" title="openspec validate ${esc(c.name)} --strict" ${run('lazyspec.validateItem', [target])}>${icon('pass')}Validate</button>`), actions);
 
     if (c.total) {
       const pct = Math.round((100 * c.done) / c.total);
@@ -333,7 +334,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     if (p.config.groups.length) { actions += action('lazyspec.exportGroups', 'layers', `Export ${p.config.groupPlural.toLowerCase()}...`, [{ root: p.root, preselect: id ? [id] : [] }]); }
     actions += action('lazyspec.openConfig', 'settings', 'openspec/config.yaml', [{ root: p.root }]);
     let h = header('layers', p.groupTitle(id), `<span class="muted">${esc(p.config.groupLabel)}</span>${note ? `<span class="warn">${esc(note)}</span>` : ''}`, '',
-      `<button class="btn" ${run('lazyspec.read', [{ type: 'group', root: p.root, name: id }])}>${icon('book')}Read</button>`, actions);
+      `<button class="btn" ${run('lazyspec.read', [{ type: 'group', root: p.root, name: id }])}>${icon('book')}Read</button>`
+      + (changes.length ? `<button class="btn secondary" title="openspec validate --strict, each of its changes" ${run('lazyspec.validateItem', [{ type: 'group', root: p.root, name: id }])}>${icon('pass')}Validate all</button>` : ''), actions);
     if (d?.description) { h += `<p style="margin-top:10px">${esc(d.description)}</p>`; }
     if (total) {
       const pct = Math.round((100 * done) / total);
