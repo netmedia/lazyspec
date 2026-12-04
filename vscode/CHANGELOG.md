@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0
+
+- **Netmedia's colours.** Accents now come from netmedia.io: its red (changes in progress, groups, specs, section
+  titles, the active tab, headings, links and the Read button), green (tasks and what is done) and amber
+  (proposals, why, dependencies), in a light and a dark shade; high contrast keeps the theme's own. The trees take
+  them as contributed colours (`lazyspec.accent`, `lazyspec.green`, `lazyspec.amber`, `lazyspec.ink`), which a
+  theme or `workbench.colorCustomizations` can change.
+- **Details:** Read and the actions in a small button group at the top right (under the title when the pane is
+  narrow); tasks and changes with a pie of how far they are; narrower margins; the Netmedia line in a card above
+  the pane's foot.
+- **Everything in a group's Details is a link:** what it requires and what requires it, its changes, its
+  capabilities (the spec in the Scope, or the delta spec) and the dependencies on other groups (the change and the
+  group). They show in Details, with **Back** to return.
+- **The Formatted Editor looks like the Read page:** the same width, type, headings and links.
+
 ## 0.12.2
 
 - **The Netmedia line stays in view.** The foot of Details (LazySpec, by Netmedia, netmedia.agency, help and keys)

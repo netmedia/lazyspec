@@ -36,17 +36,26 @@ export function icon(name: string, cls = ''): string {
 /** The styles every page starts with. */
 export const BASE_CSS = `
 * { box-sizing: border-box; }
+/* Netmedia's colours (netmedia.io): its red, green and amber, in the shade for a light or a dark theme; high
+   contrast keeps the theme's own. */
+body { --nm-accent: #db363f; --nm-accent-text: #c92030; --nm-soft: rgba(219, 54, 63, .07); --nm-green: #3e9c6a; --nm-amber: #c98a1c; --nm-ink: #6b6b6b;
+  --nm-btn: #db363f; --nm-btn-hover: #c92030; --nm-btn-fg: #fff; }
+body.vscode-dark { --nm-accent: #ff747c; --nm-accent-text: #ff8a91; --nm-soft: rgba(255, 116, 124, .09); --nm-green: #5cbf8a; --nm-amber: #e0a63e; --nm-ink: #a9adb4;
+  --nm-btn: #db363f; --nm-btn-hover: #e73942; }
+body.vscode-high-contrast, body.vscode-high-contrast-light { --nm-accent: var(--vscode-textLink-foreground); --nm-accent-text: var(--vscode-textLink-foreground); --nm-soft: transparent;
+  --nm-green: var(--vscode-testing-iconPassed); --nm-amber: var(--vscode-editorWarning-foreground); --nm-ink: var(--vscode-foreground);
+  --nm-btn: var(--vscode-button-background); --nm-btn-hover: var(--vscode-button-hoverBackground); --nm-btn-fg: var(--vscode-button-foreground); }
 body { margin: 0; font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); }
 .ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
-a { color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; }
-a:hover { color: var(--vscode-textLink-activeForeground); text-decoration: underline; }
+a { color: var(--nm-accent-text); text-decoration: none; cursor: pointer; }
+a:hover { color: var(--nm-accent-text); text-decoration: underline; }
 .muted { color: var(--vscode-descriptionForeground); }
 .mono { font-family: var(--vscode-editor-font-family); }
 
 /* Buttons: VS Code's. */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 26px; padding: 2px 12px; border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px;
-  font: inherit; line-height: 18px; cursor: pointer; background: var(--vscode-button-background); color: var(--vscode-button-foreground); white-space: nowrap; }
-.btn:hover { background: var(--vscode-button-hoverBackground); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 26px; padding: 2px 12px; border: 1px solid transparent; border-radius: 4px;
+  font: inherit; line-height: 18px; cursor: pointer; background: var(--nm-btn); color: var(--nm-btn-fg); white-space: nowrap; }
+.btn:hover { background: var(--nm-btn-hover); }
 .btn.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
 .btn.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
 .btn[disabled] { opacity: .5; cursor: default; }
@@ -60,10 +69,9 @@ a:hover { color: var(--vscode-textLink-activeForeground); text-decoration: under
 .btn:focus-visible, .act:focus-visible, .row:focus-visible, .tab:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .sep { width: 1px; height: 16px; background: var(--vscode-panel-border); margin: 0 4px; flex: none; }
 
-/* Accent hues: the theme's own chart colours, so every theme (high contrast too) picks its shade. A section, a
+/* Accent hues: Netmedia's, above. A section, a
    count or an icon takes one with h-<hue>; tint colours an icon or text in it. */
-.h-blue { --hue: var(--vscode-charts-blue); } .h-purple { --hue: var(--vscode-charts-purple); } .h-green { --hue: var(--vscode-charts-green); }
-.h-orange { --hue: var(--vscode-charts-orange); } .h-yellow { --hue: var(--vscode-charts-yellow); } .h-red { --hue: var(--vscode-charts-red); }
+.h-accent { --hue: var(--nm-accent); } .h-green { --hue: var(--nm-green); } .h-amber { --hue: var(--nm-amber); } .h-ink { --hue: var(--nm-ink); }
 .tint { color: var(--hue); }
 
 /* Section headers and list rows: the side bar's, with the section's hue. */
@@ -83,14 +91,14 @@ a:hover { color: var(--vscode-textLink-activeForeground); text-decoration: under
 .add { color: var(--vscode-gitDecoration-addedResourceForeground); }
 .mod { color: var(--vscode-gitDecoration-modifiedResourceForeground); }
 .del { color: var(--vscode-gitDecoration-deletedResourceForeground); }
-.ok { color: var(--vscode-testing-iconPassed, var(--vscode-gitDecoration-addedResourceForeground)); }
+.ok { color: var(--nm-green); }
 .warn { color: var(--vscode-editorWarning-foreground); }
 .off { color: var(--vscode-disabledForeground); }
 
 /* Progress: the workbench's own bar colour, thin. */
 .meter { height: 4px; border-radius: 2px; background: var(--vscode-scrollbarSlider-background); overflow: hidden; }
-.meter > i { display: block; height: 100%; background: var(--vscode-progressBar-background); border-radius: 2px; }
-.meter.done > i { background: var(--vscode-testing-iconPassed, var(--vscode-progressBar-background)); }
+.meter > i { display: block; height: 100%; background: var(--nm-green); border-radius: 2px; }
+
 
 /* Counts: LazyBicep's stat boxes. */
 .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
@@ -110,12 +118,22 @@ a:hover { color: var(--vscode-textLink-activeForeground); text-decoration: under
 .pill { display: inline-flex; align-items: center; gap: 5px; font-size: .9em; color: var(--vscode-descriptionForeground); }
 .pill::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 .pill.draft::before { background: transparent; border: 1px solid var(--vscode-descriptionForeground); }
-.pill.on::before { background: var(--vscode-progressBar-background); }
-.pill.done::before { background: var(--vscode-testing-iconPassed, var(--vscode-gitDecoration-addedResourceForeground)); }
+.pill.on::before { background: var(--nm-accent); }
+.pill.done::before { background: var(--nm-green); }
 .pill.arch::before { background: var(--vscode-disabledForeground); }
 .pill.stale::before { background: var(--vscode-editorWarning-foreground); }
+.pie { color: var(--nm-green); }
+.pie .part { stroke-width: 5.5; stroke-linecap: butt; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 `;
+
+/** Where a list of tasks stands, as its icon: not started, a pie as far as it is done, or done. */
+export function progress(done: number, total: number): string {
+  if (total && done >= total) { return icon('pass', 'ok'); }
+  if (!done) { return icon('circle', 'off'); }
+  const c = 2 * Math.PI * 2.75, f = done / total;
+  return `<svg class="ico pie" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle class="part" cx="8" cy="8" r="2.75" stroke-dasharray="${(f * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 8 8)"/></svg>`;
+}
 
 /** A meter, its share done. */
 export function meter(done: number, total: number): string {

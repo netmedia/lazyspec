@@ -104,9 +104,9 @@ h1 { font-size: 1.5em; margin: 10px 0 2px; } h2 { font-size: 1.1em; margin: 26px
 p { line-height: 1.45; } .note { color: var(--vscode-descriptionForeground); margin: 0 0 8px; }
 table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: top; }
 th { font-weight: 600; color: var(--vscode-descriptionForeground); font-size: .9em; } table { table-layout: fixed; } td:first-child, th:first-child { width: 44%; } td:nth-child(2), th:nth-child(2), td:nth-child(3), th:nth-child(3) { width: 28%; }
-th.me { color: var(--vscode-textLink-foreground); } td:not(.me):not(:first-child) { opacity: .6; }
+th.me { color: var(--nm-accent); } td:not(.me):not(:first-child) { opacity: .6; }
 kbd { font-family: var(--vscode-editor-font-family); font-size: .92em; background: var(--vscode-textCodeBlock-background); border: 1px solid var(--vscode-panel-border); border-radius: 3px; padding: 1px 6px; white-space: nowrap; }
-a { color: var(--vscode-textLink-foreground); cursor: pointer; }
+a { color: var(--nm-accent-text); cursor: pointer; }
 </style></head><body>
 <h1>LazySpec: Help</h1>
 <p class="note">The keys of LazySpec in VS Code, Cursor and Windsurf - ${mac ? 'this computer is a Mac' : 'this computer: Windows / Linux'} (its column marked). <a onclick="vscode.postMessage('keys')">Change them</a> in VS Code's keyboard shortcuts; <a onclick="vscode.postMessage('readme')">the full guide</a> (README) has everything else.</p>
