@@ -661,11 +661,11 @@ agent, or Claude with LazySpec for Claude.
 - **Scope**: the specifications, each with its sections, requirements and scenarios.
 - **Plan**: the active changes with their stage and tasks done; by group when the project has groups (click a
   group to read it, its changes as one; its arrow folds it). A change
-  whose documents are out of date gets `!` and a warning icon. Under a change are its documents in its workflow's
-  order (the missing ones say *not yet*), under a document its sections, under **Tasks** the tasks with
+  whose documents are out of date gets a warning icon and *out of date*. Under a change are its documents in its workflow's
+  order (the missing ones say *not written yet*), under a document its sections, under **Tasks** the tasks with
   checkboxes, under **Specs** the capabilities, their requirements and scenarios. `openspec/project-tasks.md`
   comes first as *Project tasks*.
-- **Undo (since the last commit)**: every change to `openspec/` since the last git commit, by file and by piece.
+- **Undo**: every change to `openspec/` since the last git commit, by file and by piece.
   Click a piece for its diff; the discard button (or `Delete`) undoes it. Select several (`Ctrl`/`Shift`-click) to
   undo them together; **Undo All** in its title bar puts everything back as committed. After an undo in a change
   that was synced since the last commit, it offers to put the change's out-of-date record back too (see workflow 19).

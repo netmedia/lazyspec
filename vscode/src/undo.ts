@@ -56,12 +56,18 @@ export class UndoTree implements vscode.TreeDataProvider<UndoNode> {
     if (n.kind === 'project') { const t = new vscode.TreeItem(n.project.name, C.Expanded); t.description = `${n.files.length}`; return t; }
     if (n.kind === 'file') {
       const f = n.file;
-      const t = new vscode.TreeItem(f.rel.replace(/^openspec\//, ''), f.hunks.length ? C.Expanded : C.None);
-      t.description = f.kind === 'changed' ? `${f.hunks.length} piece${f.hunks.length === 1 ? '' : 's'}` : f.kind;
-      t.iconPath = new vscode.ThemeIcon(f.kind === 'new' ? 'diff-added' : f.kind === 'deleted' ? 'diff-removed' : 'diff-modified');
+      // As the source control view has it: the file's name (a spec: with its capability), then where it is.
+      const parts = f.rel.replace(/^.*?openspec\//, '').split('/');
+      const name = parts.slice(parts[parts.length - 1] === 'spec.md' && parts.length > 1 ? -2 : -1).join('/');
+      const dir = parts.slice(0, parts.length - name.split('/').length).join('/');
+      const t = new vscode.TreeItem(name, f.hunks.length ? C.Expanded : C.None);
+      t.description = [dir, f.kind === 'changed' ? `${f.hunks.length} piece${f.hunks.length === 1 ? '' : 's'}` : f.kind].filter(x => x).join(' · ');
+      t.iconPath = f.kind === 'new' ? new vscode.ThemeIcon('diff-added', new vscode.ThemeColor('gitDecoration.untrackedResourceForeground'))
+        : f.kind === 'deleted' ? new vscode.ThemeIcon('diff-removed', new vscode.ThemeColor('gitDecoration.deletedResourceForeground'))
+          : new vscode.ThemeIcon('diff-modified', new vscode.ThemeColor('gitDecoration.modifiedResourceForeground'));
       t.contextValue = 'undoFile';
       t.command = { command: 'lazyspec.undoShow', title: 'Show', arguments: [n] };
-      t.tooltip = f.kind === 'new' ? 'New since the last commit (undo: deleted)' : f.kind === 'deleted' ? 'Deleted since the last commit (undo: back as committed)' : 'Changed since the last commit (undo: back as committed)';
+      t.tooltip = `${f.rel}\n` + (f.kind === 'new' ? 'New since the last commit (undo: deleted)' : f.kind === 'deleted' ? 'Deleted since the last commit (undo: back as committed)' : 'Changed since the last commit (undo: back as committed)');
       return t;
     }
     const s = hunkSummary(n.hunk);

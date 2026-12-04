@@ -27,7 +27,7 @@ by itself.
 - **Plan**: the active changes, with their stage and tasks done.
   - In a project with groups (phases, modules) the plan is **by group**: a row per group, its changes and
     task progress under it. Click a group to read it (its changes as one); its arrow folds it.
-  - A change whose documents are **out of date** gets `!` and a warning icon.
+  - A change whose documents are **out of date** gets a warning icon and *out of date* after its task count.
   - Under a change are its documents in its workflow's order (proposal, specs, design, tasks ...); the
     missing ones say *not yet*.
   - Under a document are its **sections** (`## Why`, `### ADR-001` ...).
@@ -39,7 +39,7 @@ by itself.
     documents and what changed, with *Update them* and *Mark as in sync*.
   - A group: its description, what it requires and what requires it, its changes, capabilities and
     dependencies on other groups.
-- **Undo (since the last commit)**: every change to `openspec/` since the last git commit (yours, LazySpec's
+- **Undo**: every change to `openspec/` since the last git commit (yours, LazySpec's
   or the agent's), by file and by piece.
   - Click a piece to see its diff.
   - The discard button (or `Delete`) undoes it. On a file it puts the whole file back as committed, or deletes a
@@ -80,7 +80,7 @@ Markdown is edited as formatted text, like a word processor: no `**` or `#` to t
 ## Refresh
 
 LazySpec picks up changes to the files by itself: an editor, git or the agent. To read everything again
-anyway, use **⟳** in the Plan's, Scope's or Undo's title bar, or **Refresh** in Read and in Details. Refresh
+anyway, use **⟳** in the Plan's, Scope's or Undo's title bar, or **⟳** in Read. Refresh
 also checks again which documents are out of date.
 
 ## Reading: formatted or the source
