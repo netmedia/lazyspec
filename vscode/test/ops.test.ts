@@ -441,7 +441,23 @@ test('revert: what the documents were written from put back - requirement by req
     plan = revertPlan(p, change(p));
     assert.strictEqual(plan.files.length, 0);
     assert.match(plan.cannot[0], /outside its requirements/);
+    // One document already rewritten for the edit (its baseline the new text), another not: no revert, an update.
+    // (the proposal: the delta specs and the design are both written from it)
+    const proposal = path.join(dir, 'openspec', 'changes', '01-add-user-signup', 'proposal.md');
+    const design = path.join(dir, 'openspec', 'changes', '01-add-user-signup', 'design.md');
+    const proposalText = read(proposal), designText = read(design);
     fs.writeFileSync(spec, original);
+    syncState(load(dir));
+    fs.writeFileSync(proposal, proposalText.replace('24 hours', '48 hours'));
+    fs.writeFileSync(design, designText + '\nUnverified accounts go after 48 hours.\n');
+    syncState(load(dir));
+    p = load(dir);
+    plan = revertPlan(p, change(p));
+    assert.strictEqual(plan.files.length, 0, 'not reverted');
+    assert.match(plan.cannot.join(' '), /Design already follows it as it is now/);
+    fs.writeFileSync(proposal, proposalText);
+    fs.writeFileSync(design, designText);
+    syncState(load(dir));
     if (git(dir, ['init', '-q']).code === 0) {
       git(dir, ['add', '-A']);
       git(dir, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'base']);
