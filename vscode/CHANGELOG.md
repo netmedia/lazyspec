@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.19.0
+
+- **The review comes back to LazySpec.** A pull request sent from here is followed to its end: *merged* (accepted),
+  *closed without merging* (fix it - the next Send for review opens it again), *changes requested*, *approved*, and
+  every comment. A message tells what is new (others' comments only, each once, also after a restart), checked every
+  two minutes whether Details is open or not.
+- **Feedback on the Review page:** the reviews and comments, then each line comment on the item it is about
+  (*Requirement: Self sign-up*), the line quoted - *Show in the document*, *Answer in the spec*, *To open questions*
+  (into the change's `open-questions.md`, a reply ready), *Fix with the agent*, *Reply*, *Resolve*; *Fix all with
+  the agent* (it also drafts a reply per comment: *Post the replies and resolve*), *Comment*, *Merge* (approved, or
+  your own pull request), *Ask them to look again*. The send form becomes *Send the fixes* (same pull request).
+- **Details** shows the verdict (*changes requested by ana*, *approved*, *merged by ana*, *closed*), the open
+  comments and *See the feedback*.
+- **No gh needed:** GitHub through the account you are signed in with in VS Code (Accounts - asked once, in the
+  browser); gh only when there is none. Pushing goes through VS Code's own Git, with its sign-in.
+
 ## 0.18.1
 
 - **Send for review says where it stopped, and finishes after:** a step that fails (a push GitHub refused, a pull
