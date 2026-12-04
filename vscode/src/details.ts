@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Change, itemTitle, Project, readText, section, Spec } from './model';
 import { StaleDoc } from './ops';
-import { BASE_CSS, esc, icon, meter } from './ui';
+import { BASE_CSS, esc, icon, meter, progress } from './ui';
 
 export type Selected =
   | { kind: 'change'; project: Project; change: Change }
@@ -20,6 +20,10 @@ function link(file: string, label: string, line = 0, cls = 'row'): string {
 function run(command: string, args: unknown[] = []): string {
   return `data-run="${esc(command)}" data-args="${esc(JSON.stringify(args))}"`;
 }
+/** A link to another item, shown here in Details: a group, a change or a spec. */
+function go(target: { kind: 'group'; id: string } | { kind: 'change'; dir: string } | { kind: 'spec'; path: string }): string {
+  return `data-go="${esc(JSON.stringify(target))}"`;
+}
 function button(command: string, label: string, args: unknown[] = [], secondary = true): string {
   return `<button class="btn${secondary ? ' secondary' : ''}" ${run(command, args)}>${esc(label)}</button>`;
 }
@@ -29,14 +33,14 @@ function action(command: string, ico: string, title: string, args: unknown[] = [
 function stat(value: string | number, label: string, cls = ''): string {
   return `<div class="stat${cls ? ' ' + cls : ''}"><b>${esc(String(value))}</b><span>${esc(label)}</span></div>`;
 }
-function sectionTitle(title: string, count?: string | number, hue = 'blue'): string {
+function sectionTitle(title: string, count?: string | number, hue = 'accent'): string {
   return `<div class="section-title h-${hue}">${esc(title)}${count !== undefined ? ` <span class="count">${esc(String(count))}</span>` : ''}</div>`;
 }
 /** The header: the icon, the title, a line under it, then the primary action and the icon actions. */
-const LEAD: Record<string, string> = { change: 'blue', spec: 'orange', layers: 'purple' };
+const LEAD: Record<string, string> = { change: 'accent', spec: 'amber', layers: 'accent' };
 function header(ico: string, title: string, meta: string, where: string, primary: string, actions: string): string {
-  return `<header><div class="title">${icon(ico, `lead tint h-${LEAD[ico] || 'blue'}`)}<h2>${esc(title)}</h2></div><div class="meta">${meta}</div>${where ? `<div class="where mono" title="${esc(where)}">${esc(where)}</div>` : ''}
-<div class="toolbar">${primary}<span class="spacer"></span>${actions}</div></header>`;
+  return `<header><div class="who"><div class="title">${icon(ico, `lead tint h-${LEAD[ico] || 'accent'}`)}<h2>${esc(title)}</h2></div><div class="meta">${meta}</div>${where ? `<div class="where mono" title="${esc(where)}">${esc(where)}</div>` : ''}</div>
+<div class="tools">${primary}${actions}</div></header>`;
 }
 /** A markdown section's first lines as plain text. */
 function summary(text: string, max = 600): string {
@@ -48,16 +52,19 @@ const CSS = `${BASE_CSS}
 /* The page scrolls above the foot; the foot (who makes it) stays put. */
 html, body { height: 100%; }
 body { display: flex; flex-direction: column; overflow: hidden; }
-main { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 20px 20px; }
-footer { flex: none; padding: 6px 14px 7px 20px; border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border)); }
+main { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 16px 12px; }
+footer { flex: none; padding: 6px 10px 12px 12px; }
 header .title { display: flex; align-items: flex-start; gap: 8px; }
 header .lead { margin-top: 2px; }
 header h2 { font-size: 1.08em; font-weight: 600; margin: 0; line-height: 1.4; word-break: break-word; }
 header .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 3px 0 0 24px; }
 header .where { margin: 2px 0 0 24px; font-size: .85em; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toolbar { display: flex; align-items: center; gap: 2px; margin: 10px 0 0; }
-.toolbar .btn { margin-right: 6px; }
-.toolbar .spacer { flex: 1; }
+/* The header: what it is on the left; Read and the actions as a small button group on the right (below, when narrow). */
+header { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; }
+header .who { flex: 1 1 170px; min-width: 0; }
+.tools { flex: none; display: inline-flex; align-items: center; gap: 1px; padding: 2px; border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); border-radius: 6px; background: var(--vscode-input-background); }
+.tools .btn { min-height: 22px; padding: 0 8px 0 6px; gap: 4px; border-radius: 4px; margin-right: 2px; font-size: .92em; }
+.tools .btn .ico { width: 14px; height: 14px; }
 .progress { margin-top: 12px; }
 .progress .line { display: flex; justify-content: space-between; font-size: .9em; color: var(--vscode-descriptionForeground); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
 .stats { margin-top: 10px; }
@@ -67,23 +74,28 @@ header .where { margin: 2px 0 0 24px; font-size: .85em; color: var(--vscode-desc
 p { margin: 4px 0; line-height: 1.45; }
 .why { color: var(--vscode-foreground); }
 .docs .row .ico { width: 14px; height: 14px; }
+.flip { transform: scaleX(-1); }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 24px 8px; color: var(--vscode-descriptionForeground); }
 .empty .ico { width: 28px; height: 28px; opacity: .6; stroke-width: 1; }
 .note { margin-top: 10px; font-size: .9em; }
-/* Who makes it: the terminal UI's brand block, at the foot of the pane. */
-.brand { padding: 0 0 0 9px; border-left: 3px solid var(--vscode-charts-orange); line-height: 1.5; font-size: .92em; }
+.back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; font-size: .92em; }
+.lnk { color: inherit; } .lnk:hover { color: inherit; text-decoration: underline; }
+.lnk.muted { color: var(--vscode-descriptionForeground); }
+/* Who makes it: a card at the foot, as the chat's input box. */
+.brand { border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); background: var(--vscode-input-background); border-radius: 8px; padding: 7px 10px; font-size: .92em; line-height: 1.55; }
 .brand > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brand .name { font-weight: 700; color: var(--vscode-charts-blue); }
-.brand .by b { color: var(--vscode-charts-orange); }
-.brand .keys { color: inherit; text-decoration: none; }
-.brand .keys:hover span { text-decoration: underline; }
-.brand .keys b { color: var(--vscode-charts-yellow); font-weight: 700; margin-right: 3px; }
-.brand a { text-decoration: underline; }
+.brand .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--nm-accent); margin-right: 7px; vertical-align: 0; }
+.brand .name { font-weight: 700; }
+.brand .nm { font-weight: 700; color: var(--nm-accent); }
+.brand .keys { color: inherit; } .brand .keys:hover { color: inherit; }
+.brand .keys b { color: var(--nm-amber); font-weight: 700; margin-right: 3px; }
 `;
 
 export class DetailsView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private selected: Selected = null;
+  /** Where a link in Details came from, for Back. */
+  private history: NonNullable<Selected>[] = [];
   constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined, private readonly version = '') { }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -92,16 +104,36 @@ export class DetailsView implements vscode.WebviewViewProvider {
     view.webview.onDidReceiveMessage(m => {
       if (m.open) { void vscode.commands.executeCommand('lazyspec.openAt', m.open, m.line || 0, m.text || ''); }
       if (m.run) { void vscode.commands.executeCommand(m.run, ...(m.args || [])); }
+      if (m.go) { this.go(m.go); }
+      if (m.back) { const b = this.history.pop(); if (b) { this.selected = b; this.render(); } }
       if (m.web === 'https://netmedia.agency') { void vscode.env.openExternal(vscode.Uri.parse(m.web)); }
       // Tab / Shift+Tab here: the next pane (round to the Scope), the previous one (Undo).
       if (m.pane) { void vscode.commands.executeCommand(m.pane === 'prev' ? 'lazyspec.focusUndo' : 'lazyspec.focusScope'); }
     });
     this.render();
   }
-  show(sel: Selected): void { this.selected = sel; this.render(); }
+  show(sel: Selected): void { this.selected = sel; this.history = []; this.render(); }
+  /** A link in Details: the group, change or spec, in the same project; Back returns. */
+  private go(t: { kind: string; id?: string; dir?: string; path?: string }): void {
+    const cur = this.selected;
+    if (!cur) { return; }
+    const p = cur.project;
+    let next: Selected = null;
+    if (t.kind === 'group') { next = { kind: 'group', project: p, id: t.id || '' }; }
+    else if (t.kind === 'change') { const c = p.changes.find(x => x.dir === t.dir); if (c) { next = { kind: 'change', project: p, change: c }; } }
+    else if (t.kind === 'spec') { const s = p.specs.find(x => x.path === t.path); if (s) { next = { kind: 'spec', project: p, spec: s }; } }
+    if (!next) { return; }
+    this.history.push(cur);
+    this.selected = next;
+    this.render();
+  }
   current(): Selected { return this.selected; }
   /** After a reload: the same item, from the new project. */
-  refresh(find: (s: NonNullable<Selected>) => Selected): void { if (this.selected) { this.selected = find(this.selected); } this.render(); }
+  refresh(find: (s: NonNullable<Selected>) => Selected): void {
+    if (this.selected) { this.selected = find(this.selected); }
+    this.history = this.history.map(find).filter((x): x is NonNullable<Selected> => !!x);
+    this.render();
+  }
 
   private render(): void {
     if (!this.view) { return; }
@@ -114,14 +146,18 @@ export class DetailsView implements vscode.WebviewViewProvider {
     this.view.description = title;
     this.view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
-<style>${CSS}</style></head><body><main>${body}</main>
-<footer><div class="brand"><div><span class="name">LazySpec</span> <span class="muted">${esc(this.version)}</span> <span class="by muted">by <b>Netmedia</b></span></div>
-<div class="muted"><a href="#" data-web="https://netmedia.agency" title="https://netmedia.agency">netmedia.agency</a> · <a href="#" class="keys" ${run('lazyspec.help')}><b>?</b><span>help and keys</span></a></div></div></footer>
+<style>${CSS}</style></head><body><main>${this.history.length && s ? `<a href="#" class="back" data-back="1">${icon('arrow', 'flip')}Back</a>` : ''}${body}</main>
+<footer><div class="brand"><div><span class="dot"></span><span class="name">LazySpec</span> <span class="muted">${esc(this.version)} by</span> <span class="nm">Netmedia</span></div>
+<div class="muted"><a href="#" data-web="https://netmedia.agency" title="https://netmedia.agency">netmedia.agency</a> · <a href="#" class="keys" ${run('lazyspec.help')}><b>?</b>help and keys</a></div></div></footer>
 <script>
 const vscode = acquireVsCodeApi();
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-open]');
   if (a) { e.preventDefault(); vscode.postMessage({ open: a.dataset.open, line: Number(a.dataset.line), text: a.dataset.text }); return; }
+  const k = e.target.closest('[data-back]');
+  if (k) { e.preventDefault(); vscode.postMessage({ back: 1 }); return; }
+  const g = e.target.closest('[data-go]');
+  if (g) { e.preventDefault(); vscode.postMessage({ go: JSON.parse(g.dataset.go) }); return; }
   const w = e.target.closest('[data-web]');
   if (w) { e.preventDefault(); vscode.postMessage({ web: w.dataset.web }); return; }
   const b = e.target.closest('[data-run]');
@@ -148,7 +184,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += `<div class="progress"><div class="line"><span>${c.done} of ${c.total} tasks</span><span>${pct}%</span></div>${meter(c.done, c.total)}</div>`;
     }
     const written = c.docs.filter(d => d.isSpecs ? c.caps.length > 0 : d.files.length > 0).length;
-    h += `<div class="stats">${stat(`${c.done}/${c.total}`, 'tasks', 'h-green')}${stat(c.caps.length, c.caps.length === 1 ? 'spec' : 'specs', 'h-blue')}${stat(`${written}/${c.docs.length}`, 'documents', 'h-purple')}</div>`;
+    h += `<div class="stats">${stat(`${c.done}/${c.total}`, 'tasks', 'h-green')}${stat(c.caps.length, c.caps.length === 1 ? 'spec' : 'specs', 'h-accent')}${stat(`${written}/${c.docs.length}`, 'documents', 'h-ink')}</div>`;
 
     // Out of date: which documents, and what changed in what they're written from.
     if (stale?.length) {
@@ -167,23 +203,23 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += `<div class="section">${sectionTitle('Tasks', `${c.done}/${c.total}`, 'green')}`;
       for (const g of c.taskGroups) {
         const d = g.tasks.filter(t => t.done).length;
-        const ico = d === g.tasks.length ? icon('pass', 'ok') : icon('circle', d ? 'tint h-blue' : 'off');
+        const ico = progress(d, g.tasks.length);
         h += `${link(g.path, g.title || 'Tasks', g.line)}${ico}<span class="grow">${esc(g.title || 'Tasks')}</span><span class="mini">${meter(d, g.tasks.length)}</span><span class="n">${d}/${g.tasks.length}</span></a>`;
       }
       h += '</div>';
     }
     if (c.caps.length) {
-      h += `<div class="section">${sectionTitle('Capabilities', c.caps.length, 'blue')}`;
+      h += `<div class="section">${sectionTitle('Capabilities', c.caps.length, 'accent')}`;
       for (const cap of c.caps) {
         const n = [cap.added ? `<span class="add">+${cap.added}</span>` : '', cap.modified ? `<span class="mod">~${cap.modified}</span>` : '', cap.removed ? `<span class="del">-${cap.removed}</span>` : '', cap.renamed ? `${cap.renamed} renamed` : ''].filter(x => x).join(' ');
         const exists = p.specs.some(s => s.name === cap.name);
-        h += `${link(cap.path, cap.name)}${icon('spec', 'tint h-blue')}<span class="grow">${esc(cap.name)} <span class="muted">${exists ? 'existing' : 'new'}</span></span><span class="n">${n}</span></a>`;
+        h += `${link(cap.path, cap.name)}${icon('spec', 'tint h-accent')}<span class="grow">${esc(cap.name)} <span class="muted">${exists ? 'existing' : 'new'}</span></span><span class="n">${n}</span></a>`;
       }
       h += '</div>';
     }
     const why = section(readText(path.join(c.dir, 'proposal.md')), 'Why');
-    if (why) { h += `<div class="section">${sectionTitle('Why', undefined, 'yellow')}<p class="why">${esc(summary(why))}</p></div>`; }
-    h += `<div class="section docs">${sectionTitle('Documents', `${written}/${c.docs.length}`, 'purple')}`;
+    if (why) { h += `<div class="section">${sectionTitle('Why', undefined, 'amber')}<p class="why">${esc(summary(why))}</p></div>`; }
+    h += `<div class="section docs">${sectionTitle('Documents', `${written}/${c.docs.length}`, 'ink')}`;
     for (const d of c.docs) {
       if (d.isSpecs) {
         h += c.caps.length ? `<div class="row static">${icon('pass', 'ok')}<span class="grow">Delta specs</span><span class="n">${c.caps.length}</span></div>` : `<div class="row static off">${icon('circle')}<span class="grow">Delta specs</span><span class="n">not yet</span></div>`;
@@ -204,10 +240,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     let h = header(s.platform ? 'book' : 'spec', itemTitle(s), `<span class="muted">${s.platform ? 'Platform' : 'Capability'}</span>`, `openspec/specs/${s.name}/spec.md`,
       `<button class="btn" ${run('lazyspec.read', [target])}>${icon('book')}Read</button>`,
       action('lazyspec.openFile', 'code', 'Source (the Markdown)', [s.path]) + action('lazyspec.exportItem', 'export', 'Export for the client...', [target]));
-    h += `<div class="stats">${stat(s.reqs, s.reqs === 1 ? 'requirement' : 'requirements', 'h-blue')}${stat(s.scenarioCount, s.scenarioCount === 1 ? 'scenario' : 'scenarios', 'h-purple')}</div>`;
-    if (s.purpose) { h += `<div class="section">${sectionTitle('Purpose', undefined, 'yellow')}<p>${esc(summary(s.purpose))}</p></div>`; }
+    h += `<div class="stats">${stat(s.reqs, s.reqs === 1 ? 'requirement' : 'requirements', 'h-accent')}${stat(s.scenarioCount, s.scenarioCount === 1 ? 'scenario' : 'scenarios', 'h-ink')}</div>`;
+    if (s.purpose) { h += `<div class="section">${sectionTitle('Purpose', undefined, 'amber')}<p>${esc(summary(s.purpose))}</p></div>`; }
     if (s.requirements.length) {
-      h += `<div class="section">${sectionTitle('Requirements', s.requirements.length, 'blue')}`;
+      h += `<div class="section">${sectionTitle('Requirements', s.requirements.length, 'accent')}`;
       for (const r of s.requirements) { h += `${link(s.path, r.name, r.line)}<span class="grow">${esc(r.name)}</span><span class="n" title="scenarios">${r.scenarios.length}</span></a>`; }
       h += '</div>';
     }
@@ -231,26 +267,32 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       const pct = Math.round((100 * done) / total);
       h += `<div class="progress"><div class="line"><span>${done} of ${total} tasks</span><span>${pct}%</span></div>${meter(done, total)}</div>`;
     }
-    h += `<div class="stats">${stat(changes.length, changes.length === 1 ? 'change' : 'changes', 'h-blue')}${stat(`${done}/${total}`, 'tasks', 'h-green')}</div>`;
-    if (d?.requires.length) { h += `<div class="section">${sectionTitle('Requires', undefined, 'orange')}` + d.requires.map(r => `<div class="row static">${icon('arrow')}<span class="grow">${esc(p.groupTitle(r))}</span></div>`).join('') + '</div>'; }
+    h += `<div class="stats">${stat(changes.length, changes.length === 1 ? 'change' : 'changes', 'h-accent')}${stat(`${done}/${total}`, 'tasks', 'h-green')}</div>`;
+    if (d?.requires.length) { h += `<div class="section">${sectionTitle('Requires', undefined, 'amber')}` + d.requires.map(r => `<a href="#" class="row" ${go({ kind: 'group', id: r })}>${icon('arrow')}<span class="grow">${esc(p.groupTitle(r))}</span></a>`).join('') + '</div>'; }
     const by = p.config.groups.filter(x => id && x.requires.includes(id));
-    if (by.length) { h += `<div class="section">${sectionTitle('Required by', undefined, 'orange')}` + by.map(x => `<div class="row static">${icon('layers', 'tint h-purple')}<span class="grow">${esc(p.groupTitle(x.id))}</span></div>`).join('') + '</div>'; }
-    h += `<div class="section">${sectionTitle('Changes', changes.length, 'blue')}`;
+    if (by.length) { h += `<div class="section">${sectionTitle('Required by', undefined, 'amber')}` + by.map(x => `<a href="#" class="row" ${go({ kind: 'group', id: x.id })}>${icon('layers', 'tint h-accent')}<span class="grow">${esc(p.groupTitle(x.id))}</span></a>`).join('') + '</div>'; }
+    h += `<div class="section">${sectionTitle('Changes', changes.length, 'accent')}`;
     for (const c of changes) {
-      const ico = c.stage === 'Completed' ? icon('pass', 'ok') : icon('circle', c.stage === 'Draft' ? 'off' : 'tint h-blue');
-      h += `${link(c.path, itemTitle(c))}${ico}<span class="grow">${esc(itemTitle(c))}</span><span class="mini">${meter(c.done, c.total)}</span><span class="n">${c.done}/${c.total}</span></a>`;
+      const ico = c.stage === 'Completed' ? icon('pass', 'ok') : progress(c.done, c.total);
+      h += `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${ico}<span class="grow">${esc(itemTitle(c))}</span><span class="mini">${meter(c.done, c.total)}</span><span class="n">${c.done}/${c.total}</span></a>`;
     }
     h += '</div>';
-    const caps = new Map<string, number>();
-    for (const c of changes) { for (const cap of c.caps) { caps.set(cap.name, (caps.get(cap.name) || 0) + 1); } }
-    if (caps.size) { h += `<div class="section">${sectionTitle('Capabilities', caps.size, 'blue')}` + [...caps.keys()].sort().map(k => `<div class="row static">${icon('spec', 'tint h-blue')}<span class="grow">${esc(k)}</span>${caps.get(k)! > 1 ? `<span class="n">${caps.get(k)} changes</span>` : ''}</div>`).join('') + '</div>'; }
+    const caps = new Map<string, number>(), capFile = new Map<string, string>();
+    for (const c of changes) { for (const cap of c.caps) { caps.set(cap.name, (caps.get(cap.name) || 0) + 1); if (!capFile.has(cap.name)) { capFile.set(cap.name, cap.path); } } }
+    // A capability: its spec in the Scope when there is one, else the change's delta spec.
+    const capRow = (k: string) => {
+      const s = p.specs.find(x => x.name === k);
+      const inner = `${icon('spec', 'tint h-accent')}<span class="grow">${esc(k)}</span>${caps.get(k)! > 1 ? `<span class="n">${caps.get(k)} changes</span>` : ''}`;
+      return s ? `<a href="#" class="row" ${go({ kind: 'spec', path: s.path })}>${inner}</a>` : `${link(capFile.get(k)!, k)}${inner}</a>`;
+    };
+    if (caps.size) { h += `<div class="section">${sectionTitle('Capabilities', caps.size, 'accent')}` + [...caps.keys()].sort().map(capRow).join('') + '</div>'; }
     const deps = p.groupDependencies(id);
     if (deps.length) {
-      h += `<div class="section">${sectionTitle(`On other ${p.config.groupPlural.toLowerCase()}`, undefined, 'orange')}`;
+      h += `<div class="section">${sectionTitle(`On other ${p.config.groupPlural.toLowerCase()}`, undefined, 'amber')}`;
       let last = '';
       for (const x of deps) {
-        if (x.change.name !== last) { h += `<div class="row static"><span class="grow"><b>${esc(itemTitle(x.change))}</b></span></div>`; }
-        h += `<div class="row static" style="padding-left:16px">${icon('arrow')}<span class="grow">${esc(itemTitle(x.on))} <span class="muted">${esc(p.groupTitle(x.on.group))}</span></span></div>`;
+        if (x.change.name !== last) { h += `<a href="#" class="row" ${go({ kind: 'change', dir: x.change.dir })}><span class="grow"><b>${esc(itemTitle(x.change))}</b></span></a>`; }
+        h += `<div class="row static" style="padding-left:16px">${icon('arrow')}<span class="grow"><a href="#" class="lnk" ${go({ kind: 'change', dir: x.on.dir })}>${esc(itemTitle(x.on))}</a> <a href="#" class="lnk muted" ${go({ kind: 'group', id: x.on.group })}>${esc(p.groupTitle(x.on.group))}</a></span></div>`;
         last = x.change.name;
       }
       h += '</div>';

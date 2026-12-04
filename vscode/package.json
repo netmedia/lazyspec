@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.12.2",
+  "version": "0.13.0",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -942,6 +942,48 @@
         "id": "lazyspec.mdOptions",
         "label": "LazySpec",
         "icon": "$(list-selection)"
+      }
+    ],
+    "colors": [
+      {
+        "id": "lazyspec.accent",
+        "description": "LazySpec: Netmedia red - changes in progress, groups, specs.",
+        "defaults": {
+          "light": "#DB363F",
+          "dark": "#FF747C",
+          "highContrast": "#FF747C",
+          "highContrastLight": "#C92030"
+        }
+      },
+      {
+        "id": "lazyspec.green",
+        "description": "LazySpec: tasks and what is done.",
+        "defaults": {
+          "light": "#3E9C6A",
+          "dark": "#5CBF8A",
+          "highContrast": "#5CBF8A",
+          "highContrastLight": "#2E7D52"
+        }
+      },
+      {
+        "id": "lazyspec.amber",
+        "description": "LazySpec: proposals, why and dependencies.",
+        "defaults": {
+          "light": "#C98A1C",
+          "dark": "#E0A63E",
+          "highContrast": "#E0A63E",
+          "highContrastLight": "#8A5D0F"
+        }
+      },
+      {
+        "id": "lazyspec.ink",
+        "description": "LazySpec: quieter documents (design and others).",
+        "defaults": {
+          "light": "#6B6B6B",
+          "dark": "#A9ADB4",
+          "highContrast": "foreground",
+          "highContrastLight": "foreground"
+        }
       }
     ]
   },
