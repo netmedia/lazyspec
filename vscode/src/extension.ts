@@ -17,7 +17,7 @@ import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask }
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
 import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
-import { changedFiles, finishReview, initReview, pullRequest, branchOf, ReviewPanel, ReviewTarget } from './review';
+import { changedFiles, finishReview, initReview, pullRequest, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
 
@@ -818,7 +818,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   initReview(context.workspaceState, () => details.refresh(s => s), output);
   details.reviewInfo = (p, changes, key, title) => {
     const t: ReviewTarget = { project: p, changes, key, title };
-    return { changed: changedFiles(t).length, pr: pullRequest(t), branch: branchOf(t) };
+    return { changed: changedFiles(t).length, pr: pullRequest(t), branch: branchOf(t), unsent: unsent(t)?.ahead || 0 };
   };
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   status.command = 'workbench.view.extension.lazyspec';

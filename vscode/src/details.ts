@@ -109,7 +109,7 @@ export class DetailsView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private selected: Selected = null;
   /** Review: how many files of these changes changed since the last commit, and their pull request (set by the extension). */
-  reviewInfo?: (p: Project, changes: Change[], key: string, title: string) => { changed: number; pr: PullRequest | null; branch: string };
+  reviewInfo?: (p: Project, changes: Change[], key: string, title: string) => { changed: number; pr: PullRequest | null; branch: string; unsent: number };
   /** Where a link in Details came from, for Back. */
   private history: NonNullable<Selected>[] = [];
   constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined, private readonly version = '', private readonly projects: () => Project[] = () => []) { }
@@ -291,11 +291,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
   /** Review: what changed since the last commit (Review, Send for review) and the pull request (its state, Done). */
   private reviewBox(p: Project, changes: Change[], key: string, title: string, target: unknown): string {
     const r = this.reviewInfo?.(p, changes, key, title);
-    if (!r || (!r.changed && !r.pr)) { return ''; }
+    if (!r || (!r.changed && !r.pr && !r.unsent)) { return ''; }
     let h = `<div class="section">${sectionTitle('Review', undefined, 'accent')}`;
     if (r.changed) {
       h += `<div class="row static">${icon('edit', 'tint h-amber')}<span class="grow">${r.changed} file${r.changed === 1 ? '' : 's'} changed since the last commit</span></div>`
         + `<div class="actions" style="margin:4px 0 6px">${button('lazyspec.review', 'Review the changes', [target], false)}${button('lazyspec.sendForReview', 'Send for review', [target])}</div>`;
+    }
+    if (r.unsent && !r.changed) {
+      h += `<div class="row static">${icon('warning', 'warn')}<span class="grow">Saved on ${esc(r.branch)}, not on GitHub yet</span></div>`
+        + `<div class="actions" style="margin:4px 0 6px">${button('lazyspec.sendForReview', 'Send for review', [target], false)}</div>`;
     }
     if (r.pr) {
       const pr = r.pr;
