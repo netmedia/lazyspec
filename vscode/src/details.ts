@@ -12,6 +12,7 @@ export type Selected =
   | { kind: 'change'; project: Project; change: Change }
   | { kind: 'spec'; project: Project; spec: Spec }
   | { kind: 'group'; project: Project; id: string }
+  | { kind: 'overview'; project: Project }
   | null;
 
 function link(file: string, label: string, line = 0, cls = 'row'): string {
@@ -21,7 +22,7 @@ function run(command: string, args: unknown[] = []): string {
   return `data-run="${esc(command)}" data-args="${esc(JSON.stringify(args))}"`;
 }
 /** A link to another item, shown here in Details: a group, a change or a spec. */
-function go(target: { kind: 'group'; id: string } | { kind: 'change'; dir: string } | { kind: 'spec'; path: string }): string {
+function go(target: { kind: 'group'; id: string } | { kind: 'change'; dir: string } | { kind: 'spec'; path: string } | { kind: 'overview' }): string {
   return `data-go="${esc(JSON.stringify(target))}"`;
 }
 function button(command: string, label: string, args: unknown[] = [], secondary = true): string {
@@ -40,7 +41,17 @@ function sectionTitle(title: string, count?: string | number, hue = 'accent'): s
 const LEAD: Record<string, string> = { change: 'accent', spec: 'amber', layers: 'accent' };
 function header(ico: string, title: string, meta: string, where: string, primary: string, actions: string): string {
   return `<header><div class="who"><div class="title">${icon(ico, `lead tint h-${LEAD[ico] || 'accent'}`)}<h2>${esc(title)}</h2></div><div class="meta">${meta}</div>${where ? `<div class="where mono" title="${esc(where)}">${esc(where)}</div>` : ''}</div>
-<div class="tools">${primary}${actions}</div></header>`;
+${primary || actions ? `<div class="tools">${primary}${actions}</div>` : ''}</header>`;
+}
+/** How long ago, in words. */
+function ago(ms: number): string {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) { return 'just now'; }
+  if (m < 60) { return `${m} min ago`; }
+  const h = Math.round(m / 60);
+  if (h < 24) { return `${h} h ago`; }
+  const d = Math.round(h / 24);
+  return d < 31 ? `${d} ${d === 1 ? 'day' : 'days'} ago` : new Date(ms).toISOString().slice(0, 10);
 }
 /** A markdown section's first lines as plain text. */
 function summary(text: string, max = 600): string {
@@ -96,7 +107,12 @@ export class DetailsView implements vscode.WebviewViewProvider {
   private selected: Selected = null;
   /** Where a link in Details came from, for Back. */
   private history: NonNullable<Selected>[] = [];
-  constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined, private readonly version = '') { }
+  constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined, private readonly version = '', private readonly projects: () => Project[] = () => []) { }
+  /** Nothing chosen: the first project's overview. */
+  private shown(): NonNullable<Selected> | null {
+    const p = this.projects()[0];
+    return this.selected || (p ? { kind: 'overview', project: p } : null);
+  }
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
@@ -115,13 +131,14 @@ export class DetailsView implements vscode.WebviewViewProvider {
   show(sel: Selected): void { this.selected = sel; this.history = []; this.render(); }
   /** A link in Details: the group, change or spec, in the same project; Back returns. */
   private go(t: { kind: string; id?: string; dir?: string; path?: string }): void {
-    const cur = this.selected;
+    const cur = this.shown();
     if (!cur) { return; }
     const p = cur.project;
     let next: Selected = null;
     if (t.kind === 'group') { next = { kind: 'group', project: p, id: t.id || '' }; }
-    else if (t.kind === 'change') { const c = p.changes.find(x => x.dir === t.dir); if (c) { next = { kind: 'change', project: p, change: c }; } }
+    else if (t.kind === 'change') { const c = p.changes.find(x => x.dir === t.dir) || (p.projectTasks?.dir === t.dir ? p.projectTasks : undefined); if (c) { next = { kind: 'change', project: p, change: c }; } }
     else if (t.kind === 'spec') { const s = p.specs.find(x => x.path === t.path); if (s) { next = { kind: 'spec', project: p, spec: s }; } }
+    else if (t.kind === 'overview') { next = { kind: 'overview', project: p }; }
     if (!next) { return; }
     this.history.push(cur);
     this.selected = next;
@@ -137,16 +154,17 @@ export class DetailsView implements vscode.WebviewViewProvider {
 
   private render(): void {
     if (!this.view) { return; }
-    const s = this.selected;
-    let body = `<div class="empty">${icon('spec')}<div>Select a change, a group or a spec<br>in the Plan or the Scope.</div></div>`;
+    const s = this.shown();
+    let body = `<div class="empty">${icon('spec')}<div>No OpenSpec project here yet.</div></div>`;
     let title = '';
     if (s?.kind === 'change') { body = this.change(s.project, s.change); title = itemTitle(s.change); }
     else if (s?.kind === 'spec') { body = this.spec(s.spec); title = itemTitle(s.spec); }
     else if (s?.kind === 'group') { body = this.group(s.project, s.id); title = s.project.groupTitle(s.id); }
+    else if (s?.kind === 'overview') { body = this.overview(s.project); title = 'Overview'; }
     this.view.description = title;
     this.view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
-<style>${CSS}</style></head><body><main>${this.history.length && s ? `<a href="#" class="back" data-back="1">${icon('arrow', 'flip')}Back</a>` : ''}${body}</main>
+<style>${CSS}</style></head><body><main>${this.history.length && s ? `<a href="#" class="back" data-back="1">${icon('arrow', 'flip')}Back</a>` : s && s.kind !== 'overview' ? `<a href="#" class="back" ${go({ kind: 'overview' })}>${icon('arrow', 'flip')}Overview</a>` : ''}${body}</main>
 <footer><div class="brand"><div><span class="dot"></span><span class="name">LazySpec</span> <span class="muted">${esc(this.version)} by</span> <span class="nm">Netmedia</span></div>
 <div class="muted"><a href="#" data-web="https://netmedia.agency" title="https://netmedia.agency">netmedia.agency</a> · <a href="#" class="keys" ${run('lazyspec.help')}><b>?</b>help and keys</a></div></div></footer>
 <script>
@@ -247,6 +265,48 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       for (const r of s.requirements) { h += `${link(s.path, r.name, r.line)}<span class="grow">${esc(r.name)}</span><span class="n" title="scenarios">${r.scenarios.length}</span></a>`; }
       h += '</div>';
     }
+    return h;
+  }
+
+  /** The project as a whole: how far the work is, by group or change, what is out of date, what changed lately. */
+  private overview(p: Project): string {
+    const active = (p.projectTasks ? [p.projectTasks] : []).concat(p.changes.filter(c => !c.archived));
+    const archived = p.changes.filter(c => c.archived).length;
+    const done = active.reduce((k, c) => k + c.done, 0), total = active.reduce((k, c) => k + c.total, 0);
+    const stale = active.filter(c => this.staleOf(p, c)?.length);
+    const by = (st: string) => active.filter(c => c.stage === st).length;
+    const root = { root: p.root };
+    const actions = action('lazyspec.newChange', 'sparkle', 'New Change...', []) + action('lazyspec.export', 'export', 'Export for the client...', [])
+      + action('lazyspec.openConfig', 'settings', 'openspec/config.yaml', [root]);
+    const meta = [`<span class="pill draft">${by('Draft')} draft</span>`, `<span class="pill on">${by('In Progress')} in progress</span>`, `<span class="pill done">${by('Completed')} completed</span>`].join('');
+    let h = header('checklist', p.name, meta, 'openspec/', '', actions);
+    if (total) {
+      const pct = Math.round((100 * done) / total);
+      h += `<div class="progress"><div class="line"><span>${done} of ${total} tasks</span><span>${pct}%</span></div>${meter(done, total)}</div>`;
+    }
+    h += `<div class="stats">${stat(active.length, active.length === 1 ? 'change' : 'changes', 'h-accent')}${stat(`${done}/${total}`, 'tasks', 'h-green')}`
+      + `${stat(p.specs.length, p.specs.length === 1 ? 'spec' : 'specs', 'h-accent')}${stat(archived, 'archived', 'h-ink')}${stale.length ? stat(stale.length, 'out of date', 'warn') : ''}</div>`;
+    const changeRow = (c: Change) => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${c.stage === 'Completed' ? icon('pass', 'ok') : progress(c.done, c.total)}<span class="grow">${esc(itemTitle(c))}</span><span class="mini">${meter(c.done, c.total)}</span><span class="n">${c.done}/${c.total}</span></a>`;
+    if (stale.length) {
+      h += `<div class="section">${sectionTitle('Out of date', stale.length, 'amber')}` + stale.map(c => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${icon('warning', 'warn')}<span class="grow">${esc(itemTitle(c))}</span></a>`).join('')
+        + `<div class="actions" style="margin-top:6px">${button('lazyspec.syncAll', 'Update with the agent...', [], false)}</div></div>`;
+    }
+    if (p.grouping) {
+      const groups = p.groups();
+      h += `<div class="section">${sectionTitle(p.config.groupPlural || 'Groups', groups.length, 'accent')}`;
+      if (p.projectTasks) { h += changeRow(p.projectTasks); }
+      for (const g of groups) {
+        h += `<a href="#" class="row" ${go({ kind: 'group', id: g.id })}>${progress(g.done, g.total)}<span class="grow">${esc(p.groupTitle(g.id))} <span class="muted">${g.changes.length} ${g.changes.length === 1 ? 'change' : 'changes'}</span></span><span class="mini">${meter(g.done, g.total)}</span><span class="n">${g.done}/${g.total}</span></a>`;
+      }
+      h += '</div>';
+    } else if (active.length) {
+      h += `<div class="section">${sectionTitle('Changes', active.length, 'accent')}${active.map(changeRow).join('')}</div>`;
+    }
+    const recent = [...active].filter(c => c.modified).sort((a, b) => b.modified - a.modified).slice(0, 5);
+    if (recent.length) {
+      h += `<div class="section">${sectionTitle('Changed lately', undefined, 'ink')}` + recent.map(c => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${icon('change', 'tint h-ink')}<span class="grow">${esc(itemTitle(c))}</span><span class="n">${esc(ago(c.modified))}</span></a>`).join('') + '</div>';
+    }
+    if (!active.length) { h += `<div class="actions" style="margin-top:12px">${button('lazyspec.newChange', 'New Change...', [], false)}</div>`; }
     return h;
   }
 

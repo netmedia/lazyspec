@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0
+
+- **Overview in Details.** The project as a whole: how far the work is (tasks, a bar), the changes by stage,
+  counts (changes, tasks, specs, archived, out of date), each group (or change) with how far it is, what is out of
+  date with *Update with the agent*, and what changed lately - every row a link. It is what Details shows when
+  nothing is chosen (as when the project opens), the **Overview** button in the Plan's title bar and the status bar
+  open it, and every item in Details has an *Overview* link back to it.
+- **More room on the pages:** the Read page and the Formatted Editor have half the side margins and use more of a
+  wide editor.
+- **Lists in the Formatted Editor as on the Read page:** tight items, bullets and numbers in the text's colour.
+
 ## 0.13.0
 
 - **Netmedia's colours.** Accents now come from netmedia.io: its red (changes in progress, groups, specs, section

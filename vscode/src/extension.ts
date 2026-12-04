@@ -375,7 +375,8 @@ function targetOf(arg: unknown): { project: Project; change?: Change; spec?: Spe
     if (!s) { return undefined; }
     if (s.kind === 'change') { return { project: s.project, change: s.change }; }
     if (s.kind === 'spec') { return { project: s.project, spec: s.spec }; }
-    return { project: s.project, group: s.id };
+    if (s.kind === 'group') { return { project: s.project, group: s.id }; }
+    return undefined;
   }
   const n = arg as Node;
   if ('kind' in n) {
@@ -619,6 +620,7 @@ function reload() {
   details.refresh(s => {
     if (s.kind === 'change') { const c = s.project.changes.find(x => x.dir === s.change.dir); return c ? { ...s, change: c } : null; }
     if (s.kind === 'spec') { const x = s.project.specs.find(y => y.path === s.spec.path); return x ? { ...s, spec: x } : null; }
+    if (s.kind === 'overview') { return projects.includes(s.project) ? s : null; }
     return s;
   });
   ReadPanel.refreshAll(t => {
@@ -641,7 +643,7 @@ function reload() {
     const name = projects.length === 1 ? projects[0].name : `${projects.length} projects`;
     status.text = `$(checklist) LazySpec: ${name} ${done}/${total}${outOfDate ? `  $(warning) ${outOfDate}` : ''}`;
     // Out-of-date changes: a click brings them up to date (all of them chosen); else the sidebar.
-    status.command = outOfDate ? 'lazyspec.syncAll' : 'workbench.view.extension.lazyspec';
+    status.command = outOfDate ? 'lazyspec.syncAll' : 'lazyspec.overview';
     const md = new vscode.MarkdownString(`**LazySpec ${ctx.extension.packageJSON.version}**\n\n| | |\n|:--|--:|\n| Specs | ${specs} |\n| Active changes | ${active.length} |\n| Tasks done | ${done} of ${total} |${outOfDate ? `\n| Out of date | ${outOfDate} |` : ''}\n\n`);
     md.appendMarkdown(outOfDate ? 'Click to bring the out-of-date documents up to date.' : 'Click to open LazySpec.');
     status.tooltip = md;
@@ -703,7 +705,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   onSynced(() => reload());
   plan = new PlanTree(() => projects, settings, hooks);
   scope = new ScopeTree(() => projects, settings, hooks);
-  details = new DetailsView(staleOf, String(ctx.extension.packageJSON.version || ''));
+  details = new DetailsView(staleOf, String(ctx.extension.packageJSON.version || ''), () => projects);
   undoTree = new UndoTree(() => projects);
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   status.command = 'workbench.view.extension.lazyspec';
@@ -762,6 +764,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (t?.spec) { return openDocument(t.spec.path); }
   });
   reg('lazyspec.showDetails', (n?: Node) => { select(n); void vscode.commands.executeCommand('lazyspec.details.focus'); });
+  // The project as a whole in Details (the Plan's title bar, the status bar).
+  reg('lazyspec.overview', () => { details.show(null); void vscode.commands.executeCommand('lazyspec.details.focus'); });
   reg('lazyspec.read', (arg?: unknown) => {
     const t = readTargetOf(arg);
     if (t) { ReadPanel.show(t, readActions); } else { void vscode.window.showInformationMessage('Select a change, a spec or a group to read.'); }

@@ -16,7 +16,7 @@ body.vscode-dark { --nm-accent: #ff747c; --nm-accent-text: #ff8a91; }
 body.vscode-high-contrast, body.vscode-high-contrast-light { --nm-accent: var(--vscode-textLink-foreground); --nm-accent-text: var(--vscode-textLink-foreground); }
 
 /* The page as the Read page shows it: the same width, type, headings and links. */
-.milkdown .ProseMirror { max-width: 920px; margin: 0 auto; padding: 16px 32px 80px; font-family: var(--vscode-markdown-font-family, var(--vscode-font-family));
+.milkdown .ProseMirror { max-width: 1120px; margin: 0 auto; padding: 16px 20px 80px; font-family: var(--vscode-markdown-font-family, var(--vscode-font-family));
   font-size: var(--vscode-markdown-font-size, 14px); line-height: var(--vscode-markdown-line-height, 1.6); }
 .milkdown .ProseMirror h1, .milkdown .ProseMirror h2 { padding-bottom: .3em; border-bottom: 1px solid var(--vscode-textSeparator-foreground, var(--vscode-panel-border)); line-height: 1.25; }
 .milkdown .ProseMirror h1, .milkdown .ProseMirror h2, .milkdown .ProseMirror h3, .milkdown .ProseMirror h4 { font-family: inherit; font-weight: 600 !important; }
@@ -37,3 +37,12 @@ body.vscode-high-contrast, body.vscode-high-contrast-light { --nm-accent: var(--
 
 /* An item opened from LazySpec's views: marked for a moment. */
 .lazyspec-hit { outline: 2px solid var(--vscode-focusBorder, #3794ff); outline-offset: 3px; border-radius: 3px; background: var(--vscode-editor-findMatchHighlightBackground, rgba(255, 200, 0, .15)); transition: background .4s; }
+
+/* Lists as the Read page shows them: tight items, the bullet and number in the text's colour. */
+.milkdown .milkdown-list-item-block li { gap: 4px; }
+.milkdown .milkdown-list-item-block li .label-wrapper { height: calc(var(--vscode-markdown-line-height, 1.6) * 1em); width: 20px; color: var(--vscode-editor-foreground); }
+.milkdown .milkdown-list-item-block li .label-wrapper svg { fill: var(--vscode-editor-foreground); }
+.milkdown .milkdown-list-item-block li .label-wrapper .label { height: auto; padding: 0; }
+.milkdown .milkdown-list-item-block li p { margin: 0; }
+.milkdown .ProseMirror ul, .milkdown .ProseMirror ol { margin: 0 0 10px; padding-left: 1.2em; }
+.milkdown .ProseMirror li > .list-item ul, .milkdown .ProseMirror li > .list-item ol { margin-bottom: 0; }
