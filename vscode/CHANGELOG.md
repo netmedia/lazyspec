@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.1
+
+- **The Formatted Editor spaced as the Read page:** the same side margins, paragraphs, tight list items and inline
+  code; the editing bar in one compact row (it scrolls when the editor is narrow), so the document starts right
+  under it.
+
 ## 0.14.0
 
 - **Overview in Details.** The project as a whole: how far the work is (tasks, a bar), the changes by stage,
