@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -390,6 +390,24 @@
         "category": "LazySpec",
         "icon": "$(close)",
         "enablement": "lazyspec.revertPending"
+      },
+      {
+        "command": "lazyspec.review",
+        "title": "Review the Changes",
+        "category": "LazySpec",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "lazyspec.sendForReview",
+        "title": "Send for Review",
+        "category": "LazySpec",
+        "icon": "$(git-pull-request-create)"
+      },
+      {
+        "command": "lazyspec.reviewDone",
+        "title": "Done: Back to the Integration Branch",
+        "category": "LazySpec",
+        "icon": "$(check)"
       }
     ],
     "menus": {

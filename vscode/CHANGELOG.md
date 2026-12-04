@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.18.0
+
+- **Review the changes:** one page for a change, a group or the whole project with what changed since the last
+  commit - each piece as text taken out (red) and put in (green), *Undo this piece*, *Undo all of it*, *Open*,
+  *Side by side*. It opens from Details (*Review the changes*), the palette, and after an agent run (*Review the
+  Changes* in its message).
+- **Send for review, no commands:** on the same page (and in Details) - a branch of its own (`spec/<change>`, from
+  develop or main), the change's folder committed with the title and text you see, pushed, and a pull request
+  opened on GitHub (or the open one updated); its link opens. Only the change's files go in.
+- **The pull request in Details:** *Pull request #12 - in review / merged*, its checks (passed, failed, running),
+  a link to GitHub; merged: *Done: back to develop* (switch, pull, the branch removed).
+- **Revert only when it is one:** when a document is already written from the edited file as it is now, going back
+  would put that one out of date - Details says so (*No Revert: ...*) instead of a Revert button that only moves
+  the problem.
+- **Validate says what it found:** a message (valid, and what OpenSpec checks: the form, not whether the documents
+  agree), the details in the LazySpec output when not valid.
+
 ## 0.17.1
 
 - **Revert asks without blocking the diff:** *Revert* and *Cancel* are on the diff's title bar and in a

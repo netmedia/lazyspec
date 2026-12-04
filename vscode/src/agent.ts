@@ -233,9 +233,9 @@ async function background(p: Project, label: string, args: string[], quiet = fal
   running = undefined;
   // A sync goes on (validated, marked): what to do next is said after it.
   if (quiet && code === 0) { return code; }
-  void vscode.window.showInformationMessage(code === 0 ? `Claude Code done: ${label}.` : `Claude Code ended with exit code ${code}: ${label}.`, 'Answer It', 'What It Changed', 'Show Output').then(async pick => {
+  void vscode.window.showInformationMessage(code === 0 ? `Claude Code done: ${label}.` : `Claude Code ended with exit code ${code}: ${label}.`, 'Review the Changes', 'Answer It', 'Show Output').then(async pick => {
     if (pick === 'Answer It') { await answer(p); }
-    else if (pick === 'What It Changed') { void vscode.commands.executeCommand('lazyspec.undo.focus'); }
+    else if (pick === 'Review the Changes') { void vscode.commands.executeCommand('lazyspec.review'); }
     else if (pick === 'Show Output') { channel!.show(); }
   });
   return code;

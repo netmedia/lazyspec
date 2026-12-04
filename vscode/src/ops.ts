@@ -366,15 +366,29 @@ export function syncState(p: Project): Map<string, StaleDoc[]> {
 export interface RevertFile { file: string; rel: string; now: string; then: string; how: 'commit' | 'requirements' }
 export function revertPlan(p: Project, c: Change): { files: RevertFile[]; cannot: string[] } {
   const { rec } = readChangeSync(p, c);
-  const files: RevertFile[] = [], cannot: string[] = [], seen = new Set<string>();
+  const files: RevertFile[] = [], cannot: string[] = [];
+  // Each file the documents are written from: which version each document follows (its noted hash).
+  const by = new Map<string, { doc: string; hash: string }[]>();
+  const nowHash = new Map<string, string>();
   for (const dep of changeDeps(c)) {
     const old = rec[dep.doc.id];
     if (!old || old.self !== selfHash(dep.doc.files)) { continue; }
     const now = snapshot(p, dep.ups);
-    for (const rel of [...new Set([...Object.keys(old.up || {}), ...Object.keys(now)])].sort(byName)) {
-      const a = (old.up || {})[rel], b = now[rel];
-      if (seen.has(rel) || (a && b && a.hash === b.hash)) { continue; }
-      seen.add(rel);
+    for (const rel of new Set([...Object.keys(old.up || {}), ...Object.keys(now)])) {
+      nowHash.set(rel, now[rel]?.hash || '');
+      by.set(rel, [...(by.get(rel) || []), { doc: dep.doc.title || dep.doc.id, hash: (old.up || {})[rel]?.hash || '' }]);
+    }
+  }
+  for (const rel of [...by.keys()].sort(byName)) {
+    const docs = by.get(rel)!, cur0 = nowHash.get(rel) || '';
+    const stale = docs.filter(d => d.hash !== cur0);
+    if (!stale.length) { continue; }
+    // Documents already written from it as it is now would be put out of date by going back: not a revert, an update.
+    const current = docs.filter(d => d.hash === cur0);
+    if (current.length) { cannot.push(`${rel}: ${current.map(d => d.doc).join(', ')} already follow${current.length === 1 ? 's' : ''} it as it is now - bring ${stale.map(d => d.doc).join(', ')} up to date instead (Update with the agent, or Mark in sync)`); continue; }
+    if (new Set(stale.map(d => d.hash)).size > 1) { cannot.push(`${rel}: ${stale.map(d => d.doc).join(', ')} were written from different versions of it`); continue; }
+    const a = (rec[changeDeps(c).find(d => (d.doc.title || d.doc.id) === stale[0].doc)!.doc.id].up || {})[rel];
+    {
       const file = path.join(p.root, rel);
       const cur = readText(file);
       if (!a) { cannot.push(`${rel} (new since)`); continue; }

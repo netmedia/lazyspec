@@ -5,7 +5,8 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Change, itemTitle, Project, readText, section, Spec } from './model';
-import { StaleDoc } from './ops';
+import { revertPlan, StaleDoc } from './ops';
+import type { PullRequest } from './review';
 import { BASE_CSS, esc, icon, meter, progress } from './ui';
 
 export type Selected =
@@ -107,6 +108,8 @@ p { margin: 4px 0; line-height: 1.45; }
 export class DetailsView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private selected: Selected = null;
+  /** Review: how many files of these changes changed since the last commit, and their pull request (set by the extension). */
+  reviewInfo?: (p: Project, changes: Change[], key: string, title: string) => { changed: number; pr: PullRequest | null; branch: string };
   /** Where a link in Details came from, for Back. */
   private history: NonNullable<Selected>[] = [];
   constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined, private readonly version = '', private readonly projects: () => Project[] = () => []) { }
@@ -124,7 +127,7 @@ export class DetailsView implements vscode.WebviewViewProvider {
       if (m.run) { void vscode.commands.executeCommand(m.run, ...(m.args || [])); }
       if (m.go) { this.go(m.go); }
       if (m.back) { const b = this.history.pop(); if (b) { this.selected = b; this.render(); } }
-      if (m.web === 'https://netmedia.agency') { void vscode.env.openExternal(vscode.Uri.parse(m.web)); }
+      if (typeof m.web === 'string' && /^https:\/\/(netmedia\.agency$|github\.com\/)/.test(m.web)) { void vscode.env.openExternal(vscode.Uri.parse(m.web)); }
       // Tab / Shift+Tab here: the next pane (round to the Scope), the previous one (Undo).
       if (m.pane) { void vscode.commands.executeCommand(m.pane === 'prev' ? 'lazyspec.focusUndo' : 'lazyspec.focusScope'); }
     });
@@ -218,8 +221,12 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
         }
         if (st.diffs.length > 8) { h += `<div class="row static muted">... ${st.diffs.length - 8} more</div>`; }
       }
-      h += '<div class="actions">' + button('lazyspec.syncNow', 'Update with the agent', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target]) + button('lazyspec.revertSource', 'Revert', [target]) + '</div></div>';
+      const rv = revertPlan(p, c);
+      h += '<div class="actions">' + button('lazyspec.syncNow', 'Update with the agent', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target])
+        + (rv.files.length ? button('lazyspec.revertSource', 'Revert', [target]) : '') + '</div>'
+        + (!rv.files.length && rv.cannot.length ? `<p class="note muted">No Revert: ${esc(rv.cannot[0])}.</p>` : '') + '</div>';
     }
+    if (!c.archived) { h += this.reviewBox(p, [c], `change:${c.name}`, itemTitle(c), target); }
     if (c.taskGroups.length) {
       h += `<div class="section">${sectionTitle('Tasks', `${c.done}/${c.total}`, 'green')}`;
       for (const g of c.taskGroups) {
@@ -281,6 +288,25 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     return h;
   }
 
+  /** Review: what changed since the last commit (Review, Send for review) and the pull request (its state, Done). */
+  private reviewBox(p: Project, changes: Change[], key: string, title: string, target: unknown): string {
+    const r = this.reviewInfo?.(p, changes, key, title);
+    if (!r || (!r.changed && !r.pr)) { return ''; }
+    let h = `<div class="section">${sectionTitle('Review', undefined, 'accent')}`;
+    if (r.changed) {
+      h += `<div class="row static">${icon('edit', 'tint h-amber')}<span class="grow">${r.changed} file${r.changed === 1 ? '' : 's'} changed since the last commit</span></div>`
+        + `<div class="actions" style="margin:4px 0 6px">${button('lazyspec.review', 'Review the changes', [target], false)}${button('lazyspec.sendForReview', 'Send for review', [target])}</div>`;
+    }
+    if (r.pr) {
+      const pr = r.pr;
+      const st = pr.state === 'MERGED' ? 'merged' : pr.state === 'CLOSED' ? 'closed' : 'in review';
+      const ck = pr.checks === 'pass' ? ' · checks passed' : pr.checks === 'fail' ? ' · checks failed' : pr.checks === 'pending' ? ' · checks running' : '';
+      h += `<a href="#" class="row" data-web="${esc(pr.url)}">${pr.state === 'MERGED' ? icon('pass', 'ok') : pr.checks === 'fail' ? icon('warning', 'warn') : icon('change', 'tint h-accent')}<span class="grow">Pull request #${pr.number} <span class="muted">${st}${ck}</span></span><span class="n">GitHub</span></a>`;
+      if (pr.state === 'MERGED') { h += `<div class="actions" style="margin-top:4px">${button('lazyspec.reviewDone', 'Done: back to develop', [target], false)}</div>`; }
+    }
+    return h + '</div>';
+  }
+
   /** The project as a whole: how far the work is, by group or change, what is out of date, what changed lately. */
   private overview(p: Project): string {
     const active = (p.projectTasks ? [p.projectTasks] : []).concat(p.changes.filter(c => !c.archived));
@@ -299,6 +325,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     }
     h += `<div class="stats">${stat(active.length, active.length === 1 ? 'change' : 'changes', 'h-accent')}${stat(`${done}/${total}`, 'tasks', 'h-green')}`
       + `${stat(p.specs.length, p.specs.length === 1 ? 'spec' : 'specs', 'h-accent')}${stat(archived, 'archived', 'h-ink')}${stale.length ? stat(stale.length, 'out of date', 'warn') : ''}</div>`;
+    h += this.reviewBox(p, active, 'all', p.name, { all: p.root });
     const changeRow = (c: Change) => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${c.stage === 'Completed' ? icon('pass', 'ok') : progress(c.done, c.total)}<span class="grow">${esc(itemTitle(c))}</span><span class="mini">${meter(c.done, c.total)}</span><span class="n">${c.done}/${c.total}</span></a>`;
     if (stale.length) {
       h += `<div class="section">${sectionTitle('Out of date', stale.length, 'amber')}` + stale.map(c => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${icon('warning', 'warn')}<span class="grow">${esc(itemTitle(c))}</span></a>`).join('')
@@ -342,6 +369,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += `<div class="progress"><div class="line"><span>${done} of ${total} tasks</span><span>${pct}%</span></div>${meter(done, total)}</div>`;
     }
     h += `<div class="stats">${stat(changes.length, changes.length === 1 ? 'change' : 'changes', 'h-accent')}${stat(`${done}/${total}`, 'tasks', 'h-green')}</div>`;
+    if (id !== undefined && changes.length) { h += this.reviewBox(p, changes, `group:${id}`, p.groupTitle(id), { type: 'group', root: p.root, name: id }); }
     // Its out-of-date changes, as the overview shows them.
     const stale = changes.filter(c => this.staleOf(p, c)?.length);
     if (stale.length) {

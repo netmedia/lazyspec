@@ -17,6 +17,7 @@ import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask }
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
 import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
+import { changedFiles, finishReview, initReview, pullRequest, branchOf, ReviewPanel, ReviewTarget } from './review';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
 
@@ -611,6 +612,16 @@ function settleRevert(ok: boolean) {
   void vscode.commands.executeCommand('setContext', 'lazyspec.revertPending', false);
   r?.(ok);
 }
+/** What Review and Send for review are for: a change, a group's changes, or (nothing chosen) every active change. */
+function reviewTarget(arg?: unknown): ReviewTarget | undefined {
+  const all = arg && typeof arg === 'object' && 'all' in arg ? projects.find(x => x.root === (arg as { all: string }).all) : undefined;
+  const t = all ? { project: all } as ReturnType<typeof targetOf> : targetOf(arg);
+  const p = t?.project || projects[0];
+  if (!p) { return undefined; }
+  if (t?.change) { return { project: p, changes: [t.change], title: itemTitle(t.change), key: `change:${t.change.name}` }; }
+  if (t?.group !== undefined) { return { project: p, changes: p.groups().find(g => g.id === t.group)?.changes || [], title: p.groupTitle(t.group), key: `group:${t.group}` }; }
+  return { project: p, changes: (p.projectTasks ? [p.projectTasks] : []).concat(p.changes.filter(c => !c.archived)), title: p.name, key: 'all' };
+}
 /** Out of date the other way round: what the documents were written from put back (they are in sync again) - each
  *  file's change shown first (a diff: now, and as it will be), then asked. */
 async function revertSource(arg?: unknown) {
@@ -718,6 +729,7 @@ function reload() {
     if (s.kind === 'overview') { return projects.includes(s.project) ? s : null; }
     return s;
   });
+  ReviewPanel.refreshAll(t => t);
   ReadPanel.refreshAll(t => {
     const p = t.project;
     if (t.kind === 'spec') { const s = p.specs.find(x => x.path === t.spec.path); return s ? { ...t, spec: s } : null; }
@@ -802,6 +814,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   scope = new ScopeTree(() => projects, settings, hooks);
   details = new DetailsView(staleOf, String(ctx.extension.packageJSON.version || ''), () => projects);
   undoTree = new UndoTree(() => projects);
+  // Review: its pull request's state, fetched in the background, shown in Details when it's there.
+  initReview(context.workspaceState, () => details.refresh(s => s), output);
+  details.reviewInfo = (p, changes, key, title) => {
+    const t: ReviewTarget = { project: p, changes, key, title };
+    return { changed: changedFiles(t).length, pr: pullRequest(t), branch: branchOf(t) };
+  };
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   status.command = 'workbench.view.extension.lazyspec';
   planView = vscode.window.createTreeView('lazyspec.plan', { treeDataProvider: plan, showCollapseAll: true, canSelectMany: true });
@@ -884,6 +902,9 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.syncAll', (arg?: { root?: string }) => syncCommand(arg, undefined, true));
   reg('lazyspec.syncNow', (n?: unknown) => syncCommand(n, undefined, false, true));
   reg('lazyspec.revertSource', revertSource);
+  reg('lazyspec.review', (arg?: unknown) => { const t = reviewTarget(arg); if (t) { ReviewPanel.show(t, reload); } });
+  reg('lazyspec.sendForReview', (arg?: unknown) => { const t = reviewTarget(arg); if (t) { ReviewPanel.show(t, reload, true); } });
+  reg('lazyspec.reviewDone', async (arg?: unknown) => { const t = reviewTarget(arg); if (t) { await finishReview(t); reload(); } });
   reg('lazyspec.revertConfirm', () => settleRevert(true));
   reg('lazyspec.revertCancel', () => settleRevert(false));
   // openspec validate --strict: a change, or each change of a group (one after the other, in the OpenSpec terminal).
@@ -892,7 +913,18 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (!t) { return; }
     const names = t.change ? [t.change.name] : t.group !== undefined ? (t.project.groups().find(g => g.id === t.group)?.changes || []).map(c => c.name) : [];
     if (!names.length) { void vscode.window.showInformationMessage('Nothing to validate.'); return; }
-    for (const n of names) { runCli(t.project, ['validate', n, '--strict', '--no-interactive'], `Validate ${n}`); }
+    const cli = vscode.workspace.getConfiguration('lazyspec').get<string>('openspec', 'openspec');
+    const failed: string[] = [];
+    output.appendLine('');
+    for (const n of names) {
+      const r = cp.spawnSync(cli, ['validate', n, '--strict', '--no-interactive'], { cwd: t.project.root, shell: true, encoding: 'utf8', timeout: 60000, windowsHide: true });
+      output.appendLine(`> openspec validate ${n} --strict\n${(r.stdout || '') + (r.stderr || '')}`.trimEnd());
+      if (r.status !== 0) { failed.push(n); }
+    }
+    const what = names.length === 1 ? names[0] : `${names.length} changes`;
+    const checks = 'its form: Why and What Changes, delta sections, SHALL/MUST and a scenario in every requirement. It does not compare the documents with each other (that is Out of date).';
+    if (!failed.length) { void vscode.window.showInformationMessage(`${what}: valid - ${checks}`); }
+    else { void vscode.window.showWarningMessage(`Not valid: ${failed.join(', ')} - see what to fix.`, 'Show').then(pick => { if (pick) { output.show(true); } }); }
   });
   reg('lazyspec.syncAllNow', (arg?: { root?: string }) => syncCommand(arg, undefined, true, true));
   reg('lazyspec.markInSync', (arg?: unknown) => { const t = targetOf(arg); if (t?.change) { setInSync(t.project, t.change); reload(); } });
