@@ -60,10 +60,17 @@ a:hover { color: var(--vscode-textLink-activeForeground); text-decoration: under
 .btn:focus-visible, .act:focus-visible, .row:focus-visible, .tab:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .sep { width: 1px; height: 16px; background: var(--vscode-panel-border); margin: 0 4px; flex: none; }
 
-/* Section headers and list rows: the side bar's. */
+/* Accent hues: the theme's own chart colours, so every theme (high contrast too) picks its shade. A section, a
+   count or an icon takes one with h-<hue>; tint colours an icon or text in it. */
+.h-blue { --hue: var(--vscode-charts-blue); } .h-purple { --hue: var(--vscode-charts-purple); } .h-green { --hue: var(--vscode-charts-green); }
+.h-orange { --hue: var(--vscode-charts-orange); } .h-yellow { --hue: var(--vscode-charts-yellow); } .h-red { --hue: var(--vscode-charts-red); }
+.tint { color: var(--hue); }
+
+/* Section headers and list rows: the side bar's, with the section's hue. */
 .section { margin-top: 14px; }
 .section-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
-  color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-descriptionForeground)); margin: 0 0 4px; }
+  color: var(--hue, var(--vscode-sideBarSectionHeader-foreground, var(--vscode-descriptionForeground))); margin: 0 0 4px; }
+.section-title::before { content: ''; width: 3px; height: 11px; border-radius: 2px; background: var(--hue, currentColor); flex: none; }
 .section-title .count { font-weight: 400; color: var(--vscode-descriptionForeground); text-transform: none; letter-spacing: 0; }
 .row { display: flex; align-items: center; gap: 6px; min-height: 22px; padding: 1px 6px; margin: 0 -6px; border-radius: 3px; color: inherit; cursor: pointer; }
 .row:hover { background: var(--vscode-list-hoverBackground); color: var(--vscode-list-hoverForeground, inherit); text-decoration: none; }
@@ -87,10 +94,10 @@ a:hover { color: var(--vscode-textLink-activeForeground); text-decoration: under
 
 /* Counts: LazyBicep's stat boxes. */
 .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
-.stat { border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border)); border-radius: 4px; padding: 5px 8px; min-width: 0; }
-.stat b { display: block; font-size: 1.25em; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.stat { border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border)); border-left: 3px solid var(--hue, var(--vscode-panel-border)); border-radius: 4px; padding: 5px 8px; min-width: 0; }
+.stat b { display: block; font-size: 1.25em; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--hue, inherit); }
 .stat span { display: block; color: var(--vscode-descriptionForeground); font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat.warn { border-color: var(--vscode-editorWarning-foreground); }
+.stat.warn { --hue: var(--vscode-editorWarning-foreground); border-color: var(--vscode-editorWarning-foreground); }
 .stat.warn b { color: var(--vscode-editorWarning-foreground); }
 
 /* A notice in the page: the editor's inline warning. */

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.1
+
+- **More colour.** The panes and pages keep VS Code's look and the theme's own colours, now with its chart colours
+  as accents: the documents of a change by kind (proposal yellow, specs blue, design purple, tasks green), groups
+  purple, changes in progress blue, requirements, scenarios and sections in VS Code's symbol colours. In Details
+  every section title and count box has its hue (tasks green, specs and requirements blue, documents purple, why
+  yellow, dependencies orange); the Read page colours its headings, the active tab and the file headers.
+- **The project in the status bar:** *LazySpec: acme-portal 8/11* (with several projects, how many).
+- **Who makes it.** The foot of Details shows LazySpec's version, *by Netmedia*, https://netmedia.agency and
+  *? help and keys*, as the terminal UI does.
+- **Scope says when it is empty.** A project with no specs yet shows *No specs yet* and where they come from,
+  instead of a blank pane.
+
 ## 0.12.0
 
 - **New Change works the same everywhere.** The terminal UI (`n`), VS Code (New Change) and LazySpec for Claude

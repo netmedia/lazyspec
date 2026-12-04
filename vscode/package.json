@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -77,6 +77,11 @@
       ]
     },
     "viewsWelcome": [
+      {
+        "view": "lazyspec.scope",
+        "contents": "No specs yet.\nA change's specs land here when it's archived: they become the project's specs, what the product does now.",
+        "when": "lazyspec.hasProject && lazyspec.noSpecs"
+      },
       {
         "view": "lazyspec.plan",
         "contents": "No openspec folder in this workspace (at its top, or up to three levels below it).\n[Initialize OpenSpec Here](command:lazyspec.initOpenSpec)\nIt runs openspec init in a terminal, in the project's root (and installs the OpenSpec CLI first when it is missing).\n[Open a Folder](command:vscode.openFolder)",

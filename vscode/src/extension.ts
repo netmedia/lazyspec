@@ -609,6 +609,7 @@ function reload() {
   void vscode.commands.executeCommand('setContext', 'lazyspec.hasGroups', projects.some(p => p.grouping));
   void vscode.commands.executeCommand('setContext', 'lazyspec.hasProject', projects.length > 0);
   void vscode.commands.executeCommand('setContext', 'lazyspec.noChanges', projects.length > 0 && projects.every(p => !p.changes.some(c => !c.archived)));
+  void vscode.commands.executeCommand('setContext', 'lazyspec.noSpecs', projects.length > 0 && projects.every(p => !p.specs.length));
   void vscode.commands.executeCommand('setContext', 'lazyspec.hasStale', projects.some(p => p.changes.some(c => !c.archived && staleOf(p, c)?.length)));
   plan.refresh();
   scope.refresh();
@@ -637,7 +638,8 @@ function reload() {
   undoView.description = 'since the last commit';
   if (projects.length) {
     // The product's name and where it stands, as LazyBicep's status item: tasks done, then what's out of date.
-    status.text = `$(checklist) LazySpec ${done}/${total}${outOfDate ? `  $(warning) ${outOfDate}` : ''}`;
+    const name = projects.length === 1 ? projects[0].name : `${projects.length} projects`;
+    status.text = `$(checklist) LazySpec: ${name} ${done}/${total}${outOfDate ? `  $(warning) ${outOfDate}` : ''}`;
     // Out-of-date changes: a click brings them up to date (all of them chosen); else the sidebar.
     status.command = outOfDate ? 'lazyspec.syncAll' : 'workbench.view.extension.lazyspec';
     const md = new vscode.MarkdownString(`**LazySpec ${ctx.extension.packageJSON.version}**\n\n| | |\n|:--|--:|\n| Specs | ${specs} |\n| Active changes | ${active.length} |\n| Tasks done | ${done} of ${total} |${outOfDate ? `\n| Out of date | ${outOfDate} |` : ''}\n\n`);
@@ -701,7 +703,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   onSynced(() => reload());
   plan = new PlanTree(() => projects, settings, hooks);
   scope = new ScopeTree(() => projects, settings, hooks);
-  details = new DetailsView(staleOf);
+  details = new DetailsView(staleOf, String(ctx.extension.packageJSON.version || ''));
   undoTree = new UndoTree(() => projects);
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   status.command = 'workbench.view.extension.lazyspec';

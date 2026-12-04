@@ -160,19 +160,20 @@ body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)
 .tabs { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 6px 0 0 -10px; }
 .tab { position: relative; background: none; border: none; color: var(--vscode-panelTitle-inactiveForeground, var(--vscode-descriptionForeground)); padding: 6px 10px 8px; cursor: pointer; font: inherit; }
 .tab:hover, .tab.on { color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground)); }
-.tab.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 1px; background: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder)); }
+.tab.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 1px; background: var(--vscode-charts-blue, var(--vscode-focusBorder)); }
 .tools { display: flex; align-items: center; gap: 2px; height: 34px; margin-left: -4px; border-top: 1px solid var(--vscode-panel-border); }
 .tools .hint { margin-left: auto; padding-left: 12px; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools .hint b { color: var(--vscode-foreground); font-weight: 600; }
 .page { padding-bottom: 80px; }
 .part { margin-top: 20px; }
 .part-head { position: sticky; top: var(--bar, 0px); z-index: 2; display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 5px 10px;
-  background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border)); border-radius: 3px;
+  background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border)); border-left: 3px solid var(--vscode-charts-blue); border-radius: 3px;
   font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); line-height: normal; }
+.part-head > .ico { color: var(--vscode-charts-blue); }
 .part-head .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .part-head .src { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 h1, h2 { padding-bottom: .3em; border-bottom: 1px solid var(--vscode-textSeparator-foreground, var(--vscode-panel-border)); line-height: 1.25; }
-h1 { font-size: 1.9em; margin: 22px 0 12px; } h2 { font-size: 1.45em; margin: 26px 0 12px; } h3 { font-size: 1.2em; margin: 22px 0 8px; } h4 { font-size: 1.05em; margin: 18px 0 6px; }
+h1 { font-size: 1.9em; margin: 22px 0 12px; } h2 { font-size: 1.45em; margin: 26px 0 12px; color: var(--vscode-charts-blue, inherit); } h3 { font-size: 1.2em; margin: 22px 0 8px; color: var(--vscode-charts-purple, inherit); } h4 { font-size: 1.05em; margin: 18px 0 6px; }
 code { font-family: var(--vscode-editor-font-family); font-size: .9em; background: var(--vscode-textCodeBlock-background); padding: 1px 5px; border-radius: 3px; }
 pre { background: var(--vscode-textCodeBlock-background); padding: 12px 14px; border-radius: 4px; overflow: auto; }
 pre code { background: none; padding: 0; }
@@ -197,7 +198,7 @@ li.done-task { color: var(--vscode-descriptionForeground); }
 .empty .ico { width: 32px; height: 32px; stroke-width: 1; opacity: .6; }
 </style></head><body>
 <div class="bar"><div class="bar-in">
-<div class="head">${icon(t.kind === 'spec' ? 'spec' : t.kind === 'change' ? 'change' : 'layers')}<h1>${esc(readTitle(t))}</h1></div>
+<div class="head">${icon(t.kind === 'spec' ? 'spec' : t.kind === 'change' ? 'change' : 'layers', `tint h-${t.kind === 'spec' ? 'orange' : t.kind === 'change' ? 'blue' : 'purple'}`)}<h1>${esc(readTitle(t))}</h1></div>
 <div class="tabs" role="tablist">${tabsHtml}</div>
 <div class="tools">
   ${act('edit', 'edit', 'Edit', 'Edit (Enter)')}
