@@ -93,6 +93,7 @@ export class ReadPanel {
     const sel = (m.ids || []).map(i => this.entries[i]).filter(e => e);
     switch (m.cmd) {
       case 'tab': this.tab = m.tab || 0; void this.render(); break;
+      case 'write': if (this.target.kind === 'change') { void vscode.commands.executeCommand('lazyspec.writeDoc', { root: this.target.project.root, name: this.target.change.name, how: m.href || undefined }); } break;
       case 'edit': if (sel[0]) { void this.actions.edit(sel[0]); } break;
       case 'delete': if (sel.length) { void this.actions.remove(sel); } break;
       case 'toggle': for (const e of sel.filter(x => x.kind === 'task')) { void this.actions.toggle(e); } break;
@@ -141,7 +142,10 @@ export class ReadPanel {
       html = html.replace(/(<img[^>]*\ssrc=")(?![a-z]+:|data:|#)([^"]+)"/gi, (_m, pre, src) => `${pre}${this.panel.webview.asWebviewUri(vscode.Uri.file(path.resolve(path.dirname(part.file), decodeURIComponent(src))))}"`);
       body += `<section class="part" data-file="${esc(part.file)}">${part.heading ? `<div class="part-head">${icon('file')}<span class="name" title="${esc(part.file)}">${esc(part.heading)}</span><a href="#" class="src" data-src="${esc(part.file)}">${icon('code')}Source</a></div>` : ''}${html}</section>`;
     }
-    if (!body) { body = `<div class="empty">${icon('file')}<div>Nothing written yet.</div></div>`; }
+    if (!body) {
+      const w = t.kind === 'change' && !t.change.archived;
+      body = `<div class="empty">${icon('file')}<div>Nothing written yet.</div>${w ? `<div class="actions"><button class="btn" data-write="agent">${icon('sparkle')}Write with the agent</button><button class="btn secondary" data-write="">Other ways...</button></div>` : ''}</div>`;
+    }
     const tabsHtml = tabs.map((x, i) => `<button class="tab${i === this.tab ? ' on' : ''}" data-tab="${i}" role="tab" aria-selected="${i === this.tab}">${esc(x.title)}</button>`).join('');
     const items = JSON.stringify(itemsByFile);
     const kinds = JSON.stringify(this.entries.map(e => ({ kind: e.kind, done: e.done })));
@@ -157,6 +161,8 @@ body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)
 .bar-in, .page { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .head { display: flex; align-items: center; gap: 8px; padding-top: 14px; }
 .head h1 { font-size: 1.15em; font-weight: 600; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; padding: 0; }
+.ro { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 10px; font-size: .85em; color: var(--vscode-descriptionForeground); border: 1px solid var(--vscode-panel-border); }
+.ro .ico { width: 13px; height: 13px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 6px 0 0 -10px; }
 .tab { position: relative; background: none; border: none; color: var(--vscode-panelTitle-inactiveForeground, var(--vscode-descriptionForeground)); padding: 6px 10px 8px; cursor: pointer; font: inherit; }
 .tab:hover, .tab.on { color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground)); }
@@ -198,7 +204,7 @@ li.done-task { color: var(--vscode-descriptionForeground); }
 .empty .ico { width: 32px; height: 32px; stroke-width: 1; opacity: .6; }
 </style></head><body>
 <div class="bar"><div class="bar-in">
-<div class="head">${icon(t.kind === 'spec' ? 'spec' : t.kind === 'change' ? 'change' : 'layers', `tint h-${t.kind === 'spec' ? 'amber' : 'accent'}`)}<h1>${esc(readTitle(t))}</h1></div>
+<div class="head">${icon(t.kind === 'spec' ? 'spec' : t.kind === 'change' ? 'change' : 'layers', `tint h-${t.kind === 'spec' ? 'amber' : 'accent'}`)}<h1>${esc(readTitle(t))}</h1><span class="ro" title="This page only shows the documents. Click a task, requirement, scenario or section, then Edit opens it in the editor; Source opens the file.">${icon('book')}Read-only</span></div>
 <div class="tabs" role="tablist">${tabsHtml}</div>
 <div class="tools">
   ${act('edit', 'edit', 'Edit', 'Edit (Enter)')}
@@ -263,6 +269,8 @@ document.addEventListener('click', e => {
   if (tab) { vscode.postMessage({ cmd: 'tab', tab: Number(tab.dataset.tab) }); return; }
   const act = e.target.closest('[data-act]');
   if (act) { vscode.postMessage({ cmd: act.dataset.act, ids: sel }); return; }
+  const wr = e.target.closest('[data-write]');
+  if (wr) { e.preventDefault(); vscode.postMessage({ cmd: 'write', href: wr.dataset.write }); return; }
   const src = e.target.closest('[data-src]');
   if (src) { e.preventDefault(); vscode.postMessage({ cmd: 'source', file: src.dataset.src }); return; }
   const a = e.target.closest('a[href]');

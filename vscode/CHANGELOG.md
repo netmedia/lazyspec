@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.15.0
+
+- **New Change can make a new group:** *New module...* (by the project's `groupLabel`) at the end of the group list
+  asks its name, what it is and what it requires, and adds it to `groups:` in `openspec/config.yaml` (the next
+  number as its id when the ids are numbers).
+- **Longer answers in a page of their own:** what a change is about (for the agent) and a new group's description
+  are written in a text area in the editor (*Ctrl+Enter* to confirm, *Escape* to cancel), not a one-line box.
+- **Write the next document any time:** Details shows the change's next document to write (*Next: Proposal*, or
+  what the schema starts with, then Design, Tasks ...) with *Write with the agent* and *From the template*; an
+  empty change's Read page offers it too. Leaving New Change at its proposal step no longer leaves no way back. New
+  Change asks for the schema's first document, not always the proposal (the `tiny` schema starts with specs).
+
+## 0.14.2
+
+- **Update with the agent** in Details goes straight to the agent (no second question; *Mark in sync* is the button
+  next to it), without the `...`. The menu's *Sync Out-of-Date Documents* still asks.
+- **Editing shows:** in the Formatted Editor the caret is Netmedia red, the block it is in is marked at its left,
+  and the editing bar has a red line and *Editing* while you type.
+- **The Read page says it is read-only:** a *Read-only* badge by its title (its tooltip: click an item, then Edit
+  opens it in the editor).
+
 ## 0.14.1
 
 - **The Formatted Editor spaced as the Read page:** the same side margins, paragraphs, tight list items and inline

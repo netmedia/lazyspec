@@ -86,6 +86,8 @@ p { margin: 4px 0; line-height: 1.45; }
 .why { color: var(--vscode-foreground); }
 .docs .row .ico { width: 14px; height: 14px; }
 .flip { transform: scaleX(-1); }
+.next { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--vscode-panel-border); border-radius: 6px; }
+.next .actions { margin-top: 6px; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 24px 8px; color: var(--vscode-descriptionForeground); }
 .empty .ico { width: 28px; height: 28px; opacity: .6; stroke-width: 1; }
 .note { margin-top: 10px; font-size: .9em; }
@@ -215,7 +217,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
         }
         if (st.diffs.length > 8) { h += `<div class="row static muted">... ${st.diffs.length - 8} more</div>`; }
       }
-      h += '<div class="actions">' + button('lazyspec.sync', 'Update with the agent...', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target]) + '</div></div>';
+      h += '<div class="actions">' + button('lazyspec.syncNow', 'Update with the agent', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target]) + '</div></div>';
     }
     if (c.taskGroups.length) {
       h += `<div class="section">${sectionTitle('Tasks', `${c.done}/${c.total}`, 'green')}`;
@@ -246,6 +248,16 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       } else {
         h += `<div class="row static off">${icon('circle')}<span class="grow">${esc(d.title || d.id)}</span><span class="n">not yet</span></div>`;
       }
+    }
+    // The next document to write: by the agent, or from the template (not for delta specs).
+    const next = c.archived ? null : c.docs.find(d => !d.extra && !(d.isSpecs ? c.caps.length : d.files.length)
+      && d.requires.every(r => { const x = c.docs.find(y => y.id === r); return !x || (x.isSpecs ? c.caps.length : x.files.length); }));
+    if (next) {
+      const w = { root: p.root, name: c.name, doc: next.id };
+      h += `<div class="next"><span class="muted">Next: <b>${esc(next.isSpecs ? 'Delta specs' : next.title || next.id)}</b></span><div class="actions">`
+        + `<button class="btn" ${run('lazyspec.writeDoc', [{ ...w, how: 'agent' }])}>${icon('sparkle')}Write with the agent</button>`
+        + (next.isSpecs ? '' : button('lazyspec.writeDoc', 'From the template', [{ ...w, how: 'template' }]))
+        + '</div></div>';
     }
     h += '</div>';
     if (c.workflow.missing) { h += `<p class="note warn">Workflow '${esc(c.workflow.missing)}' not found: shown as spec-driven.</p>`; }
@@ -289,7 +301,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     const changeRow = (c: Change) => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${c.stage === 'Completed' ? icon('pass', 'ok') : progress(c.done, c.total)}<span class="grow">${esc(itemTitle(c))}</span><span class="mini">${meter(c.done, c.total)}</span><span class="n">${c.done}/${c.total}</span></a>`;
     if (stale.length) {
       h += `<div class="section">${sectionTitle('Out of date', stale.length, 'amber')}` + stale.map(c => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${icon('warning', 'warn')}<span class="grow">${esc(itemTitle(c))}</span></a>`).join('')
-        + `<div class="actions" style="margin-top:6px">${button('lazyspec.syncAll', 'Update with the agent...', [], false)}</div></div>`;
+        + `<div class="actions" style="margin-top:6px">${button('lazyspec.syncAllNow', 'Update with the agent', [], false)}</div></div>`;
     }
     if (p.grouping) {
       const groups = p.groups();

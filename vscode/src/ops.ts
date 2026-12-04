@@ -503,6 +503,34 @@ export function setConfigValue(p: Project, key: string, value: string) {
   if (at >= 0) { lines[b.start + 1 + at] = line; } else { lines.splice(b.last + 1, 0, line); }
   save();
 }
+/** A new group at the end of config.yaml's groups: (the list made when there is none); its id: the next number when
+ *  the ids are numbers, else from its name. Returns the id. */
+export function addConfigGroup(p: Project, name: string, description = '', requires: string[] = []): string {
+  const ids = p.config.groups.map(g => g.id);
+  let id = ids.length && ids.every(x => /^\d+$/.test(x)) ? String(Math.max(...ids.map(Number)) + 1) : slug(name) || `group-${ids.length + 1}`;
+  while (ids.includes(id)) { id = `${id}-2`; }
+  const { lines, save } = configLines(p);
+  let g = lines.findIndex(l => /^groups:\s*(#.*)?$/.test(l));
+  if (g < 0) {
+    if (lines.length && lines[lines.length - 1].trim()) { lines.push(''); }
+    lines.push('groups:'); g = lines.length - 1;
+  }
+  let end = g + 1, item = '  ';
+  for (let i = g + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim() || l.trimStart().startsWith('#')) { continue; }
+    if (indentOf(l) === 0 && !l.startsWith('-')) { break; }
+    const m = /^(\s*)-\s/.exec(l);
+    if (m && end === g + 1) { item = m[1]; }
+    end = i + 1;
+  }
+  const u = `${item}  `;
+  // Quoted as LazySpec's readers take it (they don't unescape): double quotes, single when the text has double ones.
+  const q = (s: string) => { const v = s.replace(/\s+/g, ' ').trim(); return !v.includes('"') ? `"${v}"` : !v.includes("'") ? `'${v}'` : `"${v.replace(/"/g, '”')}"`; };
+  lines.splice(end, 0, `${item}- id: ${id}`, `${u}name: ${q(name)}`, ...(description.trim() ? [`${u}description: ${q(description)}`] : []), `${u}requires: [${requires.join(', ')}]`);
+  save();
+  return id;
+}
 /** A saved whole under lazyspec: bundles: (replaced when it's there); no changes nor groups: removed. */
 export function setConfigBundle(p: Project, id: string, title: string, changes: string[], groups: string[] = []) {
   const { lines, save } = configLines(p);
