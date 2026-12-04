@@ -61,7 +61,7 @@ export class UndoTree implements vscode.TreeDataProvider<UndoNode> {
       const name = parts.slice(parts[parts.length - 1] === 'spec.md' && parts.length > 1 ? -2 : -1).join('/');
       const dir = parts.slice(0, parts.length - name.split('/').length).join('/');
       const t = new vscode.TreeItem(name, f.hunks.length ? C.Expanded : C.None);
-      t.description = [dir, f.kind === 'changed' ? `${f.hunks.length} piece${f.hunks.length === 1 ? '' : 's'}` : f.kind].filter(x => x).join(' · ');
+      t.description = [dir, f.kind === 'changed' ? (f.hunks.length ? `${f.hunks.length} piece${f.hunks.length === 1 ? '' : 's'}` : 'line endings only') : f.kind].filter(x => x).join(' · ');
       t.iconPath = f.kind === 'new' ? new vscode.ThemeIcon('diff-added', new vscode.ThemeColor('gitDecoration.untrackedResourceForeground'))
         : f.kind === 'deleted' ? new vscode.ThemeIcon('diff-removed', new vscode.ThemeColor('gitDecoration.deletedResourceForeground'))
           : new vscode.ThemeIcon('diff-modified', new vscode.ThemeColor('gitDecoration.modifiedResourceForeground'));

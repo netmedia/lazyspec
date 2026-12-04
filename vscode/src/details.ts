@@ -218,7 +218,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
         }
         if (st.diffs.length > 8) { h += `<div class="row static muted">... ${st.diffs.length - 8} more</div>`; }
       }
-      h += '<div class="actions">' + button('lazyspec.syncNow', 'Update with the agent', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target]) + button('lazyspec.revertSource', 'Revert...', [target]) + '</div></div>';
+      h += '<div class="actions">' + button('lazyspec.syncNow', 'Update with the agent', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target]) + button('lazyspec.revertSource', 'Revert', [target]) + '</div></div>';
     }
     if (c.taskGroups.length) {
       h += `<div class="section">${sectionTitle('Tasks', `${c.done}/${c.total}`, 'green')}`;
