@@ -72,7 +72,7 @@ function stageIcon(c: Change, stale: boolean): vscode.ThemeIcon {
   if (stale) { return new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground')); }
   switch (c.stage) {
     case 'Draft': return new vscode.ThemeIcon('circle-outline', new vscode.ThemeColor('disabledForeground'));
-    case 'In Progress': return new vscode.ThemeIcon('circle-large-outline');
+    case 'In Progress': return new vscode.ThemeIcon('circle-large-outline', new vscode.ThemeColor('charts.blue'));
     case 'Completed': return new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'));
     default: return new vscode.ThemeIcon('archive', new vscode.ThemeColor('disabledForeground'));
   }
@@ -80,12 +80,13 @@ function stageIcon(c: Change, stale: boolean): vscode.ThemeIcon {
 /** A requirement's operation in the source control view's colours. */
 const OP_COLOR: Record<string, string> = { ADDED: 'gitDecoration.addedResourceForeground', MODIFIED: 'gitDecoration.modifiedResourceForeground', REMOVED: 'gitDecoration.deletedResourceForeground', RENAMED: 'gitDecoration.renamedResourceForeground' };
 /** A change's document as its icon, by what it is. */
-function docIcon(id: string, isSpecs: boolean, isTasks: boolean): string {
-  if (isSpecs) { return 'symbol-namespace'; }
-  if (isTasks) { return 'checklist'; }
-  if (/proposal/i.test(id)) { return 'lightbulb'; }
-  if (/design/i.test(id)) { return 'symbol-structure'; }
-  return 'note';
+function docIcon(id: string, isSpecs: boolean, isTasks: boolean): vscode.ThemeIcon {
+  const i = (name: string, hue: string) => new vscode.ThemeIcon(name, new vscode.ThemeColor(`charts.${hue}`));
+  if (isSpecs) { return i('symbol-namespace', 'blue'); }
+  if (isTasks) { return i('checklist', 'green'); }
+  if (/proposal/i.test(id)) { return i('lightbulb', 'yellow'); }
+  if (/design/i.test(id)) { return i('symbol-structure', 'purple'); }
+  return i('note', 'orange');
 }
 function capNote(c: Capability): string {
   return [c.added ? `+${c.added}` : '', c.modified ? `~${c.modified}` : '', c.removed ? `-${c.removed}` : '', c.renamed ? `${c.renamed} renamed` : ''].filter(x => x).join(' ');
@@ -110,7 +111,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
     switch (n.kind) {
       case 'project': {
         const t = new vscode.TreeItem(n.project.name, C.Expanded);
-        t.iconPath = new vscode.ThemeIcon('folder-library');
+        t.iconPath = new vscode.ThemeIcon('folder-library', new vscode.ThemeColor('charts.blue'));
         t.description = path.basename(n.project.root);
         t.id = `project:${n.project.root}`;
         return t;
@@ -123,7 +124,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         if (d?.description) { md.appendMarkdown(`\n\n${d.description}`); }
         if (d?.requires.length) { md.appendMarkdown(`\n\nRequires: ${d.requires.map(r => n.project.groupTitle(r)).join(', ')}`); }
         t.tooltip = md;
-        t.iconPath = new vscode.ThemeIcon(n.id ? 'layers' : 'layers-dot');
+        t.iconPath = new vscode.ThemeIcon(n.id ? 'layers' : 'layers-dot', new vscode.ThemeColor('charts.purple'));
         t.contextValue = n.id ? 'group' : 'ungrouped';
         // A click reads the group (its changes as one), as the Read button on its row does.
         if (n.id) { t.command = { command: 'lazyspec.read', title: 'Read', arguments: [n] }; }
@@ -171,7 +172,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
           t.iconPath = new vscode.ThemeIcon('circle-small', new vscode.ThemeColor('disabledForeground'));
           return t;
         }
-        t.iconPath = new vscode.ThemeIcon(docIcon(d.id, d.isSpecs, isTasks));
+        t.iconPath = docIcon(d.id, d.isSpecs, isTasks);
         if (d.isSpecs) { t.description = `${n.change.caps.length}`; }
         else if (isTasks) { t.description = `${n.change.done}/${n.change.total}`; }
         else if (d.extra) { t.description = 'not in the workflow'; }
@@ -180,7 +181,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       }
       case 'file': {
         const t = new vscode.TreeItem(n.label, parseSections(n.file).length ? C.Collapsed : C.None);
-        t.iconPath = new vscode.ThemeIcon('note');
+        t.iconPath = new vscode.ThemeIcon('note', new vscode.ThemeColor('charts.orange'));
         t.command = docCommand(n.file);
         t.resourceUri = vscode.Uri.file(n.file);
         t.contextValue = 'document';
@@ -190,7 +191,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       case 'cap': {
         const t = new vscode.TreeItem(n.cap.name, n.cap.requirements.length ? C.Collapsed : C.None);
         t.description = capNote(n.cap);
-        t.iconPath = new vscode.ThemeIcon('symbol-namespace');
+        t.iconPath = new vscode.ThemeIcon('symbol-namespace', new vscode.ThemeColor('charts.blue'));
         t.command = docCommand(n.cap.path);
         t.resourceUri = vscode.Uri.file(n.cap.path);
         t.contextValue = 'document';
@@ -202,7 +203,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         const done = g.tasks.filter(x => x.done).length;
         const t = new vscode.TreeItem(g.title || 'Tasks', C.Collapsed);
         t.description = `${done}/${g.tasks.length}`;
-        t.iconPath = done === g.tasks.length ? new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed')) : new vscode.ThemeIcon(done ? 'circle-large-outline' : 'circle-outline', done ? undefined : new vscode.ThemeColor('disabledForeground'));
+        t.iconPath = done === g.tasks.length ? new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed')) : new vscode.ThemeIcon(done ? 'circle-large-outline' : 'circle-outline', new vscode.ThemeColor(done ? 'charts.blue' : 'disabledForeground'));
         t.command = openCommand(g.path, g.line, g.title);
         t.id = `tg:${g.path}:${g.line}`;
         return t;
@@ -221,7 +222,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         const s = n.spec;
         const t = new vscode.TreeItem(itemTitle(s), C.Collapsed);
         t.description = `${s.reqs} ${s.reqs === 1 ? 'requirement' : 'requirements'}`;
-        t.iconPath = new vscode.ThemeIcon(s.platform ? 'book' : 'symbol-class');
+        t.iconPath = s.platform ? new vscode.ThemeIcon('book', new vscode.ThemeColor('charts.purple')) : new vscode.ThemeIcon('symbol-class', new vscode.ThemeColor('symbolIcon.classForeground'));
         t.tooltip = new vscode.MarkdownString(`**${itemTitle(s)}**  \n${s.reqs} requirements, ${s.scenarioCount} scenarios  \n\`openspec/specs/${s.name}/spec.md\``);
         t.contextValue = 'spec';
         t.id = `spec:${s.path}`;
@@ -230,7 +231,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       case 'req': {
         const r = n.req;
         const t = new vscode.TreeItem(r.name, r.scenarios.length ? C.Collapsed : C.None);
-        t.iconPath = new vscode.ThemeIcon('symbol-field', r.op && OP_COLOR[r.op] ? new vscode.ThemeColor(OP_COLOR[r.op]) : undefined);
+        t.iconPath = new vscode.ThemeIcon('symbol-field', r.op && OP_COLOR[r.op] ? new vscode.ThemeColor(OP_COLOR[r.op]) : new vscode.ThemeColor('symbolIcon.fieldForeground'));
         if (r.op) { t.description = r.op.toLowerCase(); }
         t.command = openCommand(n.file, r.line, r.name);
         t.contextValue = 'item.req';
@@ -239,7 +240,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       }
       case 'scn': {
         const t = new vscode.TreeItem(n.name, C.None);
-        t.iconPath = new vscode.ThemeIcon('symbol-event');
+        t.iconPath = new vscode.ThemeIcon('symbol-event', new vscode.ThemeColor('symbolIcon.eventForeground'));
         t.tooltip = `Scenario: ${n.name}
 ${n.req}`;
         t.command = openCommand(n.file, n.line, n.name);
@@ -249,7 +250,7 @@ ${n.req}`;
       }
       case 'sec': {
         const t = new vscode.TreeItem(n.section.title, n.section.children.length ? C.Collapsed : C.None);
-        t.iconPath = new vscode.ThemeIcon('symbol-string');
+        t.iconPath = new vscode.ThemeIcon('symbol-string', new vscode.ThemeColor('symbolIcon.stringForeground'));
         t.command = openCommand(n.file, n.section.line, n.section.title);
         t.contextValue = 'item.sec';
         t.id = `sec:${n.file}:${n.section.line}`;

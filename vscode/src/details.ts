@@ -29,12 +29,13 @@ function action(command: string, ico: string, title: string, args: unknown[] = [
 function stat(value: string | number, label: string, cls = ''): string {
   return `<div class="stat${cls ? ' ' + cls : ''}"><b>${esc(String(value))}</b><span>${esc(label)}</span></div>`;
 }
-function sectionTitle(title: string, count?: string | number): string {
-  return `<div class="section-title">${esc(title)}${count !== undefined ? ` <span class="count">${esc(String(count))}</span>` : ''}</div>`;
+function sectionTitle(title: string, count?: string | number, hue = 'blue'): string {
+  return `<div class="section-title h-${hue}">${esc(title)}${count !== undefined ? ` <span class="count">${esc(String(count))}</span>` : ''}</div>`;
 }
 /** The header: the icon, the title, a line under it, then the primary action and the icon actions. */
+const LEAD: Record<string, string> = { change: 'blue', spec: 'orange', layers: 'purple' };
 function header(ico: string, title: string, meta: string, where: string, primary: string, actions: string): string {
-  return `<header><div class="title">${icon(ico, 'lead')}<h2>${esc(title)}</h2></div><div class="meta">${meta}</div>${where ? `<div class="where mono" title="${esc(where)}">${esc(where)}</div>` : ''}
+  return `<header><div class="title">${icon(ico, `lead tint h-${LEAD[ico] || 'blue'}`)}<h2>${esc(title)}</h2></div><div class="meta">${meta}</div>${where ? `<div class="where mono" title="${esc(where)}">${esc(where)}</div>` : ''}
 <div class="toolbar">${primary}<span class="spacer"></span>${actions}</div></header>`;
 }
 /** A markdown section's first lines as plain text. */
@@ -46,7 +47,7 @@ function summary(text: string, max = 600): string {
 const CSS = `${BASE_CSS}
 body { padding: 10px 14px 20px 20px; }
 header .title { display: flex; align-items: flex-start; gap: 8px; }
-header .lead { margin-top: 2px; color: var(--vscode-icon-foreground, var(--vscode-foreground)); }
+header .lead { margin-top: 2px; }
 header h2 { font-size: 1.08em; font-weight: 600; margin: 0; line-height: 1.4; word-break: break-word; }
 header .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 3px 0 0 24px; }
 header .where { margin: 2px 0 0 24px; font-size: .85em; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -65,12 +66,18 @@ p { margin: 4px 0; line-height: 1.45; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 24px 8px; color: var(--vscode-descriptionForeground); }
 .empty .ico { width: 28px; height: 28px; opacity: .6; stroke-width: 1; }
 .note { margin-top: 10px; font-size: .9em; }
+/* Who makes it: the terminal UI's brand block, at the foot of the pane. */
+.brand { margin-top: 22px; padding: 2px 0 2px 10px; border-left: 3px solid var(--vscode-charts-orange); line-height: 1.55; }
+.brand .name { font-weight: 700; color: var(--vscode-charts-blue); }
+.brand .by b { color: var(--vscode-charts-orange); }
+.brand .keys b { color: var(--vscode-charts-yellow); font-weight: 700; margin-right: 4px; }
+.brand a { text-decoration: underline; }
 `;
 
 export class DetailsView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private selected: Selected = null;
-  constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined) { }
+  constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined, private readonly version = '') { }
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
@@ -78,6 +85,7 @@ export class DetailsView implements vscode.WebviewViewProvider {
     view.webview.onDidReceiveMessage(m => {
       if (m.open) { void vscode.commands.executeCommand('lazyspec.openAt', m.open, m.line || 0, m.text || ''); }
       if (m.run) { void vscode.commands.executeCommand(m.run, ...(m.args || [])); }
+      if (m.web === 'https://netmedia.agency') { void vscode.env.openExternal(vscode.Uri.parse(m.web)); }
       // Tab / Shift+Tab here: the next pane (round to the Scope), the previous one (Undo).
       if (m.pane) { void vscode.commands.executeCommand(m.pane === 'prev' ? 'lazyspec.focusUndo' : 'lazyspec.focusScope'); }
     });
@@ -100,11 +108,17 @@ export class DetailsView implements vscode.WebviewViewProvider {
     this.view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
 <style>${CSS}</style></head><body>${body}
+<div class="brand"><div><span class="name">LazySpec</span> <span class="muted">${esc(this.version)}</span></div>
+<div class="by muted">by <b>Netmedia</b></div>
+<div><a href="#" data-web="https://netmedia.agency">https://netmedia.agency</a></div>
+<div class="keys muted"><a href="#" class="row" style="display:inline-flex;text-decoration:none;color:inherit" ${run('lazyspec.help')}><b>?</b>help and keys</a></div></div>
 <script>
 const vscode = acquireVsCodeApi();
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-open]');
   if (a) { e.preventDefault(); vscode.postMessage({ open: a.dataset.open, line: Number(a.dataset.line), text: a.dataset.text }); return; }
+  const w = e.target.closest('[data-web]');
+  if (w) { e.preventDefault(); vscode.postMessage({ web: w.dataset.web }); return; }
   const b = e.target.closest('[data-run]');
   if (b) { e.preventDefault(); vscode.postMessage({ run: b.dataset.run, args: JSON.parse(b.dataset.args) }); }
 });
@@ -129,7 +143,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += `<div class="progress"><div class="line"><span>${c.done} of ${c.total} tasks</span><span>${pct}%</span></div>${meter(c.done, c.total)}</div>`;
     }
     const written = c.docs.filter(d => d.isSpecs ? c.caps.length > 0 : d.files.length > 0).length;
-    h += `<div class="stats">${stat(`${c.done}/${c.total}`, 'tasks')}${stat(c.caps.length, c.caps.length === 1 ? 'spec' : 'specs')}${stat(`${written}/${c.docs.length}`, 'documents')}</div>`;
+    h += `<div class="stats">${stat(`${c.done}/${c.total}`, 'tasks', 'h-green')}${stat(c.caps.length, c.caps.length === 1 ? 'spec' : 'specs', 'h-blue')}${stat(`${written}/${c.docs.length}`, 'documents', 'h-purple')}</div>`;
 
     // Out of date: which documents, and what changed in what they're written from.
     if (stale?.length) {
@@ -145,26 +159,26 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += '<div class="actions">' + button('lazyspec.sync', 'Update with the agent...', [target], false) + button('lazyspec.markInSync', 'Mark in sync', [target]) + '</div></div>';
     }
     if (c.taskGroups.length) {
-      h += `<div class="section">${sectionTitle('Tasks', `${c.done}/${c.total}`)}`;
+      h += `<div class="section">${sectionTitle('Tasks', `${c.done}/${c.total}`, 'green')}`;
       for (const g of c.taskGroups) {
         const d = g.tasks.filter(t => t.done).length;
-        const ico = d === g.tasks.length ? icon('pass', 'ok') : icon('circle', d ? '' : 'off');
+        const ico = d === g.tasks.length ? icon('pass', 'ok') : icon('circle', d ? 'tint h-blue' : 'off');
         h += `${link(g.path, g.title || 'Tasks', g.line)}${ico}<span class="grow">${esc(g.title || 'Tasks')}</span><span class="mini">${meter(d, g.tasks.length)}</span><span class="n">${d}/${g.tasks.length}</span></a>`;
       }
       h += '</div>';
     }
     if (c.caps.length) {
-      h += `<div class="section">${sectionTitle('Capabilities', c.caps.length)}`;
+      h += `<div class="section">${sectionTitle('Capabilities', c.caps.length, 'blue')}`;
       for (const cap of c.caps) {
         const n = [cap.added ? `<span class="add">+${cap.added}</span>` : '', cap.modified ? `<span class="mod">~${cap.modified}</span>` : '', cap.removed ? `<span class="del">-${cap.removed}</span>` : '', cap.renamed ? `${cap.renamed} renamed` : ''].filter(x => x).join(' ');
         const exists = p.specs.some(s => s.name === cap.name);
-        h += `${link(cap.path, cap.name)}${icon('spec')}<span class="grow">${esc(cap.name)} <span class="muted">${exists ? 'existing' : 'new'}</span></span><span class="n">${n}</span></a>`;
+        h += `${link(cap.path, cap.name)}${icon('spec', 'tint h-blue')}<span class="grow">${esc(cap.name)} <span class="muted">${exists ? 'existing' : 'new'}</span></span><span class="n">${n}</span></a>`;
       }
       h += '</div>';
     }
     const why = section(readText(path.join(c.dir, 'proposal.md')), 'Why');
-    if (why) { h += `<div class="section">${sectionTitle('Why')}<p class="why">${esc(summary(why))}</p></div>`; }
-    h += `<div class="section docs">${sectionTitle('Documents', `${written}/${c.docs.length}`)}`;
+    if (why) { h += `<div class="section">${sectionTitle('Why', undefined, 'yellow')}<p class="why">${esc(summary(why))}</p></div>`; }
+    h += `<div class="section docs">${sectionTitle('Documents', `${written}/${c.docs.length}`, 'purple')}`;
     for (const d of c.docs) {
       if (d.isSpecs) {
         h += c.caps.length ? `<div class="row static">${icon('pass', 'ok')}<span class="grow">Delta specs</span><span class="n">${c.caps.length}</span></div>` : `<div class="row static off">${icon('circle')}<span class="grow">Delta specs</span><span class="n">not yet</span></div>`;
@@ -185,10 +199,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     let h = header(s.platform ? 'book' : 'spec', itemTitle(s), `<span class="muted">${s.platform ? 'Platform' : 'Capability'}</span>`, `openspec/specs/${s.name}/spec.md`,
       `<button class="btn" ${run('lazyspec.read', [target])}>${icon('book')}Read</button>`,
       action('lazyspec.openFile', 'code', 'Source (the Markdown)', [s.path]) + action('lazyspec.exportItem', 'export', 'Export for the client...', [target]));
-    h += `<div class="stats">${stat(s.reqs, s.reqs === 1 ? 'requirement' : 'requirements')}${stat(s.scenarioCount, s.scenarioCount === 1 ? 'scenario' : 'scenarios')}</div>`;
-    if (s.purpose) { h += `<div class="section">${sectionTitle('Purpose')}<p>${esc(summary(s.purpose))}</p></div>`; }
+    h += `<div class="stats">${stat(s.reqs, s.reqs === 1 ? 'requirement' : 'requirements', 'h-blue')}${stat(s.scenarioCount, s.scenarioCount === 1 ? 'scenario' : 'scenarios', 'h-purple')}</div>`;
+    if (s.purpose) { h += `<div class="section">${sectionTitle('Purpose', undefined, 'yellow')}<p>${esc(summary(s.purpose))}</p></div>`; }
     if (s.requirements.length) {
-      h += `<div class="section">${sectionTitle('Requirements', s.requirements.length)}`;
+      h += `<div class="section">${sectionTitle('Requirements', s.requirements.length, 'blue')}`;
       for (const r of s.requirements) { h += `${link(s.path, r.name, r.line)}<span class="grow">${esc(r.name)}</span><span class="n" title="scenarios">${r.scenarios.length}</span></a>`; }
       h += '</div>';
     }
@@ -212,22 +226,22 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       const pct = Math.round((100 * done) / total);
       h += `<div class="progress"><div class="line"><span>${done} of ${total} tasks</span><span>${pct}%</span></div>${meter(done, total)}</div>`;
     }
-    h += `<div class="stats">${stat(changes.length, changes.length === 1 ? 'change' : 'changes')}${stat(`${done}/${total}`, 'tasks')}</div>`;
-    if (d?.requires.length) { h += `<div class="section">${sectionTitle('Requires')}` + d.requires.map(r => `<div class="row static">${icon('arrow')}<span class="grow">${esc(p.groupTitle(r))}</span></div>`).join('') + '</div>'; }
+    h += `<div class="stats">${stat(changes.length, changes.length === 1 ? 'change' : 'changes', 'h-blue')}${stat(`${done}/${total}`, 'tasks', 'h-green')}</div>`;
+    if (d?.requires.length) { h += `<div class="section">${sectionTitle('Requires', undefined, 'orange')}` + d.requires.map(r => `<div class="row static">${icon('arrow')}<span class="grow">${esc(p.groupTitle(r))}</span></div>`).join('') + '</div>'; }
     const by = p.config.groups.filter(x => id && x.requires.includes(id));
-    if (by.length) { h += `<div class="section">${sectionTitle('Required by')}` + by.map(x => `<div class="row static">${icon('layers')}<span class="grow">${esc(p.groupTitle(x.id))}</span></div>`).join('') + '</div>'; }
-    h += `<div class="section">${sectionTitle('Changes', changes.length)}`;
+    if (by.length) { h += `<div class="section">${sectionTitle('Required by', undefined, 'orange')}` + by.map(x => `<div class="row static">${icon('layers', 'tint h-purple')}<span class="grow">${esc(p.groupTitle(x.id))}</span></div>`).join('') + '</div>'; }
+    h += `<div class="section">${sectionTitle('Changes', changes.length, 'blue')}`;
     for (const c of changes) {
-      const ico = c.stage === 'Completed' ? icon('pass', 'ok') : icon('circle', c.stage === 'Draft' ? 'off' : '');
+      const ico = c.stage === 'Completed' ? icon('pass', 'ok') : icon('circle', c.stage === 'Draft' ? 'off' : 'tint h-blue');
       h += `${link(c.path, itemTitle(c))}${ico}<span class="grow">${esc(itemTitle(c))}</span><span class="mini">${meter(c.done, c.total)}</span><span class="n">${c.done}/${c.total}</span></a>`;
     }
     h += '</div>';
     const caps = new Map<string, number>();
     for (const c of changes) { for (const cap of c.caps) { caps.set(cap.name, (caps.get(cap.name) || 0) + 1); } }
-    if (caps.size) { h += `<div class="section">${sectionTitle('Capabilities', caps.size)}` + [...caps.keys()].sort().map(k => `<div class="row static">${icon('spec')}<span class="grow">${esc(k)}</span>${caps.get(k)! > 1 ? `<span class="n">${caps.get(k)} changes</span>` : ''}</div>`).join('') + '</div>'; }
+    if (caps.size) { h += `<div class="section">${sectionTitle('Capabilities', caps.size, 'blue')}` + [...caps.keys()].sort().map(k => `<div class="row static">${icon('spec', 'tint h-blue')}<span class="grow">${esc(k)}</span>${caps.get(k)! > 1 ? `<span class="n">${caps.get(k)} changes</span>` : ''}</div>`).join('') + '</div>'; }
     const deps = p.groupDependencies(id);
     if (deps.length) {
-      h += `<div class="section">${sectionTitle(`On other ${p.config.groupPlural.toLowerCase()}`)}`;
+      h += `<div class="section">${sectionTitle(`On other ${p.config.groupPlural.toLowerCase()}`, undefined, 'orange')}`;
       let last = '';
       for (const x of deps) {
         if (x.change.name !== last) { h += `<div class="row static"><span class="grow"><b>${esc(itemTitle(x.change))}</b></span></div>`; }
