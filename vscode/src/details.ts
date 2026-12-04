@@ -87,6 +87,7 @@ p { margin: 4px 0; line-height: 1.45; }
 .why { color: var(--vscode-foreground); }
 .docs .row .ico { width: 14px; height: 14px; }
 .flip { transform: scaleX(-1); }
+.spin { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--nm-accent); border-right-color: transparent; animation: nm-spin .8s linear infinite; }
 .next { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--vscode-panel-border); border-radius: 6px; }
 .next .actions { margin-top: 6px; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 24px 8px; color: var(--vscode-descriptionForeground); }
@@ -108,6 +109,9 @@ p { margin: 4px 0; line-height: 1.45; }
 export class DetailsView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private selected: Selected = null;
+  /** The first load running: what it says (empty: loaded). */
+  private loading = '';
+  setLoading(msg: string): void { this.loading = msg; this.render(); }
   /** Review: how many files of these changes changed since the last commit, and their pull request (set by the extension). */
   reviewInfo?: (p: Project, changes: Change[], key: string, title: string) => { changed: number; pr: PrState | null; branch: string; unsent: number; onBranch: boolean };
   /** Where a link in Details came from, for Back. */
@@ -159,8 +163,8 @@ export class DetailsView implements vscode.WebviewViewProvider {
 
   private render(): void {
     if (!this.view) { return; }
-    const s = this.shown();
-    let body = `<div class="empty">${icon('spec')}<div>No OpenSpec project here yet.</div></div>`;
+    const s = this.loading ? null : this.shown();
+    let body = this.loading ? `<div class="empty"><div class="spin"></div><div>${esc(this.loading)}</div></div>` : `<div class="empty">${icon('spec')}<div>No OpenSpec project here yet.</div></div>`;
     let title = '';
     if (s?.kind === 'change') { body = this.change(s.project, s.change); title = itemTitle(s.change); }
     else if (s?.kind === 'spec') { body = this.spec(s.spec); title = itemTitle(s.spec); }
