@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Change, itemTitle, Project, readText, section, Spec } from './model';
 import { revertPlan, StaleDoc } from './ops';
-import type { PullRequest } from './review';
+import type { PrState } from './feedback';
 import { BASE_CSS, esc, icon, meter, progress } from './ui';
 
 export type Selected =
@@ -109,7 +109,7 @@ export class DetailsView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private selected: Selected = null;
   /** Review: how many files of these changes changed since the last commit, and their pull request (set by the extension). */
-  reviewInfo?: (p: Project, changes: Change[], key: string, title: string) => { changed: number; pr: PullRequest | null; branch: string; unsent: number };
+  reviewInfo?: (p: Project, changes: Change[], key: string, title: string) => { changed: number; pr: PrState | null; branch: string; unsent: number };
   /** Where a link in Details came from, for Back. */
   private history: NonNullable<Selected>[] = [];
   constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined, private readonly version = '', private readonly projects: () => Project[] = () => []) { }
@@ -303,10 +303,20 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     }
     if (r.pr) {
       const pr = r.pr;
-      const st = pr.state === 'MERGED' ? 'merged' : pr.state === 'CLOSED' ? 'closed' : 'in review';
+      const open = pr.threads.filter(t => !t.resolved).length;
+      const who = (st: string) => [...new Set(pr.reviews.filter(x => x.state === st).map(x => x.author))].join(', ');
+      const st = pr.state === 'MERGED' ? `merged${pr.mergedBy ? ` by ${pr.mergedBy}` : ''} - accepted`
+        : pr.state === 'CLOSED' ? `closed without merging${pr.closedBy ? ` by ${pr.closedBy}` : ''} - fix it and send again`
+          : pr.decision === 'CHANGES_REQUESTED' ? `changes requested by ${who('CHANGES_REQUESTED') || 'a reviewer'}`
+            : pr.decision === 'APPROVED' ? `approved by ${who('APPROVED') || 'a reviewer'}` : 'waiting for review';
       const ck = pr.checks === 'pass' ? ' · checks passed' : pr.checks === 'fail' ? ' · checks failed' : pr.checks === 'pending' ? ' · checks running' : '';
-      h += `<a href="#" class="row" data-web="${esc(pr.url)}">${pr.state === 'MERGED' ? icon('pass', 'ok') : pr.checks === 'fail' ? icon('warning', 'warn') : icon('change', 'tint h-accent')}<span class="grow">Pull request #${pr.number} <span class="muted">${st}${ck}</span></span><span class="n">GitHub</span></a>`;
-      if (pr.state === 'MERGED') { h += `<div class="actions" style="margin-top:4px">${button('lazyspec.reviewDone', 'Done: back to develop', [target], false)}</div>`; }
+      const bad = pr.state === 'CLOSED' || pr.decision === 'CHANGES_REQUESTED' || pr.checks === 'fail';
+      const good = pr.state === 'MERGED' || pr.decision === 'APPROVED';
+      h += `<a href="#" class="row" data-web="${esc(pr.url)}">${good ? icon('pass', 'ok') : bad ? icon('warning', 'warn') : icon('change', 'tint h-accent')}<span class="grow">Pull request #${pr.number} <span class="${bad ? 'warn' : 'muted'}">${esc(st)}${ck}</span></span><span class="n">GitHub</span></a>`;
+      if (open) { h += `<div class="row static">${icon('warning', 'warn')}<span class="grow">${open} open comment${open === 1 ? '' : 's'}</span></div>`; }
+      const acts = (pr.state !== 'MERGED' && (open || pr.reviews.length || pr.comments.length) ? button('lazyspec.feedback', 'See the feedback', [target], !bad) : '')
+        + (pr.state === 'MERGED' ? button('lazyspec.reviewDone', 'Done: back to develop', [target], false) : '');
+      if (acts) { h += `<div class="actions" style="margin-top:4px">${acts}</div>`; }
     }
     return h + '</div>';
   }

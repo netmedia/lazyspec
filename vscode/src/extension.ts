@@ -17,7 +17,7 @@ import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask }
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
 import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
-import { changedFiles, finishReview, initReview, pullRequest, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
+import { changedFiles, finishReview, initReview, prState, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
 
@@ -815,10 +815,16 @@ export function activate(context: vscode.ExtensionContext): Api {
   details = new DetailsView(staleOf, String(ctx.extension.packageJSON.version || ''), () => projects);
   undoTree = new UndoTree(() => projects);
   // Review: its pull request's state, fetched in the background, shown in Details when it's there.
-  initReview(context.workspaceState, () => details.refresh(s => s), output);
+  context.subscriptions.push(initReview(context.workspaceState, () => details.refresh(s => s), output, w => {
+    const p = projects.find(x => x.root === w.root);
+    if (!p) { return undefined; }
+    if (w.key.startsWith('change:')) { const c = p.changes.find(x => `change:${x.name}` === w.key) || (p.projectTasks && `change:${p.projectTasks.name}` === w.key ? p.projectTasks : undefined); return c ? { project: p, changes: [c], title: w.title, key: w.key } : undefined; }
+    if (w.key.startsWith('group:')) { const id = w.key.slice(6); return { project: p, changes: p.groups().find(g => g.id === id)?.changes || [], title: w.title, key: w.key }; }
+    return { project: p, changes: p.changes.filter(c => !c.archived), title: w.title, key: w.key };
+  }, () => reload()));
   details.reviewInfo = (p, changes, key, title) => {
     const t: ReviewTarget = { project: p, changes, key, title };
-    return { changed: changedFiles(t).length, pr: pullRequest(t), branch: branchOf(t), unsent: unsent(t)?.ahead || 0 };
+    return { changed: changedFiles(t).length, pr: prState(t), branch: branchOf(t), unsent: unsent(t)?.ahead || 0 };
   };
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   status.command = 'workbench.view.extension.lazyspec';
@@ -903,7 +909,9 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.syncNow', (n?: unknown) => syncCommand(n, undefined, false, true));
   reg('lazyspec.revertSource', revertSource);
   reg('lazyspec.review', (arg?: unknown) => { const t = reviewTarget(arg); if (t) { ReviewPanel.show(t, reload); } });
-  reg('lazyspec.sendForReview', (arg?: unknown) => { const t = reviewTarget(arg); if (t) { ReviewPanel.show(t, reload, true); } });
+  reg('lazyspec.feedback', (arg?: unknown) => { const t = reviewTarget(arg); if (t) { ReviewPanel.show(t, reload, 'feedback'); } });
+  reg('lazyspec.editEntry', (e?: Entry) => { if (e) { return editItem(itemCtx, e); } });
+  reg('lazyspec.sendForReview', (arg?: unknown) => { const t = reviewTarget(arg); if (t) { ReviewPanel.show(t, reload, 'send'); } });
   reg('lazyspec.reviewDone', async (arg?: unknown) => { const t = reviewTarget(arg); if (t) { await finishReview(t); reload(); } });
   reg('lazyspec.revertConfirm', () => settleRevert(true));
   reg('lazyspec.revertCancel', () => settleRevert(false));

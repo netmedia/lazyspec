@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -408,6 +408,12 @@
         "title": "Done: Back to the Integration Branch",
         "category": "LazySpec",
         "icon": "$(check)"
+      },
+      {
+        "command": "lazyspec.feedback",
+        "title": "See the Review Feedback",
+        "category": "LazySpec",
+        "icon": "$(comment-discussion)"
       }
     ],
     "menus": {
@@ -1052,7 +1058,7 @@
     "kit": "node scripts/copy-kit.js",
     "compile": "npm run kit && tsc -p . && node scripts/bundle-webview.js",
     "watch": "tsc -watch -p .",
-    "test": "npm run compile && node --test out/test/model.test.js out/test/ops.test.js out/test/mdmerge.test.js out/test/ids.test.js",
+    "test": "npm run compile && node --test out/test/model.test.js out/test/ops.test.js out/test/mdmerge.test.js out/test/ids.test.js out/test/feedback.test.js",
     "test:vscode": "npm run compile && node out/test/run-vscode.js",
     "package": "npm run compile && vsce package --no-dependencies -o lazyspec.vsix"
   },
