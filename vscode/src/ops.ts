@@ -359,6 +359,47 @@ export function syncState(p: Project): Map<string, StaleDoc[]> {
   }
   return stale;
 }
+/** Revert: what the out-of-date documents were written from, put back - each changed file as it was then: the
+ *  committed version when that is the one they were written from (its hash), else requirement by requirement from
+ *  the texts noted (a changed one back, an added one out, a removed one in again); a file changed outside its
+ *  requirements without a committed version to go back to can't be. Nothing written here: the new texts. */
+export interface RevertFile { file: string; rel: string; now: string; then: string; how: 'commit' | 'requirements' }
+export function revertPlan(p: Project, c: Change): { files: RevertFile[]; cannot: string[] } {
+  const { rec } = readChangeSync(p, c);
+  const files: RevertFile[] = [], cannot: string[] = [], seen = new Set<string>();
+  for (const dep of changeDeps(c)) {
+    const old = rec[dep.doc.id];
+    if (!old || old.self !== selfHash(dep.doc.files)) { continue; }
+    const now = snapshot(p, dep.ups);
+    for (const rel of [...new Set([...Object.keys(old.up || {}), ...Object.keys(now)])].sort(byName)) {
+      const a = (old.up || {})[rel], b = now[rel];
+      if (seen.has(rel) || (a && b && a.hash === b.hash)) { continue; }
+      seen.add(rel);
+      const file = path.join(p.root, rel);
+      const cur = readText(file);
+      if (!a) { cannot.push(`${rel} (new since)`); continue; }
+      const head = git(p.root, ['show', `HEAD:./${rel}`]);
+      if (head.code === 0 && textHash(head.out) === a.hash) { files.push({ file, rel, now: cur, then: head.out, how: 'commit' }); continue; }
+      const ra = a.reqs || {}, rb = requirementBlocks(cur);
+      let t = cur.replace(/\r/g, '');
+      for (const k of Object.keys(rb)) {
+        if (!(k in ra)) { t = t.includes(`\n\n${rb[k]}`) ? t.replace(`\n\n${rb[k]}`, '') : t.includes(`${rb[k]}\n\n`) ? t.replace(`${rb[k]}\n\n`, '') : t.replace(rb[k], ''); }
+        else if (ra[k] !== rb[k]) { t = t.replace(rb[k], ra[k]); }
+      }
+      const names = Object.keys(ra);
+      names.forEach((k, i) => {
+        if (k in rb) { return; }
+        // After it: the requirement before it that is there (each kept one is its old text by now), else at the end.
+        const prev = names.slice(0, i).reverse().find(x => t.includes(ra[x]));
+        t = prev ? t.replace(ra[prev], `${ra[prev]}\n\n${ra[k]}`) : `${t.trimEnd()}\n\n${ra[k]}\n`;
+      });
+      // Only when that gives back the very file they were written from (else the edit outside them would stay).
+      if (textHash(t) === a.hash) { files.push({ file, rel, now: cur, then: cur.includes('\r\n') ? t.replace(/\n/g, '\r\n') : t, how: 'requirements' }); }
+      else { cannot.push(`${rel}: changed outside its requirements, and no commit has the version the documents were written from`); }
+    }
+  }
+  return { files, cannot };
+}
 /** A change's documents marked as in sync: each as it is now (self), against what it's written from - as that is
  *  now, or ($snap: document id -> its snapshot, from a sync prompt) as it was when the agent got the prompt; then
  *  only the snapshot's documents, the others as they were noted. (LazySpec's Set-InSync.) */

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0
+
+- **Revert, the third way out of "out of date":** next to *Update with the agent* and *Mark in sync*, *Revert...*
+  puts back what the documents were written from - the committed version when it is that one, else requirement by
+  requirement from the texts LazySpec noted (a changed one back, an added one out, a removed one in again). It
+  opens the diff first (now, and as it will be) and asks; a file changed outside its requirements with no commit
+  to go back to is said, not touched.
+- **A group's Details shows what is out of date** in it (its changes and their documents, each a link), with
+  *Update with the agent*, as the overview and a change's Details do.
+
 ## 0.15.1
 
 - **Answer Claude Code shows its question.** After a run in the background, *Answer It* opens a page with what
