@@ -109,7 +109,7 @@ export class DetailsView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private selected: Selected = null;
   /** Review: how many files of these changes changed since the last commit, and their pull request (set by the extension). */
-  reviewInfo?: (p: Project, changes: Change[], key: string, title: string) => { changed: number; pr: PrState | null; branch: string; unsent: number };
+  reviewInfo?: (p: Project, changes: Change[], key: string, title: string) => { changed: number; pr: PrState | null; branch: string; unsent: number; onBranch: boolean };
   /** Where a link in Details came from, for Back. */
   private history: NonNullable<Selected>[] = [];
   constructor(private readonly staleOf: (p: Project, c: Change) => StaleDoc[] | undefined, private readonly version = '', private readonly projects: () => Project[] = () => []) { }
@@ -174,6 +174,12 @@ export class DetailsView implements vscode.WebviewViewProvider {
 <div class="muted"><a href="#" data-web="https://netmedia.agency" title="https://netmedia.agency">netmedia.agency</a> · <a href="#" class="keys" ${run('lazyspec.help')}><b>?</b>help and keys</a></div></div></footer>
 <script>
 const vscode = acquireVsCodeApi();
+// Working: the clicked button turns into a spinner until the page is drawn again (8 s at most).
+function busy(b) {
+  if (!b.matches('.btn')) { return; }
+  b.disabled = true; b.classList.add('busy');
+  setTimeout(() => { b.disabled = false; b.classList.remove('busy'); }, 8000);
+}
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-open]');
   if (a) { e.preventDefault(); vscode.postMessage({ open: a.dataset.open, line: Number(a.dataset.line), text: a.dataset.text }); return; }
@@ -184,7 +190,7 @@ document.addEventListener('click', e => {
   const w = e.target.closest('[data-web]');
   if (w) { e.preventDefault(); vscode.postMessage({ web: w.dataset.web }); return; }
   const b = e.target.closest('[data-run]');
-  if (b) { e.preventDefault(); vscode.postMessage({ run: b.dataset.run, args: JSON.parse(b.dataset.args) }); }
+  if (b) { e.preventDefault(); busy(b); vscode.postMessage({ run: b.dataset.run, args: JSON.parse(b.dataset.args) }); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); vscode.postMessage({ pane: e.shiftKey ? 'prev' : 'next' }); } });
 </script></body></html>`;
@@ -292,6 +298,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
   private reviewBox(p: Project, changes: Change[], key: string, title: string, target: unknown): string {
     const r = this.reviewInfo?.(p, changes, key, title);
     if (!r || (!r.changed && !r.pr && !r.unsent)) { return ''; }
+    // Merged and back on develop: nothing left to do here - no Review box (the Review page still has the history).
+    if (r.pr?.state === 'MERGED' && !r.onBranch && !r.changed && !r.unsent) { return ''; }
     let h = `<div class="section">${sectionTitle('Review', undefined, 'accent')}`;
     if (r.changed) {
       h += `<div class="row static">${icon('edit', 'tint h-amber')}<span class="grow">${r.changed} file${r.changed === 1 ? '' : 's'} changed since the last commit</span></div>`
@@ -315,7 +323,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += `<a href="#" class="row" data-web="${esc(pr.url)}">${good ? icon('pass', 'ok') : bad ? icon('warning', 'warn') : icon('change', 'tint h-accent')}<span class="grow">Pull request #${pr.number} <span class="${bad ? 'warn' : 'muted'}">${esc(st)}${ck}</span></span><span class="n">GitHub</span></a>`;
       if (open) { h += `<div class="row static">${icon('warning', 'warn')}<span class="grow">${open} open comment${open === 1 ? '' : 's'}</span></div>`; }
       const acts = (pr.state !== 'MERGED' && (open || pr.reviews.length || pr.comments.length) ? button('lazyspec.feedback', 'See the feedback', [target], !bad) : '')
-        + (pr.state === 'MERGED' ? button('lazyspec.reviewDone', 'Done: back to develop', [target], false) : '');
+        + (pr.state === 'MERGED' && r.onBranch ? button('lazyspec.reviewDone', 'Done: back to develop', [target], false) : '');
       if (acts) { h += `<div class="actions" style="margin-top:4px">${acts}</div>`; }
     }
     return h + '</div>';
