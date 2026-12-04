@@ -604,6 +604,13 @@ async function syncCommand(node?: unknown, nodes?: unknown[], all = false, direc
   }
 }
 
+let pendingRevert: ((ok: boolean) => void) | undefined;
+function settleRevert(ok: boolean) {
+  const r = pendingRevert;
+  pendingRevert = undefined;
+  void vscode.commands.executeCommand('setContext', 'lazyspec.revertPending', false);
+  r?.(ok);
+}
 /** Out of date the other way round: what the documents were written from put back (they are in sync again) - each
  *  file's change shown first (a diff: now, and as it will be), then asked. */
 async function revertSource(arg?: unknown) {
@@ -622,12 +629,22 @@ async function revertSource(arg?: unknown) {
     fs.writeFileSync(then, f.then, 'utf8');
     await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(f.file), vscode.Uri.file(then), `${path.basename(f.rel)}: now ↔ after the revert`, { preview: false });
   }
-  const list = files.map(f => `${f.rel} (${f.how === 'commit' ? 'as committed' : 'its requirements as they were'})`).join('\n');
-  const ok = await vscode.window.showWarningMessage(`Revert ${files.length === 1 ? files[0].rel : `${files.length} files`} to what ${c.name}'s documents were written from?`,
-    { modal: true, detail: `The diff is open: left as it is now, right as it will be.\n\n${list}${cannot.length ? `\n\nNot reverted: ${cannot.join('; ')}` : ''}\n\nThe edit is lost (Undo since the last commit can't bring back what wasn't committed).` }, 'Revert');
-  if (ok !== 'Revert') { return; }
-  for (const f of files) { fs.writeFileSync(f.file, f.then, 'utf8'); }
+  // Asked without blocking the diff (it scrolls): Revert / Cancel on the diff's title bar and in a notification.
+  const ok = await new Promise<boolean>(resolve => {
+    pendingRevert = resolve;
+    void vscode.commands.executeCommand('setContext', 'lazyspec.revertPending', true);
+    const what = files.length === 1 ? files[0].rel : `${files.length} files`;
+    const how = files.map(f => f.how === 'commit' ? 'as committed' : 'its requirements as they were').filter((x, i, l) => l.indexOf(x) === i).join(', ');
+    void vscode.window.showWarningMessage(`Revert ${what} to what ${c.name}'s documents were written from (${how})? The diff shows it: left now, right after.${cannot.length ? ` Not reverted: ${cannot.join('; ')}.` : ''} An edit that wasn't committed is lost.`, 'Revert', 'Cancel')
+      .then(pick => settleRevert(pick === 'Revert'));
+  });
+  // The diffs closed either way (their right side is a temporary file).
+  for (const g of vscode.window.tabGroups.all) {
+    for (const tab of g.tabs) { if (tab.label.endsWith('after the revert')) { await vscode.window.tabGroups.close(tab); } }
+  }
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* temporary */ }
+  if (!ok) { return; }
+  for (const f of files) { fs.writeFileSync(f.file, f.then, 'utf8'); }
   reload();
   void vscode.window.showInformationMessage(`${c.name}: ${files.length === 1 ? files[0].rel : `${files.length} files`} reverted.`);
 }
@@ -867,6 +884,8 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.syncAll', (arg?: { root?: string }) => syncCommand(arg, undefined, true));
   reg('lazyspec.syncNow', (n?: unknown) => syncCommand(n, undefined, false, true));
   reg('lazyspec.revertSource', revertSource);
+  reg('lazyspec.revertConfirm', () => settleRevert(true));
+  reg('lazyspec.revertCancel', () => settleRevert(false));
   // openspec validate --strict: a change, or each change of a group (one after the other, in the OpenSpec terminal).
   reg('lazyspec.validateItem', (arg?: unknown) => {
     const t = targetOf(arg);

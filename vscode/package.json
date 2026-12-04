@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -376,6 +376,20 @@
         "title": "Stop Claude Code (Background Run)",
         "category": "LazySpec",
         "icon": "$(debug-stop)"
+      },
+      {
+        "command": "lazyspec.revertConfirm",
+        "title": "Revert",
+        "category": "LazySpec",
+        "icon": "$(check)",
+        "enablement": "lazyspec.revertPending"
+      },
+      {
+        "command": "lazyspec.revertCancel",
+        "title": "Cancel the Revert",
+        "category": "LazySpec",
+        "icon": "$(close)",
+        "enablement": "lazyspec.revertPending"
       }
     ],
     "menus": {
@@ -701,6 +715,14 @@
         {
           "command": "lazyspec.openBlock",
           "when": "false"
+        },
+        {
+          "command": "lazyspec.revertConfirm",
+          "when": "lazyspec.revertPending"
+        },
+        {
+          "command": "lazyspec.revertCancel",
+          "when": "lazyspec.revertPending"
         }
       ],
       "editor/title": [
@@ -713,6 +735,16 @@
           "submenu": "lazyspec.mdOptions",
           "when": "resourceExtname == .md",
           "group": "navigation@-9"
+        },
+        {
+          "command": "lazyspec.revertConfirm",
+          "when": "lazyspec.revertPending && isInDiffEditor",
+          "group": "navigation@0"
+        },
+        {
+          "command": "lazyspec.revertCancel",
+          "when": "lazyspec.revertPending && isInDiffEditor",
+          "group": "navigation@1"
         }
       ],
       "lazyspec.mdOptions": [

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.1
+
+- **Revert asks without blocking the diff:** *Revert* and *Cancel* are on the diff's title bar and in a
+  notification, so the diff can be scrolled through first (the dialog before covered it); the diffs close after.
+  The button reads *Revert* (no `...`).
+- **Revert to the commit keeps the file's line endings:** a CRLF file put back from git's LF copy stayed changed in
+  Undo with nothing in it. Undo names such a file *line endings only*.
+
 ## 0.17.0
 
 - **Validate in Details:** a change has *Validate* next to Read (`openspec validate <change> --strict`), a group

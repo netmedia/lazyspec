@@ -379,7 +379,7 @@ export function revertPlan(p: Project, c: Change): { files: RevertFile[]; cannot
       const cur = readText(file);
       if (!a) { cannot.push(`${rel} (new since)`); continue; }
       const head = git(p.root, ['show', `HEAD:./${rel}`]);
-      if (head.code === 0 && textHash(head.out) === a.hash) { files.push({ file, rel, now: cur, then: head.out, how: 'commit' }); continue; }
+      if (head.code === 0 && textHash(head.out) === a.hash) { files.push({ file, rel, now: cur, then: cur.includes('\r\n') ? head.out.replace(/\r?\n/g, '\r\n') : head.out, how: 'commit' }); continue; }
       const ra = a.reqs || {}, rb = requirementBlocks(cur);
       let t = cur.replace(/\r/g, '');
       for (const k of Object.keys(rb)) {
