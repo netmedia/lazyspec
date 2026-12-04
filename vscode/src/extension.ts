@@ -767,6 +767,27 @@ async function askSyncCheck(p: Project) {
   try { setConfigValue(p, 'syncCheck', pick === 'No' ? 'off' : 'on'); } catch { /* read-only */ }
   reload();
 }
+/** The first load, said while it runs: the views' message and progress bar, a spinner in Details and in the status
+ *  bar - drawn first, then the work (it holds LazySpec for a moment on a big project). Tests: at once. */
+function firstLoad(after: () => void) {
+  if (!projects.length || ctx.extensionMode === vscode.ExtensionMode.Test) { reload(); after(); return; }
+  const msg = projects.length === 1 ? `Loading ${path.basename(projects[0].root)} - a moment...` : `Loading ${projects.length} projects - a moment...`;
+  planView.message = msg; scopeView.message = msg; undoView.message = msg;
+  details.setLoading(msg);
+  status.text = '$(sync~spin) LazySpec: loading...';
+  status.tooltip = 'LazySpec is reading the specs and changes of the project';
+  status.show();
+  void vscode.window.withProgress({ location: { viewId: 'lazyspec.plan' } }, () => new Promise<void>(done => {
+    setTimeout(() => {
+      try { reload(); } finally {
+        planView.message = undefined; scopeView.message = undefined; undoView.message = undefined;
+        details.setLoading('');
+        done();
+        after();
+      }
+    }, 60);
+  }));
+}
 function reloadSoon() {
   if (reloadTimer) { clearTimeout(reloadTimer); }
   reloadTimer = setTimeout(reload, 300);
@@ -1054,15 +1075,16 @@ export function activate(context: vscode.ExtensionContext): Api {
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => { projects = findProjects(); watch(); reload(); }),
   );
-  reload();
-  if (projects.length) { void syncEditorAssociation(); }
-  // A folder with openspec/ opened (code . there): LazySpec's sidebar shown, the Plan's first group or change selected.
-  if (projects.length && vscode.workspace.getConfiguration('lazyspec').get<boolean>('openOnStartup', true)) {
-    void vscode.commands.executeCommand('workbench.view.extension.lazyspec').then(() => {
-      const first = plan.getChildren()[0];
-      if (first) { void planView.reveal(first, { select: true, focus: false }).then(undefined, () => undefined); select(first); }
-    }, () => undefined);
-  }
+  firstLoad(() => {
+    if (projects.length) { void syncEditorAssociation(); }
+    // A folder with openspec/ opened (code . there): LazySpec's sidebar shown, the Plan's first group or change selected.
+    if (projects.length && vscode.workspace.getConfiguration('lazyspec').get<boolean>('openOnStartup', true)) {
+      void vscode.commands.executeCommand('workbench.view.extension.lazyspec').then(() => {
+        const first = plan.getChildren()[0];
+        if (first) { void planView.reveal(first, { select: true, focus: false }).then(undefined, () => undefined); select(first); }
+      }, () => undefined);
+    }
+  });
   return { projects: () => projects, plan, scope, details, undo: undoTree, reload };
 }
 

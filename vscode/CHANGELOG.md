@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.2
+
+- **The first load says so:** while LazySpec reads a project when VS Code opens it, the Plan, Scope and Undo say
+  *Loading <project> - a moment...* with the views' progress bar, Details shows a spinner, and the status bar
+  *LazySpec: loading...* - drawn before the work starts, so clicks that wait meanwhile are explained.
+
 ## 0.19.1
 
 - **Buttons show they are working:** a clicked button in Details and on the Review page turns into a spinner until
