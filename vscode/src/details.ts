@@ -45,7 +45,11 @@ function summary(text: string, max = 600): string {
 }
 
 const CSS = `${BASE_CSS}
-body { padding: 10px 14px 20px 20px; }
+/* The page scrolls above the foot; the foot (who makes it) stays put. */
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+main { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 20px 20px; }
+footer { flex: none; padding: 6px 14px 7px 20px; border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border)); }
 header .title { display: flex; align-items: flex-start; gap: 8px; }
 header .lead { margin-top: 2px; }
 header h2 { font-size: 1.08em; font-weight: 600; margin: 0; line-height: 1.4; word-break: break-word; }
@@ -67,10 +71,13 @@ p { margin: 4px 0; line-height: 1.45; }
 .empty .ico { width: 28px; height: 28px; opacity: .6; stroke-width: 1; }
 .note { margin-top: 10px; font-size: .9em; }
 /* Who makes it: the terminal UI's brand block, at the foot of the pane. */
-.brand { margin-top: 22px; padding: 2px 0 2px 10px; border-left: 3px solid var(--vscode-charts-orange); line-height: 1.55; }
+.brand { padding: 0 0 0 9px; border-left: 3px solid var(--vscode-charts-orange); line-height: 1.5; font-size: .92em; }
+.brand > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand .name { font-weight: 700; color: var(--vscode-charts-blue); }
 .brand .by b { color: var(--vscode-charts-orange); }
-.brand .keys b { color: var(--vscode-charts-yellow); font-weight: 700; margin-right: 4px; }
+.brand .keys { color: inherit; text-decoration: none; }
+.brand .keys:hover span { text-decoration: underline; }
+.brand .keys b { color: var(--vscode-charts-yellow); font-weight: 700; margin-right: 3px; }
 .brand a { text-decoration: underline; }
 `;
 
@@ -107,11 +114,9 @@ export class DetailsView implements vscode.WebviewViewProvider {
     this.view.description = title;
     this.view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
-<style>${CSS}</style></head><body>${body}
-<div class="brand"><div><span class="name">LazySpec</span> <span class="muted">${esc(this.version)}</span></div>
-<div class="by muted">by <b>Netmedia</b></div>
-<div><a href="#" data-web="https://netmedia.agency">https://netmedia.agency</a></div>
-<div class="keys muted"><a href="#" class="row" style="display:inline-flex;text-decoration:none;color:inherit" ${run('lazyspec.help')}><b>?</b>help and keys</a></div></div>
+<style>${CSS}</style></head><body><main>${body}</main>
+<footer><div class="brand"><div><span class="name">LazySpec</span> <span class="muted">${esc(this.version)}</span> <span class="by muted">by <b>Netmedia</b></span></div>
+<div class="muted"><a href="#" data-web="https://netmedia.agency" title="https://netmedia.agency">netmedia.agency</a> · <a href="#" class="keys" ${run('lazyspec.help')}><b>?</b><span>help and keys</span></a></div></div></footer>
 <script>
 const vscode = acquireVsCodeApi();
 document.addEventListener('click', e => {
