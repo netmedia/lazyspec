@@ -87,6 +87,7 @@ p { margin: 4px 0; line-height: 1.45; }
 .why { color: var(--vscode-foreground); }
 .docs .row .ico { width: 14px; height: 14px; }
 .flip { transform: scaleX(-1); }
+.spin.small { width: 13px; height: 13px; border-width: 2px; }
 .spin { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--nm-accent); border-right-color: transparent; animation: nm-spin .8s linear infinite; }
 .next { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--vscode-panel-border); border-radius: 6px; }
 .next .actions { margin-top: 6px; }
@@ -109,6 +110,8 @@ p { margin: 4px 0; line-height: 1.45; }
 export class DetailsView implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private selected: Selected = null;
+  /** Is the agent updating this change now (set by the extension). */
+  syncing?: (c: Change) => boolean;
   /** The first load running: what it says (empty: loaded). */
   private loading = '';
   setLoading(msg: string): void { this.loading = msg; this.render(); }
@@ -221,7 +224,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     h += `<div class="stats">${stat(`${c.done}/${c.total}`, 'tasks', 'h-green')}${stat(c.caps.length, c.caps.length === 1 ? 'spec' : 'specs', 'h-accent')}${stat(`${written}/${c.docs.length}`, 'documents', 'h-ink')}</div>`;
 
     // Out of date: which documents, and what changed in what they're written from.
-    if (stale?.length) {
+    if (stale?.length && this.syncing?.(c)) {
+      h += `<div class="callout"><div class="head"><span class="spin small"></span>Claude Code is updating it</div><p class="muted">It is told to say when it is done; then it is checked (openspec validate) and marked in sync. Done but still shown here?</p>`
+        + `<div class="actions">${button('lazyspec.syncDone', 'It is done: check and mark', [target], false)}</div></div>`;
+    } else if (stale?.length) {
       h += `<div class="callout"><div class="head">${icon('warning')}Out of date</div>`;
       for (const st of stale) {
         h += `<p><b>${esc(st.doc.title)}</b> <span class="muted">is older than:</span></p>`;
@@ -302,12 +308,15 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
   private reviewBox(p: Project, changes: Change[], key: string, title: string, target: unknown): string {
     const r = this.reviewInfo?.(p, changes, key, title);
     if (!r || (!r.changed && !r.pr && !r.unsent)) { return ''; }
-    // Merged and back on develop: nothing left to do here - no Review box (the Review page still has the history).
-    if (r.pr?.state === 'MERGED' && !r.onBranch && !r.changed && !r.unsent) { return ''; }
-    let h = `<div class="section">${sectionTitle('Review', undefined, 'accent')}`;
+    // Merged and back on develop: that pull request is done - not shown (the Review page keeps the history).
+    if (r.pr?.state === 'MERGED' && !r.onBranch) { r.pr = null; }
+    if (!r.changed && !r.pr && !r.unsent) { return ''; }
+    const staleHere = changes.filter(c => this.staleOf(p, c)?.length);
+    let h = `<div class="section">${sectionTitle('Review', staleHere.length ? 'after Out of date' : undefined, staleHere.length ? 'ink' : 'accent')}`;
     if (r.changed) {
       h += `<div class="row static">${icon('edit', 'tint h-amber')}<span class="grow">${r.changed} file${r.changed === 1 ? '' : 's'} changed since the last commit</span></div>`
-        + `<div class="actions" style="margin:4px 0 6px">${button('lazyspec.review', 'Review the changes', [target], false)}${button('lazyspec.sendForReview', 'Send for review', [target])}</div>`;
+        + (staleHere.length ? `<div class="row static">${icon('warning', 'warn')}<span class="grow warn">Out of date first: ${esc(staleHere.map(c => itemTitle(c)).join(', '))} - update or mark it, then send</span></div>` : '')
+        + `<div class="actions" style="margin:4px 0 6px">${button('lazyspec.review', 'Review the changes', [target], !!staleHere.length)}${staleHere.length ? '' : button('lazyspec.sendForReview', 'Send for review', [target])}</div>`;
     }
     if (r.unsent && !r.changed) {
       h += `<div class="row static">${icon('warning', 'warn')}<span class="grow">Saved on ${esc(r.branch)}, not on GitHub yet</span></div>`
@@ -351,12 +360,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
     }
     h += `<div class="stats">${stat(active.length, active.length === 1 ? 'change' : 'changes', 'h-accent')}${stat(`${done}/${total}`, 'tasks', 'h-green')}`
       + `${stat(p.specs.length, p.specs.length === 1 ? 'spec' : 'specs', 'h-accent')}${stat(archived, 'archived', 'h-ink')}${stale.length ? stat(stale.length, 'out of date', 'warn') : ''}</div>`;
-    h += this.reviewBox(p, active, 'all', p.name, { all: p.root });
     const changeRow = (c: Change) => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${c.stage === 'Completed' ? icon('pass', 'ok') : progress(c.done, c.total)}<span class="grow">${esc(itemTitle(c))}</span><span class="mini">${meter(c.done, c.total)}</span><span class="n">${c.done}/${c.total}</span></a>`;
     if (stale.length) {
       h += `<div class="section">${sectionTitle('Out of date', stale.length, 'amber')}` + stale.map(c => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}>${icon('warning', 'warn')}<span class="grow">${esc(itemTitle(c))}</span></a>`).join('')
         + `<div class="actions" style="margin-top:6px">${button('lazyspec.syncAllNow', 'Update with the agent', [], false)}</div></div>`;
     }
+    // Review after Out of date: the documents agree first, then they go out.
+    h += this.reviewBox(p, active, 'all', p.name, { all: p.root });
     if (p.grouping) {
       const groups = p.groups();
       h += `<div class="section">${sectionTitle(p.config.groupPlural || 'Groups', groups.length, 'accent')}`;
@@ -395,7 +405,6 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
       h += `<div class="progress"><div class="line"><span>${done} of ${total} tasks</span><span>${pct}%</span></div>${meter(done, total)}</div>`;
     }
     h += `<div class="stats">${stat(changes.length, changes.length === 1 ? 'change' : 'changes', 'h-accent')}${stat(`${done}/${total}`, 'tasks', 'h-green')}</div>`;
-    if (id !== undefined && changes.length) { h += this.reviewBox(p, changes, `group:${id}`, p.groupTitle(id), { type: 'group', root: p.root, name: id }); }
     // Its out-of-date changes, as the overview shows them.
     const stale = changes.filter(c => this.staleOf(p, c)?.length);
     if (stale.length) {
@@ -403,6 +412,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefa
         + stale.map(c => `<a href="#" class="row" ${go({ kind: 'change', dir: c.dir })}><span class="grow">${esc(itemTitle(c))} <span class="muted">${esc((this.staleOf(p, c) || []).map(s => s.doc.title).join(', '))}</span></span></a>`).join('')
         + `<div class="actions">${button('lazyspec.syncAllNow', 'Update with the agent', [{ root: p.root }], false)}</div></div>`;
     }
+    // Review after Out of date: the documents agree first, then they go out.
+    if (id !== undefined && changes.length) { h += this.reviewBox(p, changes, `group:${id}`, p.groupTitle(id), { type: 'group', root: p.root, name: id }); }
     if (d?.requires.length) { h += `<div class="section">${sectionTitle('Requires', undefined, 'amber')}` + d.requires.map(r => `<a href="#" class="row" ${go({ kind: 'group', id: r })}>${icon('arrow')}<span class="grow">${esc(p.groupTitle(r))}</span></a>`).join('') + '</div>'; }
     const by = p.config.groups.filter(x => id && x.requires.includes(id));
     if (by.length) { h += `<div class="section">${sectionTitle('Required by', undefined, 'amber')}` + by.map(x => `<a href="#" class="row" ${go({ kind: 'group', id: x.id })}>${icon('layers', 'tint h-accent')}<span class="grow">${esc(p.groupTitle(x.id))}</span></a>`).join('') + '</div>'; }
