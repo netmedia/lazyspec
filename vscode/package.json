@@ -66,7 +66,7 @@
         },
         {
           "id": "lazyspec.undo",
-          "name": "Undo (since the last commit)",
+          "name": "Undo",
           "visibility": "collapsed"
         },
         {
@@ -377,22 +377,22 @@
         {
           "command": "lazyspec.find",
           "when": "(view == lazyspec.plan || view == lazyspec.scope)",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "lazyspec.newChange",
           "when": "view == lazyspec.plan",
-          "group": "navigation@2"
+          "group": "navigation@1"
         },
         {
           "command": "lazyspec.export",
           "when": "(view == lazyspec.plan || view == lazyspec.scope)",
-          "group": "navigation@3"
+          "group": "4_export@0"
         },
         {
           "command": "lazyspec.toggleGrouped",
           "when": "view == lazyspec.plan && lazyspec.hasGroups",
-          "group": "navigation@4"
+          "group": "3_view@0"
         },
         {
           "command": "lazyspec.refresh",
@@ -467,7 +467,7 @@
         {
           "command": "lazyspec.help",
           "when": "view == lazyspec.plan",
-          "group": "navigation@10"
+          "group": "6_open@3"
         },
         {
           "command": "lazyspec.help",
@@ -495,11 +495,6 @@
           "command": "lazyspec.read",
           "when": "viewItem =~ /^(change|staleChange|archivedChange|spec|group)$/",
           "group": "inline@1"
-        },
-        {
-          "command": "lazyspec.exportItem",
-          "when": "viewItem =~ /^(change|staleChange|archivedChange|spec|group)$/",
-          "group": "inline@3"
         },
         {
           "command": "lazyspec.read",
@@ -565,11 +560,6 @@
           "command": "lazyspec.agentItems",
           "when": "viewItem =~ /^item\\./",
           "group": "inline@2"
-        },
-        {
-          "command": "lazyspec.deleteItems",
-          "when": "viewItem =~ /^item\\./",
-          "group": "inline@3"
         },
         {
           "command": "lazyspec.readItem",

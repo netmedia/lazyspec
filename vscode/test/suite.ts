@@ -144,12 +144,12 @@ export async function run(): Promise<void> {
     const tasksHtml = await vscode.commands.executeCommand<string>('markdown.api.render', fs.readFileSync(path.join(work, 'openspec', 'changes', '01-add-user-signup', 'tasks.md'), 'utf8'));
     assert.ok(/<li data-line="\d+"[^>]*>\[x\] 1\.1/.test(tasksHtml), 'tasks rendered as text with their box: the page turns them into checkboxes');
   });
-  await check('out of date: a delta spec changed after the tasks - ! in the plan, the details say what', async () => {
+  await check('out of date: a delta spec changed after the tasks - marked in the plan, the details say what', async () => {
     const spec = path.join(work, 'openspec', 'changes', '01-add-user-signup', 'specs', 'user-accounts', 'spec.md');
     fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8') + '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n\n#### Scenario: Set\n- **WHEN** the customer sets it\n- **THEN** it is kept\n');
     api.reload();
     const item = api.plan.getTreeItem(api.plan.getChildren(api.plan.getChildren()[0])[0]);
-    assert.ok(String(item.description).startsWith('! '), String(item.description));
+    assert.ok(String(item.description).endsWith('out of date'), String(item.description));
     assert.strictEqual(item.contextValue, 'staleChange');
   });
   await check('undo: the files changed since the commit, by piece', async () => {
@@ -176,13 +176,13 @@ export async function run(): Promise<void> {
     await completeSync(p, file, 1);
     assert.ok(fs.existsSync(file), 'exit code 1: not marked (the snapshot kept)');
     api.reload();
-    assert.ok(String(api.plan.getTreeItem(api.plan.getChildren(api.plan.getChildren()[0])[0]).description).startsWith('! '), 'still out of date');
+    assert.ok(String(api.plan.getTreeItem(api.plan.getChildren(api.plan.getChildren()[0])[0]).description).endsWith('out of date'), 'still out of date');
     await completeSync(p, file, 0);
     await new Promise(r => setTimeout(r, 300));
     assert.ok(!fs.existsSync(file), 'exit code 0, validated: marked (the snapshot used up)');
     api.reload();
     const item = api.plan.getTreeItem(api.plan.getChildren(api.plan.getChildren()[0])[0]);
-    assert.ok(!String(item.description).startsWith('! '), `in sync: ${item.description}`);
+    assert.ok(!String(item.description).includes('out of date'), `in sync: ${item.description}`);
   });
   await check('several out-of-date changes, one agent run: each validated and marked', async () => {
     const { completeSyncs } = require('../src/agent');

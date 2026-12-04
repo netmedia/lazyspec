@@ -67,14 +67,25 @@ export function entryOf(n: Node): Entry | null {
   }
 }
 
+/** A change's state as its icon: the theme's colour, colour only where it needs a look (out of date) or is done. */
 function stageIcon(c: Change, stale: boolean): vscode.ThemeIcon {
-  if (stale) { return new vscode.ThemeIcon('warning', new vscode.ThemeColor('charts.yellow')); }
+  if (stale) { return new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground')); }
   switch (c.stage) {
-    case 'Draft': return new vscode.ThemeIcon('circle-outline', new vscode.ThemeColor('descriptionForeground'));
-    case 'In Progress': return new vscode.ThemeIcon('circle-large-filled', new vscode.ThemeColor('charts.blue'));
-    case 'Completed': return new vscode.ThemeIcon('pass-filled', new vscode.ThemeColor('charts.green'));
+    case 'Draft': return new vscode.ThemeIcon('circle-outline', new vscode.ThemeColor('disabledForeground'));
+    case 'In Progress': return new vscode.ThemeIcon('circle-large-outline');
+    case 'Completed': return new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'));
     default: return new vscode.ThemeIcon('archive', new vscode.ThemeColor('disabledForeground'));
   }
+}
+/** A requirement's operation in the source control view's colours. */
+const OP_COLOR: Record<string, string> = { ADDED: 'gitDecoration.addedResourceForeground', MODIFIED: 'gitDecoration.modifiedResourceForeground', REMOVED: 'gitDecoration.deletedResourceForeground', RENAMED: 'gitDecoration.renamedResourceForeground' };
+/** A change's document as its icon, by what it is. */
+function docIcon(id: string, isSpecs: boolean, isTasks: boolean): string {
+  if (isSpecs) { return 'symbol-namespace'; }
+  if (isTasks) { return 'checklist'; }
+  if (/proposal/i.test(id)) { return 'lightbulb'; }
+  if (/design/i.test(id)) { return 'symbol-structure'; }
+  return 'note';
 }
 function capNote(c: Capability): string {
   return [c.added ? `+${c.added}` : '', c.modified ? `~${c.modified}` : '', c.removed ? `-${c.removed}` : '', c.renamed ? `${c.renamed} renamed` : ''].filter(x => x).join(' ');
@@ -106,13 +117,13 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       }
       case 'group': {
         const t = new vscode.TreeItem(n.project.groupTitle(n.id), C.Expanded);
-        t.description = `${n.changes.length} ${n.changes.length === 1 ? 'change' : 'changes'}  ${n.done}/${n.total}`;
+        t.description = `${n.changes.length} ${n.changes.length === 1 ? 'change' : 'changes'} · ${n.done}/${n.total}`;
         const d = n.project.groupDef(n.id);
         const md = new vscode.MarkdownString(`**${n.project.groupTitle(n.id)}**`);
         if (d?.description) { md.appendMarkdown(`\n\n${d.description}`); }
         if (d?.requires.length) { md.appendMarkdown(`\n\nRequires: ${d.requires.map(r => n.project.groupTitle(r)).join(', ')}`); }
         t.tooltip = md;
-        t.iconPath = new vscode.ThemeIcon(n.id ? 'layers' : 'question');
+        t.iconPath = new vscode.ThemeIcon(n.id ? 'layers' : 'layers-dot');
         t.contextValue = n.id ? 'group' : 'ungrouped';
         // A click reads the group (its changes as one), as the Read button on its row does.
         if (n.id) { t.command = { command: 'lazyspec.read', title: 'Read', arguments: [n] }; }
@@ -131,10 +142,10 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         const stale = !c.archived && this.hooks.stale(n.project, c);
         const syncing = !c.archived && this.hooks.syncing(n.project, c);
         const t = new vscode.TreeItem(itemTitle(c), C.Collapsed);
-        t.description = (stale ? '! ' : '') + (c.total ? `${c.done}/${c.total}` : c.stage.toLowerCase());
+        t.description = (c.total ? `${c.done}/${c.total}` : c.stage.toLowerCase()) + (stale ? ' · out of date' : '');
         t.iconPath = stageIcon(c, stale);
         // The agent updating it now.
-        if (syncing) { t.description = `updating...  ${c.total ? `${c.done}/${c.total}` : ''}`; t.iconPath = new vscode.ThemeIcon('sync~spin', new vscode.ThemeColor('charts.blue')); }
+        if (syncing) { t.description = `${c.total ? `${c.done}/${c.total} · ` : ''}updating...`; t.iconPath = new vscode.ThemeIcon('sync~spin'); }
         const md = new vscode.MarkdownString(`**${itemTitle(c)}**  \n${c.stage}, ${c.done} of ${c.total} tasks  \n\`openspec/changes/${c.archived ? 'archive/' : ''}${c.name}/\``);
         if (c.group && n.project.grouping) { md.appendMarkdown(`  \n${n.project.groupTitle(c.group)}`); }
         if (stale) { md.appendMarkdown('  \n**Out of date**: documents older than what they are written from (Sync Out-of-Date Documents)'); }
@@ -156,11 +167,11 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         const t = new vscode.TreeItem(d.isSpecs ? 'Specs' : d.title, children ? C.Collapsed : C.None);
         t.id = `doc:${n.change.dir}:${d.id}`;
         if (!has) {
-          t.description = 'not yet';
-          t.iconPath = new vscode.ThemeIcon('circle-outline', new vscode.ThemeColor('disabledForeground'));
+          t.description = 'not written yet';
+          t.iconPath = new vscode.ThemeIcon('circle-small', new vscode.ThemeColor('disabledForeground'));
           return t;
         }
-        t.iconPath = new vscode.ThemeIcon(d.isSpecs ? 'symbol-class' : isTasks ? 'checklist' : 'markdown');
+        t.iconPath = new vscode.ThemeIcon(docIcon(d.id, d.isSpecs, isTasks));
         if (d.isSpecs) { t.description = `${n.change.caps.length}`; }
         else if (isTasks) { t.description = `${n.change.done}/${n.change.total}`; }
         else if (d.extra) { t.description = 'not in the workflow'; }
@@ -169,7 +180,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       }
       case 'file': {
         const t = new vscode.TreeItem(n.label, parseSections(n.file).length ? C.Collapsed : C.None);
-        t.iconPath = new vscode.ThemeIcon('markdown');
+        t.iconPath = new vscode.ThemeIcon('note');
         t.command = docCommand(n.file);
         t.resourceUri = vscode.Uri.file(n.file);
         t.contextValue = 'document';
@@ -179,7 +190,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       case 'cap': {
         const t = new vscode.TreeItem(n.cap.name, n.cap.requirements.length ? C.Collapsed : C.None);
         t.description = capNote(n.cap);
-        t.iconPath = new vscode.ThemeIcon('symbol-module');
+        t.iconPath = new vscode.ThemeIcon('symbol-namespace');
         t.command = docCommand(n.cap.path);
         t.resourceUri = vscode.Uri.file(n.cap.path);
         t.contextValue = 'document';
@@ -191,7 +202,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         const done = g.tasks.filter(x => x.done).length;
         const t = new vscode.TreeItem(g.title || 'Tasks', C.Collapsed);
         t.description = `${done}/${g.tasks.length}`;
-        t.iconPath = new vscode.ThemeIcon(done === g.tasks.length ? 'pass' : done ? 'circle-large-filled' : 'circle-outline');
+        t.iconPath = done === g.tasks.length ? new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed')) : new vscode.ThemeIcon(done ? 'circle-large-outline' : 'circle-outline', done ? undefined : new vscode.ThemeColor('disabledForeground'));
         t.command = openCommand(g.path, g.line, g.title);
         t.id = `tg:${g.path}:${g.line}`;
         return t;
@@ -209,8 +220,8 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       case 'spec': {
         const s = n.spec;
         const t = new vscode.TreeItem(itemTitle(s), C.Collapsed);
-        t.description = `${s.reqs} req`;
-        t.iconPath = new vscode.ThemeIcon(s.platform ? 'book' : 'symbol-class', new vscode.ThemeColor(s.platform ? 'charts.blue' : 'charts.green'));
+        t.description = `${s.reqs} ${s.reqs === 1 ? 'requirement' : 'requirements'}`;
+        t.iconPath = new vscode.ThemeIcon(s.platform ? 'book' : 'symbol-class');
         t.tooltip = new vscode.MarkdownString(`**${itemTitle(s)}**  \n${s.reqs} requirements, ${s.scenarioCount} scenarios  \n\`openspec/specs/${s.name}/spec.md\``);
         t.contextValue = 'spec';
         t.id = `spec:${s.path}`;
@@ -219,7 +230,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       case 'req': {
         const r = n.req;
         const t = new vscode.TreeItem(r.name, r.scenarios.length ? C.Collapsed : C.None);
-        t.iconPath = new vscode.ThemeIcon('symbol-field', r.op === 'REMOVED' ? new vscode.ThemeColor('charts.red') : r.op === 'MODIFIED' ? new vscode.ThemeColor('charts.yellow') : undefined);
+        t.iconPath = new vscode.ThemeIcon('symbol-field', r.op && OP_COLOR[r.op] ? new vscode.ThemeColor(OP_COLOR[r.op]) : undefined);
         if (r.op) { t.description = r.op.toLowerCase(); }
         t.command = openCommand(n.file, r.line, r.name);
         t.contextValue = 'item.req';
@@ -229,6 +240,8 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       case 'scn': {
         const t = new vscode.TreeItem(n.name, C.None);
         t.iconPath = new vscode.ThemeIcon('symbol-event');
+        t.tooltip = `Scenario: ${n.name}
+${n.req}`;
         t.command = openCommand(n.file, n.line, n.name);
         t.contextValue = 'item.scn';
         t.id = `scn:${n.file}:${n.line}`;
@@ -236,7 +249,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
       }
       case 'sec': {
         const t = new vscode.TreeItem(n.section.title, n.section.children.length ? C.Collapsed : C.None);
-        t.iconPath = new vscode.ThemeIcon('symbol-key');
+        t.iconPath = new vscode.ThemeIcon('symbol-string');
         t.command = openCommand(n.file, n.section.line, n.section.title);
         t.contextValue = 'item.sec';
         t.id = `sec:${n.file}:${n.section.line}`;

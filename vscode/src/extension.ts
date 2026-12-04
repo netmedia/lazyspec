@@ -629,11 +629,19 @@ function reload() {
   const active = projects.flatMap(p => p.changes.filter(c => !c.archived));
   const done = active.reduce((k, c) => k + c.done, 0), total = active.reduce((k, c) => k + c.total, 0);
   const outOfDate = projects.reduce((k, p) => k + p.changes.filter(c => !c.archived && staleOf(p, c)?.length).length, 0);
+  const specs = projects.reduce((k, p) => k + p.specs.length, 0);
+  // The views say what they hold, as LazyBicep's do.
+  planView.description = active.length ? `${active.length} ${active.length === 1 ? 'change' : 'changes'} · ${done}/${total}` : '';
+  scopeView.description = specs ? `${specs} ${specs === 1 ? 'spec' : 'specs'}` : '';
+  undoView.description = 'since the last commit';
   if (projects.length) {
-    status.text = `$(checklist) ${done}/${total}${outOfDate ? `  $(warning) ${outOfDate}` : ''}`;
+    // The product's name and where it stands, as LazyBicep's status item: tasks done, then what's out of date.
+    status.text = `$(checklist) LazySpec ${done}/${total}${outOfDate ? `  $(warning) ${outOfDate}` : ''}`;
     // Out-of-date changes: a click brings them up to date (all of them chosen); else the sidebar.
     status.command = outOfDate ? 'lazyspec.syncAll' : 'workbench.view.extension.lazyspec';
-    status.tooltip = `OpenSpec: ${projects.reduce((k, p) => k + p.specs.length, 0)} specs, ${active.length} active changes, ${done} of ${total} tasks done${outOfDate ? `; ${outOfDate} with out-of-date documents` : ''}`;
+    const md = new vscode.MarkdownString(`**LazySpec ${ctx.extension.packageJSON.version}**\n\n| | |\n|:--|--:|\n| Specs | ${specs} |\n| Active changes | ${active.length} |\n| Tasks done | ${done} of ${total} |${outOfDate ? `\n| Out of date | ${outOfDate} |` : ''}\n\n`);
+    md.appendMarkdown(outOfDate ? 'Click to bring the out-of-date documents up to date.' : 'Click to open LazySpec.');
+    status.tooltip = md;
     status.show();
   } else { status.hide(); }
 }

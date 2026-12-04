@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **A new look, VS Code's own.** Every pane and page now uses only the theme's colours, VS Code's buttons and
+  action bars, and icons drawn like codicons. Colour shows only where something needs a look or is done: out of
+  date in the warning colour, done in the passed colour, added, modified and removed in Source Control's colours.
+- **Details:** a header with the item's state, its **Read** button and icon actions (Source, Export, Archive),
+  progress as a thin bar, counts in boxes (tasks, specs, documents, out of date), and out of date as a warning
+  notice with **Update with the agent** and **Mark in sync**. Rows behave like list rows.
+- **Read:** tabs like the panel's, an action bar (Edit, Done, Agent, Delete; Source, Export and Refresh as icons),
+  file headers that stay on top while you scroll, VS Code's checkboxes for tasks, and a quieter selection (a bar in
+  the margin).
+- **Plan, Scope and Undo:** the title bars keep only New Change, Find and Refresh (Sync All when something is out
+  of date); the rest is in the `...` menu. On a row, only Read, or Edit and Agent, show inline; Export and Delete
+  are in the right-click menu. Each view says what it holds (`3 changes · 6/8`, `5 specs`). Out of date reads
+  `6/8 · out of date` instead of `! 6/8`. Undo shows the file's name and then its folder, as Source Control does.
+- **The status bar** names the product (`LazySpec 6/8`), and its tooltip lists specs, changes, tasks and what's out
+  of date.
+
 ## 0.11.0
 
 - **Start in a project without OpenSpec.** The sidebar's **Initialize OpenSpec Here** runs `openspec init` in a

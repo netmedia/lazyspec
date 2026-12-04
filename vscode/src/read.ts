@@ -5,6 +5,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Change, Entry, itemTitle, Project, readText, searchIndex, Spec } from './model';
+import { BASE_CSS, esc, icon } from './ui';
 
 export type ReadTarget =
   | { kind: 'spec'; project: Project; spec: Spec }
@@ -22,7 +23,6 @@ export interface ReadActions {
   exportTarget(t: ReadTarget): unknown;
 }
 
-function esc(s: string): string { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
 /** The tabs: a spec's file; a change's documents in its workflow's order; several changes: a tab per kind of
  *  document, each change's part under its title (the documents no workflow names last). */
@@ -139,55 +139,80 @@ export class ReadPanel {
       let html = await this.renderMarkdown(readText(part.file));
       // Pictures next to the document.
       html = html.replace(/(<img[^>]*\ssrc=")(?![a-z]+:|data:|#)([^"]+)"/gi, (_m, pre, src) => `${pre}${this.panel.webview.asWebviewUri(vscode.Uri.file(path.resolve(path.dirname(part.file), decodeURIComponent(src))))}"`);
-      body += `<section class="part" data-file="${esc(part.file)}">${part.heading ? `<div class="part-head">${esc(part.heading)} <a href="#" class="src" data-src="${esc(part.file)}">source</a></div>` : ''}${html}</section>`;
+      body += `<section class="part" data-file="${esc(part.file)}">${part.heading ? `<div class="part-head">${icon('file')}<span class="name" title="${esc(part.file)}">${esc(part.heading)}</span><a href="#" class="src" data-src="${esc(part.file)}">${icon('code')}Source</a></div>` : ''}${html}</section>`;
     }
-    if (!body) { body = '<p class="muted">Nothing written yet.</p>'; }
-    const tabsHtml = tabs.map((x, i) => `<button class="tab${i === this.tab ? ' on' : ''}" data-tab="${i}">${esc(x.title)}</button>`).join('');
+    if (!body) { body = `<div class="empty">${icon('file')}<div>Nothing written yet.</div></div>`; }
+    const tabsHtml = tabs.map((x, i) => `<button class="tab${i === this.tab ? ' on' : ''}" data-tab="${i}" role="tab" aria-selected="${i === this.tab}">${esc(x.title)}</button>`).join('');
     const items = JSON.stringify(itemsByFile);
     const kinds = JSON.stringify(this.entries.map(e => ({ kind: e.kind, done: e.done })));
     const jump = at ? JSON.stringify(at) : 'null';
+    // The item actions (off until an item is picked) and the page's own, as an action bar.
+    const act = (name: string, ico: string, label: string, title: string) => `<button class="act label" data-act="${name}" disabled title="${esc(title)}">${icon(ico)}<span>${esc(label)}</span></button>`;
+    const tool = (name: string, ico: string, title: string) => `<button class="act" data-act="${name}" title="${esc(title)}" aria-label="${esc(title)}">${icon(ico)}</button>`;
     this.panel.webview.html = ReadPanel.lastHtml = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${this.panel.webview.cspSource} https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
-<style>
-body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)); font-size: var(--vscode-markdown-font-size, 14px); line-height: var(--vscode-markdown-line-height, 1.6); color: var(--vscode-foreground); padding: 0 24px 60px; max-width: 980px; }
-.bar { position: sticky; top: 0; background: var(--vscode-editor-background); padding: 10px 0 6px; z-index: 2; border-bottom: 1px solid var(--vscode-panel-border); }
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; }
-.tab { background: none; border: none; color: var(--vscode-descriptionForeground); padding: 3px 9px; border-radius: 3px; cursor: pointer; font: inherit; font-size: .92em; }
-.tab.on { background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
-.tools { display: flex; gap: 6px; align-items: center; margin-top: 6px; font-size: .88em; min-height: 26px; }
-.tools button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: none; padding: 2px 9px; border-radius: 2px; cursor: pointer; font: inherit; }
-.tools button:hover { background: var(--vscode-button-secondaryHoverBackground); }
-.tools button[disabled] { opacity: .4; cursor: default; }
-.tools .hint { color: var(--vscode-descriptionForeground); margin-left: auto; }
-.part-head { margin: 26px 0 0; padding: 4px 8px; background: var(--vscode-textBlockQuote-background); font-weight: 600; font-size: .9em; }
-.part-head .src, .muted { color: var(--vscode-descriptionForeground); font-weight: normal; }
-a { color: var(--vscode-textLink-foreground); }
-code { font-family: var(--vscode-editor-font-family); font-size: .92em; background: var(--vscode-textCodeBlock-background); padding: 1px 4px; border-radius: 3px; }
-pre { background: var(--vscode-textCodeBlock-background); padding: 10px; overflow: auto; }
+<style>${BASE_CSS}
+body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)); font-size: var(--vscode-markdown-font-size, 14px); line-height: var(--vscode-markdown-line-height, 1.6); background: var(--vscode-editor-background); }
+.bar { position: sticky; top: 0; z-index: 3; background: var(--vscode-editor-background); border-bottom: 1px solid var(--vscode-panel-border); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); line-height: normal; }
+.bar-in, .page { max-width: 920px; margin: 0 auto; padding: 0 32px; }
+.head { display: flex; align-items: center; gap: 8px; padding-top: 14px; }
+.head h1 { font-size: 1.15em; font-weight: 600; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: none; padding: 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 6px 0 0 -10px; }
+.tab { position: relative; background: none; border: none; color: var(--vscode-panelTitle-inactiveForeground, var(--vscode-descriptionForeground)); padding: 6px 10px 8px; cursor: pointer; font: inherit; }
+.tab:hover, .tab.on { color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground)); }
+.tab.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 1px; background: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder)); }
+.tools { display: flex; align-items: center; gap: 2px; height: 34px; margin-left: -4px; border-top: 1px solid var(--vscode-panel-border); }
+.tools .hint { margin-left: auto; padding-left: 12px; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools .hint b { color: var(--vscode-foreground); font-weight: 600; }
+.page { padding-bottom: 80px; }
+.part { margin-top: 20px; }
+.part-head { position: sticky; top: var(--bar, 0px); z-index: 2; display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 5px 10px;
+  background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border)); border-radius: 3px;
+  font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); line-height: normal; }
+.part-head .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-head .src { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+h1, h2 { padding-bottom: .3em; border-bottom: 1px solid var(--vscode-textSeparator-foreground, var(--vscode-panel-border)); line-height: 1.25; }
+h1 { font-size: 1.9em; margin: 22px 0 12px; } h2 { font-size: 1.45em; margin: 26px 0 12px; } h3 { font-size: 1.2em; margin: 22px 0 8px; } h4 { font-size: 1.05em; margin: 18px 0 6px; }
+code { font-family: var(--vscode-editor-font-family); font-size: .9em; background: var(--vscode-textCodeBlock-background); padding: 1px 5px; border-radius: 3px; }
+pre { background: var(--vscode-textCodeBlock-background); padding: 12px 14px; border-radius: 4px; overflow: auto; }
 pre code { background: none; padding: 0; }
-table { border-collapse: collapse; margin: 10px 0; }
-th, td { border: 1px solid var(--vscode-panel-border); padding: 3px 8px; text-align: left; vertical-align: top; }
-blockquote { border-left: 3px solid var(--vscode-textBlockQuote-border); margin: 8px 0; padding: 0 12px; color: var(--vscode-descriptionForeground); }
-.item { cursor: pointer; border-radius: 3px; outline: 1px solid transparent; }
-.item:hover { outline-color: var(--vscode-focusBorder); }
-.item.sel { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
-li.item { list-style: none; margin-left: -1.3em; }
-li.item input { margin-right: 6px; vertical-align: middle; }
+table { border-collapse: collapse; margin: 12px 0; }
+th, td { border: 1px solid var(--vscode-panel-border); padding: 4px 10px; text-align: left; vertical-align: top; }
+th { background: var(--vscode-textCodeBlock-background); }
+blockquote { border-left: 3px solid var(--vscode-textBlockQuote-border); background: var(--vscode-textBlockQuote-background); margin: 10px 0; padding: 4px 14px; }
+hr { border: none; border-top: 1px solid var(--vscode-panel-border); }
+.item { cursor: pointer; border-radius: 3px; position: relative; }
+.item::before { content: ''; position: absolute; left: -12px; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: transparent; }
+.item:hover { background: var(--vscode-list-hoverBackground); }
+.item:hover::before { background: var(--vscode-scrollbarSlider-hoverBackground); }
+.item.sel { background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-editor-selectionBackground)); }
+.item.sel::before { background: var(--vscode-focusBorder); }
+li.item { list-style: none; margin-left: -1.4em; padding-left: 4px; }
+li.item input[type=checkbox] { appearance: none; width: 16px; height: 16px; margin: -3px 8px 0 0; vertical-align: middle; border-radius: 3px; cursor: pointer; display: inline-grid; place-content: center;
+  border: 1px solid var(--vscode-checkbox-border, var(--vscode-panel-border)); background: var(--vscode-checkbox-background, transparent); }
+li.item input[type=checkbox]:checked { background: var(--vscode-button-background); border-color: var(--vscode-button-background); }
+li.item input[type=checkbox]:checked::after { content: ''; width: 8px; height: 4px; margin-top: -2px; border: solid var(--vscode-button-foreground); border-width: 0 0 1.5px 1.5px; transform: rotate(-45deg); }
 li.done-task { color: var(--vscode-descriptionForeground); }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 60px 0; color: var(--vscode-descriptionForeground); }
+.empty .ico { width: 32px; height: 32px; stroke-width: 1; opacity: .6; }
 </style></head><body>
-<div class="bar"><div class="tabs">${tabsHtml}</div>
+<div class="bar"><div class="bar-in">
+<div class="head">${icon(t.kind === 'spec' ? 'spec' : t.kind === 'change' ? 'change' : 'layers')}<h1>${esc(readTitle(t))}</h1></div>
+<div class="tabs" role="tablist">${tabsHtml}</div>
 <div class="tools">
-  <button data-act="edit" disabled title="Enter">Edit</button>
-  <button data-act="toggle" disabled title="Space">Done / not</button>
-  <button data-act="delete" disabled title="Delete">Delete</button>
-  <button data-act="agent" disabled title="A">Agent...</button>
-  <span style="width:10px"></span>
-  <button data-act="source" title="The Markdown itself">Source</button>
-  <button data-act="export">Export...</button>
-  <button data-act="refresh" title="Read it again from openspec/">Refresh</button>
-  <span class="hint" id="hint">Click a task, requirement, scenario or section (Ctrl/Cmd: several)</span>
-</div></div>
+  ${act('edit', 'edit', 'Edit', 'Edit (Enter)')}
+  ${act('toggle', 'check', 'Done', 'Done / not done (Space)')}
+  ${act('agent', 'sparkle', 'Agent', 'The agent: change or write it again (A)')}
+  ${act('delete', 'trash', 'Delete', 'Delete (Delete)')}
+  <span class="hint" id="hint"></span>
+  <span class="sep"></span>
+  ${tool('source', 'code', 'Source (the Markdown itself)')}
+  ${tool('export', 'export', 'Export for the client...')}
+  ${tool('refresh', 'refresh', 'Refresh (read it again from openspec/)')}
+</div></div></div>
+<main class="page">
 ${body}
+</main>
 <script>
 const vscode = acquireVsCodeApi();
 const items = ${items};
@@ -229,7 +254,7 @@ function show() {
   document.querySelector('[data-act=delete]').disabled = !any;
   document.querySelector('[data-act=agent]').disabled = !any;
   document.querySelector('[data-act=toggle]').disabled = !sel.some(i => kinds[i].kind === 'task');
-  document.getElementById('hint').textContent = any ? sel.length + ' selected (Esc: none)' : 'Click a task, requirement, scenario or section (Ctrl/Cmd: several)';
+  document.getElementById('hint').innerHTML = any ? '<b>' + sel.length + '</b> selected &middot; Esc: none' : 'Click a task, requirement, scenario or section (Ctrl/Cmd: several)';
 }
 function order() { return els.map((e, i) => e ? i : -1).filter(i => i >= 0).sort((a, b) => els[a].compareDocumentPosition(els[b]) & 4 ? -1 : 1); }
 document.addEventListener('click', e => {
@@ -263,6 +288,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === ' ') { e.preventDefault(); vscode.postMessage({ cmd: 'toggle', ids: sel }); }
   else if (e.key === 'a') { vscode.postMessage({ cmd: 'agent', ids: sel }); }
 });
+// The file headers stick under the bar.
+document.documentElement.style.setProperty('--bar', document.querySelector('.bar').offsetHeight + 'px');
 if (jump) {
   const sec = [...document.querySelectorAll('section.part')].find(s => s.dataset.file === jump.file);
   const id = sec && (items[jump.file] || {})[jump.line];
