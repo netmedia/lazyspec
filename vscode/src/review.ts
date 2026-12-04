@@ -27,9 +27,29 @@ function sentKey(t: ReviewTarget) { return `lazyspec.review:${t.project.root}:${
 function sent(t: ReviewTarget): Sent | undefined { return memento?.get<Sent>(sentKey(t)); }
 export function branchOf(t: ReviewTarget): string { return sent(t)?.branch || `spec/${slug(t.key.replace(/^change:/, '').replace(/^group:/, 'group-'))}`; }
 
+const quietEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
 function run(root: string, cmd: string, args: string[]): { code: number; out: string; err: string } {
-  const r = cp.spawnSync(cmd, args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 120000 });
+  const r = cp.spawnSync(cmd, args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 120000, env: quietEnv });
   return { code: r.status ?? -1, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() || (r.error ? r.error.message : '') };
+}
+/** The same, without holding the window (push and gh can take a while); never asks for a password - fails instead. */
+function runAsync(root: string, cmd: string, args: string[]): Promise<{ code: number; out: string; err: string }> {
+  return new Promise(resolve => {
+    cp.execFile(cmd, args, { cwd: root, windowsHide: true, timeout: 180000, env: quietEnv, maxBuffer: 16 * 1024 * 1024 }, (e, stdout, stderr) => {
+      const code = e ? (typeof (e as { code?: unknown }).code === 'number' ? (e as { code: number }).code : -1) : 0;
+      resolve({ code, out: String(stdout || '').trim(), err: String(stderr || '').trim() || (e && code === -1 ? e.message : '') });
+    });
+  });
+}
+/** Work saved on the review branch but not on GitHub yet (a push that failed): the branch, and how many commits. */
+export function unsent(t: ReviewTarget): { branch: string; ahead: number } | null {
+  const root = t.project.root;
+  const branch = branchOf(t);
+  if (run(root, 'git', ['rev-parse', '--abbrev-ref', 'HEAD']).out !== branch) { return null; }
+  const up = run(root, 'git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`]).code === 0;
+  const base = sent(t)?.base || (run(root, 'git', ['rev-parse', '--verify', '--quiet', 'origin/develop']).code === 0 ? 'develop' : 'main');
+  const ahead = Number(run(root, 'git', ['rev-list', '--count', `${up ? `origin/${branch}` : `origin/${base}`}..HEAD`]).out) || 0;
+  return ahead ? { branch, ahead } : null;
 }
 
 // --- the pull request's state, for Details: cached, fetched in the background (gh), Details told when it's there ---
@@ -63,11 +83,15 @@ export function pullRequest(t: ReviewTarget): PullRequest | null {
  *  a pull request opened (or the open one kept). Each step said in `log`; false and why when a step fails. */
 export async function sendForReview(t: ReviewTarget, branch: string, title: string, body: string, log: (s: string) => void): Promise<boolean> {
   const root = t.project.root;
-  const step = (what: string, cmd: string, args: string[]) => {
+  const step = async (what: string, cmd: string, args: string[]) => {
     log(`${what}...`);
-    const r = run(root, cmd, args);
+    const r = await runAsync(root, cmd, args);
     output.appendLine(`> ${cmd} ${args.join(' ')}\n${[r.out, r.err].filter(x => x).join('\n')}`);
-    if (r.code !== 0) { log(`  ${r.err || r.out || `${cmd} ended with ${r.code}`}`); }
+    if (r.code !== 0) {
+      const why = r.err || r.out || `${cmd} ended with ${r.code}`;
+      log(`  Stopped: ${why}`);
+      void vscode.window.showErrorMessage(`Send for review stopped at "${what}": ${why.split('\n')[0]}`, 'Show Output').then(pk => { if (pk) { output.show(true); } });
+    }
     return r;
   };
   const cur = run(root, 'git', ['rev-parse', '--abbrev-ref', 'HEAD']).out;
@@ -77,19 +101,19 @@ export async function sendForReview(t: ReviewTarget, branch: string, title: stri
   if (!base) { base = integration.includes(cur) ? cur : run(root, 'git', ['rev-parse', '--verify', '--quiet', 'origin/develop']).code === 0 ? 'develop' : 'main'; }
   if (cur !== branch) {
     const exists = run(root, 'git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).code === 0;
-    if (step(exists ? `Switching to ${branch}` : `New branch ${branch}`, 'git', exists ? ['switch', branch] : ['switch', '-c', branch]).code !== 0) { return false; }
+    if ((await step(exists ? `Switching to ${branch}` : `New branch ${branch}`, 'git', exists ? ['switch', branch] : ['switch', '-c', branch])).code !== 0) { return false; }
   }
   const dirs = t.changes.map(c => relPath(root, c.dir));
-  if (step('Taking the changes', 'git', ['add', '-A', '--', ...dirs]).code !== 0) { return false; }
+  if ((await step('Taking the changes', 'git', ['add', '-A', '--', ...dirs])).code !== 0) { return false; }
   if (run(root, 'git', ['diff', '--cached', '--quiet', '--', ...dirs]).code === 0) { log('  nothing new to commit'); }
-  else if (step('Saving them (commit)', 'git', ['commit', '-m', title, ...(body.trim() ? ['-m', body.trim()] : []), '--', ...dirs]).code !== 0) { return false; }
-  if (step('Sending them (push)', 'git', ['push', '-u', 'origin', branch]).code !== 0) { return false; }
+  else if ((await step('Saving them (commit)', 'git', ['commit', '-m', title, ...(body.trim() ? ['-m', body.trim()] : []), '--', ...dirs])).code !== 0) { return false; }
+  if ((await step('Sending them to GitHub (push)', 'git', ['push', '-u', 'origin', branch])).code !== 0) { return false; }
   await memento.update(sentKey(t), { branch, base } as Sent);
   const open = run(root, 'gh', ['pr', 'list', '--head', branch, '--state', 'open', '--json', 'url', '--limit', '1']);
   let url = '';
   try { url = JSON.parse(open.out || '[]')[0]?.url || ''; } catch { /* none */ }
   if (!url) {
-    const pr = step(`Opening the pull request to ${base}`, 'gh', ['pr', 'create', '--base', base, '--head', branch, '--title', title, '--body', body.trim() || title]);
+    const pr = await step(`Opening the pull request to ${base}`, 'gh', ['pr', 'create', '--base', base, '--head', branch, '--title', title, '--body', body.trim() || title]);
     if (pr.code !== 0) { return false; }
     url = (pr.out.match(/https:\/\/\S+/) || [''])[0];
   } else { log('The pull request was already open: updated.'); }
@@ -201,12 +225,16 @@ export class ReviewPanel {
       body += '</section>';
     });
     const changedList = this.files.map(f => `- ${f.rel.replace(/^openspec\/changes\//, '')}${f.kind === 'changed' ? ` (${f.hunks.length} piece${f.hunks.length === 1 ? '' : 's'})` : ` (${f.kind})`}`).join('\n');
-    const send = this.files.length ? `<section class="send" id="send"><div class="section-title h-accent">Send for review</div>
+    const left = unsent(t);
+    if (!this.files.length && left) {
+      body += `<div class="pr"><b>Not on GitHub yet</b> <span class="muted">${left.ahead} commit${left.ahead === 1 ? '' : 's'} on ${esc(left.branch)} - the last Send for review stopped before it was sent. Send again to finish.</span></div>`;
+    }
+    const send = this.files.length || left || this.log.length ? `<section class="send" id="send"><div class="section-title h-accent">Send for review</div>
 <p class="muted">Saves these files on a branch of their own, sends it to GitHub and opens a pull request for the team to review - no commands.</p>
 <label>Branch<input id="branch" value="${esc(branchOf(t))}"></label>
 <label>Title<input id="title" value="${esc(`docs: ${t.title}`)}"></label>
 <label>What changed<textarea id="body" rows="5">${esc(changedList)}</textarea></label>
-<div class="actions"><button class="btn" data-cmd="send">${icon('export')}Send for review</button></div>
+<div class="actions">${this.files.length || left ? `<button class="btn" data-cmd="send">${icon('export')}Send for review</button>` : ''}</div>
 <pre id="log">${esc(this.log.join('\n'))}</pre></section>` : '';
     this.panel.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">

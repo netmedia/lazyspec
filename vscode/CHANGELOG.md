@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.1
+
+- **Send for review says where it stopped, and finishes after:** a step that fails (a push GitHub refused, a pull
+  request gh couldn't open) shows its reason in a message and on the page, which no longer redraws it away; work
+  saved on the review branch but not on GitHub yet shows in Details and on the page (*Not on GitHub yet*) with
+  *Send for review* to finish it.
+- **No waiting for a password:** git and gh run without holding the window and never stop to ask for a password
+  they can't be given - they fail with the reason instead.
+
 ## 0.18.0
 
 - **Review the changes:** one page for a change, a group or the whole project with what changed since the last
