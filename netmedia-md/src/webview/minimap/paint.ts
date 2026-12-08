@@ -1,7 +1,8 @@
 // Minimap painting: theme colours resolved from VS Code's CSS variables, and one tile of the minimap drawn on a canvas
 // (code and image areas, character-block runs, track-changes tint and gutter). devicePixelRatio aware; display only.
-import { boxRun, firstFrom, leafRuns, type Box, type MiniScale, type Run, type RunKind } from './geometry';
+import { boxRun, diagramRun, firstFrom, leafRuns, type Box, type MiniScale, type Run, type RunKind } from './geometry';
 import type { DocLayout } from './measure';
+import type { ThumbnailLookup } from './thumbnail';
 
 export type Palette = Record<RunKind, string> & { alpha: number; textAlpha: number; boxAlpha: number };
 
@@ -40,7 +41,7 @@ export function colourAlpha(colour: string): number {
 const GUTTER = 2;
 
 /** Draw tile `index` (minimap content px [index·h, (index+1)·h)) into `canvas`, already sized to width × h × dpr. */
-export function paintTile(canvas: HTMLCanvasElement, index: number, tileHeight: number, layout: DocLayout, s: MiniScale, p: Palette, dpr: number) {
+export function paintTile(canvas: HTMLCanvasElement, index: number, tileHeight: number, layout: DocLayout, s: MiniScale, p: Palette, dpr: number, thumbnail?: ThumbnailLookup) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const top = index * tileHeight;
@@ -57,8 +58,8 @@ export function paintTile(canvas: HTMLCanvasElement, index: number, tileHeight: 
     for (const r of runs) ctx.rect(snap(r.x), snap(r.y), Math.max(1, Math.round(r.w * dpr)) / dpr, Math.max(1, Math.round(r.h * dpr)) / dpr);
     ctx.fill();
   };
-  const boxesIn = (boxes: Box[], maxHeight: number) => {
-    const out: Box[] = [];
+  const boxesIn = <T extends Box>(boxes: T[], maxHeight: number) => {
+    const out: T[] = [];
     for (let i = firstFrom(boxes, from - maxHeight); i < boxes.length && boxes[i].top < to; i++) if (boxes[i].top + boxes[i].height > from) out.push(boxes[i]);
     return out;
   };
@@ -67,6 +68,19 @@ export function paintTile(canvas: HTMLCanvasElement, index: number, tileHeight: 
   const areas = boxesIn(layout.boxes, tallest(layout.boxes)).map(b => boxRun(b, s));
   fill(areas.filter(r => r.kind === 'codeBand'), p.codeBand, 1);
   fill(areas.filter(r => r.kind === 'box'), p.box, p.boxAlpha);
+
+  for (const box of boxesIn(layout.diagrams, tallest(layout.diagrams))) {
+    const diagram = box;
+    const art = diagram.svg ? thumbnail?.(diagram.svg, `${box.width}:${box.height}:${canvas.width}:${dpr}`) : undefined;
+    const r = diagramRun(box, s, canvas.width / dpr, art?.aspect ?? box.width / box.height);
+    if (r.w <= 0 || r.h <= 0) continue;
+    if (art?.image) {
+      ctx.globalAlpha = p.alpha;
+      ctx.drawImage(art.image, r.x, r.y, r.w, r.h);
+    } else {
+      fill([r], p.box, p.boxAlpha);
+    }
+  }
 
   const byKind = new Map<RunKind, Run[]>();
   for (let i = firstFrom(layout.leaves, from - layout.maxLeafHeight); i < layout.leaves.length && layout.leaves[i].top < to; i++) {

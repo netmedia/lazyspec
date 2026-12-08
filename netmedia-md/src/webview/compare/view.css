@@ -58,7 +58,7 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-compare-glyph { 
 
 /* Compare overlays are body-level, independent of either scroll pane. */
 .md-compare-tooltip {
-  position: fixed; z-index: 36; box-sizing: border-box; max-width: min(240px, calc(100vw - 16px));
+  position: fixed; z-index: var(--z-tooltip); box-sizing: border-box; max-width: min(240px, calc(100vw - 16px));
   max-height: calc(100vh - 16px); overflow: auto; overflow-wrap: anywhere;
   padding: 6px 10px; color: var(--fg); background: var(--paper);
   border: 1px solid var(--border); border-radius: 4px; font: var(--ui-small)/1.5 var(--sans);

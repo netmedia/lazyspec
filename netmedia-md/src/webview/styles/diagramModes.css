@@ -1,0 +1,131 @@
+/* Direct manipulation overlays track the SVG at every canvas zoom. */
+.md-dg-movable g.node { cursor: grab; touch-action: none; }
+.md-dg-dragging .md-preview-artwork > svg { overflow: visible; }
+.md-dg-dragging, .md-dg-dragging * { cursor: grabbing !important; }
+.md-dg-dragging .md-dg-handles, .md-dg-dragging .md-dg-drag-handles { visibility: hidden; }
+.md-dg-drag-handles { position: absolute; inset: 0; z-index: var(--z-handle); pointer-events: none; }
+.md-dg-drag-handle {
+  position: absolute; display: grid; place-items: center; pointer-events: auto;
+  width: 14px; height: 14px; box-sizing: border-box; transform: translate(-50%, -50%);
+  border: 1px solid var(--dg-focus); border-radius: 50%; background: var(--dg-widget);
+  color: var(--dg-focus); cursor: crosshair; touch-action: none;
+}
+.md-dg-drag-handle[data-diagram-grip="connect"] { width: 24px; height: 24px; transform: translate(calc(-100% - 6px), -50%); color: var(--dg-fg); border-color: var(--dg-widget-border); }
+.md-dg-drag-handle[data-diagram-grip="connect"]::before {
+  content: ''; width: 12px; height: 8px; rotate: -45deg;
+  background: linear-gradient(currentColor,currentColor) left center / 10px 2px no-repeat;
+}
+.md-dg-drag-handle[data-diagram-grip="connect"]::after {
+  content: ''; position: absolute; width: 6px; height: 6px; translate: 2px -2px;
+  border: solid currentColor; border-width: 2px 2px 0 0;
+}
+.md-dg-drag-handle[data-diagram-grip="bend"] { border-radius: 3px; cursor: move; }
+.md-dg-drag-handle:hover { color: var(--dg-bg); background: var(--dg-focus); }
+.md-dg-wire-preview { pointer-events: none; fill: none; stroke: var(--dg-focus); stroke-width: 2; stroke-dasharray: 5 3; }
+
+.md-dg-selecting, .md-dg-selecting * { cursor: crosshair !important; }
+.md-dg-marquee {
+  position: absolute; z-index: var(--z-handle); pointer-events: none; box-sizing: border-box;
+  border: 1px solid var(--dg-focus); background: color-mix(in srgb, var(--dg-focus) 13%, transparent);
+}
+
+/* Super Edit (diagram/superEdit.ts): the block's editor fills the whole Word View. */
+body.md-super-editing { overflow: hidden; }
+.md-page .ProseMirror > .md-mermaid-block.md-super-edit > .md-preview-surface,
+.md-super-edit > .md-preview-surface {
+  position: fixed !important; inset: 0 !important; z-index: var(--z-fullscreen); margin: 0 !important;
+  display: flex; flex-direction: column; box-sizing: border-box; padding: calc(var(--dg-bar-h, 46px) + 18px) var(--dg-right-padding, 24px) var(--dg-bottom-padding, 24px) 24px;
+  background: var(--dg-bg);
+}
+.md-super-edit > .md-preview-surface > .md-mermaid-render {
+  flex: 1 1 auto; min-height: 0; max-block-size: none !important; overflow: auto !important; margin: 0 !important; padding: 0;
+}
+.md-super-edit > .md-preview-surface > .md-preview-msg:not([hidden]) {
+  order: -1; flex: none; align-self: stretch; margin: 0 0 8px;
+}
+.md-page .md-preview-msg[data-pending] { color: var(--ui-muted); border-color: var(--border); }
+.md-super-edit .md-preview-visual::before { display: none; }
+.md-super-edit .md-preview-visual .md-dg-bar {
+  top: 12px; bottom: auto; inset-inline: 16px; translate: none !important; background: var(--dg-panel);
+}
+.md-dg-full[aria-pressed="true"] { background: var(--dg-hover); border-color: var(--dg-line); }
+
+/* ⌘K command bar and the checks card (diagram/smart/index.ts). */
+.md-dg-cmd {
+  position: absolute; z-index: var(--z-popup); inset-inline-start: 50%; inset-block-start: 8px; translate: -50% 0;
+  width: min(560px, calc(100% - 24px)); box-sizing: border-box; pointer-events: auto;
+  background: var(--dg-widget); color: var(--dg-fg); border: 1px solid var(--dg-widget-border); border-radius: 10px;
+  box-shadow: 0 16px 40px var(--dg-shadow); overflow: hidden;
+}
+.md-super-edit .md-dg-cmd { position: fixed; inset-block-start: calc(var(--dg-bar-h, 46px) + 18px); }
+.md-dg-cmd-input {
+  display: block; width: 100%; box-sizing: border-box; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--dg-line);
+  background: var(--dg-input-bg); color: var(--dg-input-fg); font-size: var(--ui-text); outline: none;
+}
+.md-dg-cmd-list { list-style: none; margin: 0; padding: 4px; max-height: 260px; overflow: auto; }
+.md-dg-cmd-item { padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.md-dg-cmd-item[aria-selected="true"] { background: color-mix(in srgb, var(--dg-focus) 18%, transparent); outline: 1px solid var(--dg-focus); }
+.md-dg-cmd-hint { padding: 8px 14px; border-top: 1px solid var(--dg-line); color: var(--dg-muted); font-size: var(--ui-small); }
+.md-dg-check {
+  position: absolute; z-index: var(--z-popup); inset-inline-end: 8px; inset-block-end: 8px; width: min(320px, calc(100% - 16px));
+  box-sizing: border-box; padding: 12px; pointer-events: auto;
+  background: var(--dg-widget); color: var(--dg-fg); border: 1px solid var(--dg-widget-border); border-radius: 10px;
+  box-shadow: 0 10px 28px var(--dg-shadow);
+}
+.md-dg-check[hidden] { display: none; }
+.md-super-edit .md-dg-check { position: fixed; inset-inline-end: 24px; inset-block-end: 24px; }
+.md-dg-check strong { display: block; margin-bottom: 4px; color: var(--vscode-editorWarning-foreground, var(--warning)); }
+.md-dg-check p { margin: 0 0 10px; color: var(--dg-muted); }
+.md-dg-check div { display: flex; gap: 6px; }
+.md-page .md-dg-cmd-list { margin: 0 !important; padding: 4px !important; list-style: none !important; }
+.md-page .md-dg-cmd-item { margin: 0 !important; list-style: none !important; }
+.md-page .md-dg-cmd-item::before, .md-page .md-dg-cmd-item::marker { content: none !important; }
+
+/* Diagram tab (webview/diagramTab.ts): only the diagram, no page chrome. */
+body.md-diagram-tab :is(.md-backlinks, .md-outline, .md-outline-toggle, .md-props) { display: none !important; }
+
+/* Trace, Tools (quiet canvas) and Start with words (diagram/smart/index.ts). */
+.md-dg-tracing svg :is(g.node:not(.md-trace), [data-md-edge]:not(.md-trace):not(.md-dg-hit)) { opacity: .18; transition: opacity .15s; }
+:is(.md-dg-trace-btn, .md-dg-properties)[aria-pressed="true"], .md-dg-tools-toggle[aria-pressed="false"] { background: var(--dg-hover); border-color: var(--dg-line); }
+.md-dg-quiet :is(.md-dg-group-shapes, .md-dg-group-lines, .md-dg-group-layout, .md-dg-help-btn) { display: none !important; }
+.md-dg-quiet .md-dg-inspector { display: none !important; }
+.md-dg-words {
+  position: absolute; z-index: var(--z-popup); inset-inline-start: 50%; inset-block-start: 16px; translate: -50% 0;
+  width: min(560px, calc(100% - 24px)); box-sizing: border-box; padding: 16px; pointer-events: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--dg-widget); color: var(--dg-fg); border: 1px solid var(--dg-widget-border); border-radius: 10px;
+  box-shadow: 0 16px 40px var(--dg-shadow);
+}
+.md-dg-words[hidden] { display: none; }
+.md-super-edit .md-dg-words { position: fixed; inset-block-start: calc(var(--dg-bar-h, 46px) + 26px); }
+.md-dg-words p { margin: 0; color: var(--dg-muted); }
+.md-dg-words textarea {
+  box-sizing: border-box; width: 100%; padding: 10px 12px; resize: vertical;
+  border: 1px solid var(--dg-input-border); border-radius: 6px; background: var(--dg-input-bg); color: var(--dg-input-fg);
+  font: 13px/1.6 var(--mono);
+}
+.md-dg-words textarea:focus-visible { outline: 2px solid var(--dg-focus); outline-offset: 0; }
+.md-dg-words div { display: flex; gap: 6px; }
+.md-dg-words-pill { position: absolute; z-index: var(--z-bar); inset-inline-start: 8px; inset-block-end: 8px; pointer-events: auto; background: var(--dg-widget); box-shadow: 0 4px 14px var(--dg-shadow); }
+.md-dg-words-pill[hidden] { display: none; }
+.md-super-edit .md-dg-words-pill { position: fixed; inset-inline-start: 24px; inset-block-end: 24px; }
+
+/* Diagram surfaces pan without scrollbars. Keep canvas focus visible at the toolbar when there is no selection. */
+:is(.md-mermaid-render, .md-dg-canvas, .md-diagram-viewport, body.md-diagram-tab, body.md-super-editing) {
+  scrollbar-width: none;
+}
+:is(.md-mermaid-render, .md-dg-canvas, .md-diagram-viewport, body.md-diagram-tab, body.md-super-editing)::-webkit-scrollbar {
+  display: none; width: 0; height: 0;
+}
+:is(.md-mermaid-render, .md-dg-canvas, .md-diagram-viewport):is(:focus, :focus-visible) { outline: none !important; box-shadow: none !important; }
+
+.md-preview-surface:has(> .md-dg-canvas:focus-visible):not(:has(.md-dg-mark-sel, .md-dg-esel)) .md-dg-bar::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-end: 0;
+  inline-size: 24px;
+  border-block-end: 2px solid var(--dg-focus);
+  pointer-events: none;
+}
+

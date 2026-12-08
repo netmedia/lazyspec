@@ -33,10 +33,9 @@ export function findMatches(labels: readonly string[], query: string): number[] 
 
 // A glow, not a stroke: Mermaid's classDef rules are `!important` inside the drawing and would win over a stroke colour.
 const VIEWER_CSS = `:host{display:block}
-.md-find-hit { filter: drop-shadow(0 0 2px #e3b341) drop-shadow(0 0 1px #bf8700); }
-.md-find-current { filter: drop-shadow(0 0 5px #e3b341) drop-shadow(0 0 2px #bf8700) drop-shadow(0 0 1px #bf8700); }
+.md-find-hit { filter: drop-shadow(0 0 2px var(--warning)); }
+.md-find-current { filter: drop-shadow(0 0 5px var(--warning)) drop-shadow(0 0 2px var(--warning)); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }`;
-const BACKDROP: Record<ViewerPalette, string> = { auto: '', light: '#ffffff', dark: '#0d1117', print: '#ffffff' };
 
 export function openMermaidViewer(source: SVGSVGElement, restoreFocus: () => void, options: ViewerOptions = {}) {
   const dialog = el('dialog', 'md-diagram-viewer');
@@ -52,8 +51,9 @@ export function openMermaidViewer(source: SVGSVGElement, restoreFocus: () => voi
   const root = artwork.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
   style.textContent = VIEWER_CSS + (document.body.classList.contains('md-diagram-still') ? '\n* { animation: none !important; }' : '');
-  const original = source.cloneNode(true) as SVGSVGElement;
-  let svg = original;
+  const inlineHost = source.closest('.md-preview-artwork');
+  const cloneInline = () => (inlineHost?.querySelector(':scope > svg') ?? source).cloneNode(true) as SVGSVGElement;
+  let svg = cloneInline();
   root.append(style, svg);
   stage.append(artwork);
   viewport.append(stage);
@@ -69,6 +69,12 @@ export function openMermaidViewer(source: SVGSVGElement, restoreFocus: () => voi
   stage.style.padding = `${padding}px`;
   const events = new AbortController();
   const minimap = new Minimap(viewport, () => svg, events.signal);
+  const paintCanvas = (drawing: SVGSVGElement) => {
+    const color = drawing.dataset.mdBackground ?? '';
+    stage.style.backgroundColor = color;
+    minimap.dom.style.backgroundColor = color;
+  };
+  paintCanvas(svg);
   const zoom = new DiagramZoom({
     viewport,
     artwork: () => svg,
@@ -77,7 +83,9 @@ export function openMermaidViewer(source: SVGSVGElement, restoreFocus: () => voi
       const sized = scale ?? Math.max(1 / Math.max(width, height), Math.min(
         1, (viewport.offsetWidth - 2 * padding) / width, (viewport.offsetHeight - 2 * padding) / height,
       ));
-      svg.style.cssText = `display:block;width:${width * sized}px;height:${height * sized}px;max-width:none;max-height:none`;
+      Object.assign(svg.style, {
+        display: 'block', width: `${width * sized}px`, height: `${height * sized}px`, maxWidth: 'none', maxHeight: 'none',
+      });
       requestAnimationFrame(() => minimap.update());
     },
     pan(dx, dy) { viewport.scrollBy(dx, dy); },
@@ -124,16 +132,21 @@ export function openMermaidViewer(source: SVGSVGElement, restoreFocus: () => voi
   const choices: ViewerPalette[] = options.rerender ? ['auto', 'light', 'dark', 'print'] : [];
   const names: Record<ViewerPalette, string> = { auto: 'Auto', light: 'Light', dark: 'Dark', print: 'Print' };
   let request = 0;
-  const pick = async (p: ViewerPalette) => {
-    const mine = ++request;
-    const next = p === 'auto' ? original : await options.rerender?.(p);
-    if (mine !== request || !next || !dialog.open) return;
-    for (const b of palettes.children) b.setAttribute('aria-pressed', String(b.getAttribute('data-palette') === p));
-    stage.style.background = BACKDROP[p];
+  let active: ViewerPalette = 'auto';
+  const display = (next: SVGSVGElement) => {
+    paintCanvas(next);
     svg.replaceWith(next);
     svg = next;
     zoom.refresh();
     if (find.value) search();
+  };
+  const pick = async (p: ViewerPalette) => {
+    const mine = ++request;
+    const next = p === 'auto' ? cloneInline() : await options.rerender?.(p);
+    if (mine !== request || !next || !dialog.open) return;
+    active = p;
+    for (const b of palettes.children) b.setAttribute('aria-pressed', String(b.getAttribute('data-palette') === p));
+    display(next);
   };
   for (const p of choices) {
     const b = button(names[p], `Preview in ${names[p]} colours`);
@@ -144,7 +157,7 @@ export function openMermaidViewer(source: SVGSVGElement, restoreFocus: () => voi
   }
 
   const zoomTools = zoom.controls();
-  const copy = copyDiagramButton(() => svg, () => stage.style.background);
+  const copy = copyDiagramButton(() => svg, () => stage.style.backgroundColor);
   const secondary = [zoomTools, find, count, ...(choices.length ? [palettes] : []), copy];
   controls.append(...secondary, close);
   const tools = responsiveDiagramActions(controls, dialog, secondary, () => true, 800, 55, events.signal);
@@ -153,6 +166,11 @@ export function openMermaidViewer(source: SVGSVGElement, restoreFocus: () => voi
   dialog.append(controls, frame);
 
   const observer = new ResizeObserver(() => zoom.refresh());
+  // The inline renderer replaces its SVG after a theme change. Auto follows its finished layout.
+  const inlineObserver = new MutationObserver(() => {
+    if (active === 'auto' && dialog.open) display(cloneInline());
+  });
+  if (inlineHost) inlineObserver.observe(inlineHost, { childList: true });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('keydown', (e) => {
     if (e.target !== find && zoom.key(e)) return;
@@ -165,6 +183,7 @@ export function openMermaidViewer(source: SVGSVGElement, restoreFocus: () => voi
   });
   dialog.addEventListener('close', () => {
     observer.disconnect();
+    inlineObserver.disconnect();
     events.abort();
     zoom.destroy();
     dialog.remove();

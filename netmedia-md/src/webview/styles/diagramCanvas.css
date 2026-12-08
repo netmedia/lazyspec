@@ -1,0 +1,56 @@
+/* Canvas hit targets, quick-add handles and inline labels. */
+.md-page .md-dg-canvas {
+  margin-inline: -12px;
+  padding-inline: 12px;
+  overflow: visible; background: none; cursor: default; user-select: none;
+}
+.md-dg-canvas .md-dg-first { min-height: 80px; }
+.md-dg-canvas.md-dg-drop-canvas { outline: 2px dashed var(--dg-focus); outline-offset: -6px; }
+.md-dg-canvas g.node { cursor: pointer; }
+.md-dg-marks { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-label); }
+.md-dg-mark { position: absolute; box-sizing: border-box; border: 2px solid var(--dg-focus); border-radius: 5px; }
+.md-dg-mark-from { border-style: dashed; border-color: var(--vscode-editorWarning-foreground, var(--warning)); }
+.md-dg-mark-drop { border-style: dashed; background: color-mix(in srgb, var(--dg-focus) 10%, transparent); }
+.md-dg-canvas path.md-dg-hit { fill: none !important; stroke: transparent !important; stroke-width: 14px !important; pointer-events: stroke; cursor: pointer; }
+.md-dg-canvas [data-md-edge]:not(.md-dg-hit) { cursor: pointer; }
+.md-dg-canvas :is(.edgeLabel [data-md-edge], .cluster-label) { cursor: text; pointer-events: auto; }
+.md-dg-canvas path.md-dg-esel, .md-dg-canvas path.md-dg-drop { stroke: var(--dg-focus) !important; }
+.md-dg-canvas path.md-dg-drop { stroke-width: 3px !important; stroke-dasharray: 6 4 !important; }
+
+/* Quick-add handles */
+.md-dg-handles { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-handle); }
+.md-dg-handle {
+  position: absolute; display: flex; pointer-events: auto;
+  border: 1px solid var(--dg-widget-border); border-radius: 6px; background: var(--dg-widget); color: var(--dg-fg);
+  box-shadow: 0 1px 4px var(--dg-shadow); overflow: hidden;
+}
+.md-dg-handle-down { transform: translate(-50%, 0); }
+.md-dg-handle-up { transform: translate(-50%, -100%); }
+.md-dg-handle-right { transform: translate(0, -50%); }
+.md-dg-handle-left { transform: translate(-100%, -50%); }
+.md-dg-plus, .md-dg-caret { display: inline-flex; align-items: center; justify-content: center; min-height: 26px; min-width: 26px; border: 0; background: none; cursor: pointer; color: inherit; }
+.md-dg-plus { gap: 5px; padding: 0 7px; font-weight: 600; white-space: nowrap; }
+.md-dg-plus::before {
+  content: ''; width: 10px; height: 10px;
+  background: linear-gradient(currentColor,currentColor) center / 10px 2px no-repeat,
+              linear-gradient(currentColor,currentColor) center / 2px 10px no-repeat;
+}
+.md-dg-caret { padding: 0; border-left: 1px solid var(--dg-line); }
+.md-dg-caret::before { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
+.md-dg-plus:hover, .md-dg-caret:hover { background: var(--dg-hover); color: var(--dg-fg); }
+.md-dg-handle :focus-visible { outline-offset: -2px; }
+
+/* Empty diagram */
+.md-dg-first { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; pointer-events: none; }
+.md-dg-first > p { margin: 0; color: var(--dg-muted); font-weight: 600; }
+.md-dg-first-row { display: flex; gap: 8px; pointer-events: auto; }
+.md-dg-first-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 14px; background: var(--dg-bg); }
+.md-dg-first-btn > svg { width: 28px; height: 18px; }
+
+/* Inline label editing */
+.md-dg-rename {
+  position: absolute; z-index: var(--z-popup); box-sizing: border-box; min-height: 32px; padding: 4px 8px;
+  border: 2px solid var(--dg-focus); border-radius: 4px; background: var(--dg-input-bg); color: var(--dg-input-fg); text-align: center;
+  user-select: text;
+}
+

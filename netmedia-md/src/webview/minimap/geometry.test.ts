@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxRun, codeLines, firstFrom, leafLines, leafRuns, miniScale, MINI_LINE, wrapWords, type Leaf } from './geometry';
+import { boxRun, diagramRun, codeLines, firstFrom, leafLines, leafRuns, miniScale, MINI_LINE, wrapWords, type Leaf } from './geometry';
 
 const leaf = (over: Partial<Leaf> = {}): Leaf => ({ top: 0, left: 0, width: 100, height: 20, text: '', kind: 'text', charPx: 10, lineHeight: 20, padTop: 0, ...over });
 
@@ -33,6 +33,13 @@ describe('minimap geometry', () => {
     expect(runs[0].y).toBeCloseTo(10 + 0.4);
     expect(runs[2].y).toBeCloseTo(12 + 0.4);
     expect(runs[0].h).toBeCloseTo(1.2);
+  });
+
+  it('fits oversized diagram art into the visible strip without changing its aspect ratio', () => {
+    const box = { top: 100, left: -200, width: 1000, height: 400, kind: 'box' as const };
+    const s = miniScale(20, 10, 6);
+    const r = diagramRun(box, s, 60, 2.5);
+    expect(r).toEqual({ x: 6, y: 20.4, w: 48, h: 19.2, kind: 'box' });
   });
 
   it('maps boxes and finds the first block at a page offset', () => {

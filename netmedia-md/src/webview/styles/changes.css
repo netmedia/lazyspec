@@ -40,9 +40,10 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted 
 .md-change-button:disabled { opacity: .5; cursor: default; }
 .md-change-button:not(:disabled):hover { background: var(--subtle); }
 .md-change-ruler {
-  position: fixed; z-index: 25; inset: 0 3px 0 auto; width: 16px;
+  position: fixed; z-index: var(--z-marker); inset: 0 3px 0 auto; width: 16px;
   border-inline-start: 1px solid var(--vscode-panel-border, var(--border));
 }
+.md-change-ruler:has(.md-change-marker:is(:hover, :focus-visible)) { z-index: var(--z-tooltip); }
 .md-change-thumb {
   position: absolute; inset-inline: 0; background: var(--vscode-scrollbarSlider-background, color-mix(in srgb, var(--fg) 12%, transparent));
   pointer-events: none;
@@ -57,19 +58,19 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted 
 .md-change-marker[data-tone="removed"] { background: var(--change-removed); }
 .md-change-marker[data-tone="moved"] { background: var(--important); }
 .md-change-marker[aria-current] {
-  height: 8px; outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; z-index: 1;
+  height: 8px; outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; z-index: var(--z-label);
 }
 .md-change-tooltip {
-  display: none; position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+  display: none; position: absolute; z-index: var(--z-tooltip); right: calc(100% + 8px); top: 50%; transform: translateY(-50%);
   min-width: max-content; max-width: 240px; padding: 6px 10px; text-align: left;
   color: var(--fg); background: var(--paper); border: 1px solid var(--border); border-radius: 4px;
   pointer-events: none; font: var(--ui-small)/1.5 var(--sans);
 }
 .md-change-tooltip span { display: block; }
-.md-change-marker:is(:hover, :focus-visible) { z-index: 2; }
+.md-change-marker:is(:hover, :focus-visible) { z-index: var(--z-tooltip); }
 .md-change-marker:is(:hover, :focus-visible) .md-change-tooltip { display: block; }
 .md-change-card.md-pop {
-  position: fixed; z-index: 35; width: min(280px, calc(100vw - 40px)); box-sizing: border-box;
+  position: fixed; z-index: var(--z-popup); width: min(280px, calc(100vw - 40px)); box-sizing: border-box;
   padding: 12px; display: grid; gap: 8px; color: var(--fg); font: var(--ui-small)/1.4 var(--sans);
   max-height: calc(100vh - 16px); overflow: auto;
 }
@@ -135,7 +136,7 @@ body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 
 
 /* Body-level overlay: no document styling, layout, or clipboard participation. */
 .md-blame-annotation {
-  position: fixed; z-index: 34; box-sizing: border-box; width: max-content; max-width: 360px;
+  position: fixed; z-index: var(--z-tooltip); box-sizing: border-box; width: max-content; max-width: 360px;
   padding: 8px 10px; display: grid; gap: 4px; overflow: hidden; visibility: hidden; user-select: none;
   color: var(--vscode-editorHoverWidget-foreground, var(--fg));
   background: var(--vscode-editorHoverWidget-background, var(--paper));

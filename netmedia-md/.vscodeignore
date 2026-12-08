@@ -9,3 +9,5 @@ tsconfig.json
 plans/**
 releases/**
 vitest.config.ts
+
+tools/**

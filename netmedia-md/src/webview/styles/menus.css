@@ -1,6 +1,6 @@
 /* Menus (VS Code quick-pick look): bubble, popup lists for "/", page picker, block menu, Turn into, and the URL input. */
 /* ── menus: VS Code quick-pick look ───────────────────────────────────── */
-.md-pop { position: absolute; z-index: 20; font: var(--ui-text)/1.35 var(--vscode-font-family, var(--sans)); color: var(--vscode-quickInput-foreground, var(--vscode-foreground)); background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-contrastBorder, var(--vscode-panel-border))); border-radius: 10px; box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgb(0 0 0 / .22)); }
+.md-pop { position: absolute; z-index: var(--z-popup); font: var(--ui-text)/1.35 var(--vscode-font-family, var(--sans)); color: var(--vscode-quickInput-foreground, var(--vscode-foreground)); background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-contrastBorder, var(--vscode-panel-border))); border-radius: 10px; box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgb(0 0 0 / .22)); }
 .md-bubble { display: flex; padding: 4px; gap: 2px; }
 .md-btn { all: unset; box-sizing: border-box; min-width: 34px; height: 34px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; }
 .md-btn:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
@@ -49,7 +49,7 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-row.sel {
 .md-input { box-sizing: border-box; width: 300px; padding: 7px 10px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); border-radius: 6px; outline: none; }
 .md-input:focus { border-color: var(--vscode-focusBorder); }
 /* toast (toast.ts) */
-.md-toast { position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translate(-50%, 8px); padding: 10px 16px; border-radius: 10px; background: var(--fg); color: var(--paper); font: 500 var(--ui-text)/1.2 var(--vscode-font-family, var(--sans)); box-shadow: 0 8px 24px rgb(0 0 0 / .3); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
+.md-toast { position: fixed; left: 50%; bottom: 24px; z-index: var(--z-toast); transform: translate(-50%, 8px); padding: 10px 16px; border-radius: 10px; background: var(--fg); color: var(--paper); font: 500 var(--ui-text)/1.2 var(--vscode-font-family, var(--sans)); box-shadow: 0 8px 24px rgb(0 0 0 / .3); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
 .md-toast.on { opacity: 1; transform: translate(-50%, 0); }
 /* link box suggestions (prompt.ts): name on the first line, project path on the second */
 .md-ask.md-ask-open { width: min(460px, calc(100vw - 16px)); box-sizing: border-box; }

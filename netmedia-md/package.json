@@ -2,11 +2,12 @@
   "name": "md",
   "displayName": "netmedia.md",
   "description": "Edit Markdown as a document, build Mermaid flowcharts visually, and compare revisions in VS Code.",
-  "version": "1.5.21",
+  "version": "1.5.22",
   "icon": "icon.png",
   "publisher": "netmedia",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/netmedia/lazyspec.git", "directory": "netmedia-md" },
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -806,6 +807,7 @@
   },
   "scripts": {
     "build": "node esbuild.mts",
+    "notices": "node tools/licenseNotices.mts",
     "watch": "node esbuild.mts --watch",
     "typecheck": "tsc --noEmit",
     "benchmark:long-document": "npm run build && node test/development/longDocumentBenchmark.mts",

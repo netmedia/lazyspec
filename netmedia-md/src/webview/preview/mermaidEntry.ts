@@ -10,6 +10,8 @@ const curves = {
   stepAfter: shapes.curveStepAfter,
 };
 
+// Register built-in diagram detectors before the first render selects its layout.
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
 window.__mdMermaid = mermaid;
 window.__mdMermaidConnector = (points, curve) =>
   shapes.line<(typeof points)[number]>().x((p) => p.x).y((p) => p.y).curve(curves[curve] ?? curves.linear)(points);

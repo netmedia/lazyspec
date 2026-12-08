@@ -3,7 +3,7 @@ body { --md-minimap-width: clamp(48px, 10vw, 120px); }
 body.md-minimap-on { --md-minimap-room: var(--md-minimap-width); padding-right: var(--md-minimap-room); }
 body.md-minimap-on:has(> .md-change-ruler) { --md-minimap-room: calc(var(--md-minimap-width) + 19px); }
 .md-minimap {
-  position: fixed; z-index: 20; inset: 0 0 0 auto; width: var(--md-minimap-width); overflow: hidden;
+  position: fixed; z-index: var(--z-minimap); inset: 0 0 0 auto; width: var(--md-minimap-width); overflow: hidden;
   background: var(--vscode-minimap-background, transparent); cursor: default; touch-action: none; user-select: none;
 }
 body:has(> .md-change-ruler) .md-minimap { right: 19px; }

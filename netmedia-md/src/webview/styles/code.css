@@ -78,6 +78,6 @@ body.vscode-high-contrast .md-page pre, body.vscode-high-contrast-light .md-page
 .md-page .md-directive-title { color: var(--ink); font-weight: 600; font-size: 1.05em; }
 .md-page .md-directive-children, .md-page .md-directive-more { padding: 3px 12px; border-style: dashed; background: transparent; }
 .md-page .md-directive-preview { display: block; position: relative; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; }
-.md-page .md-directive-preview .md-directive-label, .md-page .md-directive-preview .md-directive-open { position: absolute; top: 0; right: 0; padding: 2px 8px; border-radius: 0 6px 0 6px; background: color-mix(in srgb, var(--subtle) 85%, var(--paper)); font: 600 .6875rem/1.4 var(--sans); text-transform: uppercase; letter-spacing: .02em; color: var(--ui-muted); z-index: 1; }
+.md-page .md-directive-preview .md-directive-label, .md-page .md-directive-preview .md-directive-open { position: absolute; top: 0; right: 0; padding: 2px 8px; border-radius: 0 6px 0 6px; background: color-mix(in srgb, var(--subtle) 85%, var(--paper)); font: 600 .6875rem/1.4 var(--sans); text-transform: uppercase; letter-spacing: .02em; color: var(--ui-muted); z-index: var(--z-label); }
 .md-page .md-directive-preview .md-directive-open { top: 22px; text-decoration: none; color: var(--link, var(--ink)); }
 .md-page .md-directive.ProseMirror-selectednode { outline: 2px solid var(--vscode-focusBorder, currentColor); outline-offset: 2px; }

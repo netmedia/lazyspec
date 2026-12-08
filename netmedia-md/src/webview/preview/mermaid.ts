@@ -7,6 +7,8 @@
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { DiagramStyle } from '../../protocol';
+import { mermaidPalette } from './mermaidPalette';
+import { screenDiagramTheme, themeFlowFamilies } from './mermaidTheme';
 import { previewBlock } from './previewBlock';
 import { styleForRender } from '../diagram/shapes/style';
 import { fixGroupContrast } from '../diagram/shapes/groupContrast';
@@ -25,6 +27,7 @@ import type { RenderResult } from '../diagram/index';
 
 interface Mermaid {
   initialize(config: Record<string, unknown>): void;
+  detectType(source: string): string;
   render(id: string, text: string): Promise<{ svg: string }>;
 }
 declare global { interface Window { __mdMermaid?: Mermaid } }
@@ -71,22 +74,35 @@ function hcVariables(): Record<string, string> {
 function appearance(palette?: Palette) {
   const editorial = document.body.dataset.mermaidTheme === 'editorial';
   const pageScheme = getComputedStyle(document.body).colorScheme;
-  const scheme = palette ?? (editorial && pageScheme.includes('dark')
-    && (!pageScheme.includes('light') || matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : diagramTheme());
+  const current = editorial && pageScheme.includes('dark')
+    && (!pageScheme.includes('light') || matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : diagramTheme();
+  const scheme = palette ?? current;
   const variables = scheme === 'high-contrast' ? hcVariables() : undefined;
+  const dark = scheme === 'dark' || variables?.darkMode === 'true';
   const style: DiagramStyle = variables || scheme === 'print' || !document.body.classList.contains('md-diagram-blueprint') ? 'report' : 'blueprint';
-  const key = variables ? JSON.stringify(variables) : `${scheme}:${style}`;
-  return { scheme, variables, style, key: editorial ? `editorial:${key}` : key, editorial };
+  const base = variables ? { theme: 'base', look: 'classic', themeVariables: variables }
+    : { ...mermaidConfig(scheme === 'high-contrast' ? 'light' : scheme, style),
+      ...(editorial && scheme !== 'print' ? editorialDiagram(dark) : {}) };
+  const live = scheme === current && (style === 'report' || !!variables) && (!editorial || !!variables);
+  const colors = mermaidPalette(scheme === 'high-contrast' ? (dark ? 'dark' : 'light') : scheme, live,
+    base.themeVariables as Record<string, unknown>, editorial);
+  const key = JSON.stringify([scheme, style, editorial, colors]);
+  return { scheme, variables, style, key, editorial, colors, dark, base };
 }
 
 /** Only the render queue may reconfigure the shared Mermaid instance. */
-function configure(m: Mermaid, { scheme, variables, style, key, editorial }: ReturnType<typeof appearance>) {
-  if (key === theme) return;
-  theme = key;
+function configure(m: Mermaid, { scheme, key, colors, dark, base }: ReturnType<typeof appearance>, source: string) {
+  // ELK cannot lay out Mermaid's nested mindmap nodes. Use its bundled Dagre
+  // renderer for that grammar and restore the active preset on the next diagram.
+  const mindmap = m.detectType(source) === 'mindmap';
+  const configKey = mindmap ? key + ':mindmap' : key;
+  if (configKey === theme) return;
   m.initialize({
     startOnLoad: false,
-    ...(variables ? { theme: 'base', look: 'classic', themeVariables: variables } : mermaidConfig(scheme === 'high-contrast' ? 'light' : scheme, style)),
-    ...(editorial && scheme !== 'print' && !variables ? editorialDiagram(scheme === 'dark') : {}),
+    ...(scheme === 'print' ? { ...base, fontFamily: colors.font } : screenDiagramTheme(base, colors, dark)),
+    ...(mindmap ? { layout: 'dagre' } : {}),
+    // Let SVG state nodes measure their full labels before graph layout.
+    state: { wrappingWidth: Number.POSITIVE_INFINITY },
     // Fixed keys last, so no theme config can loosen them.
     securityLevel: 'strict',
     htmlLabels: false,
@@ -95,9 +111,12 @@ function configure(m: Mermaid, { scheme, variables, style, key, editorial }: Ret
       secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'htmlLabels', 'themeCSS'],
     } : {}),
     suppressErrorRendering: true,
-    fontFamily: editorial ? "'Inter', system-ui, sans-serif" : "'Atkinson Hyperlegible Next', system-ui, sans-serif",
   });
+  theme = configKey;
 }
+
+// Each SVG can be mounted in a viewer whose palette differs from the surrounding page.
+const withBackground = (svg: string, background: string) => svg.replace('<svg ', `<svg data-md-background="${background}" `);
 
 let ids = 0;
 // Mermaid's config is global, so renders run one at a time: a print render can never lend its palette to a preview.
@@ -126,21 +145,23 @@ async function renderNow(src: string, palette?: Palette): Promise<RenderResult> 
   if (config.editorial && config.scheme !== 'print' && !config.variables) {
     // An editorial host draws the flowcharts of the Guide's subset itself: the published image's geometry, no Mermaid layout (flowRender.ts).
     const drawn = drawEditorialFlowchart(src, id, config.scheme === 'dark');
-    if (drawn) return { svg: drawn };
+    if (drawn) return { svg: withBackground(drawn, config.colors.paper) };
   }
   let m: Mermaid;
   try { m = await load(); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
-  configure(m, config);
-  const text = config.editorial && config.scheme !== 'print' && !config.variables ? editorialSource(src) : styleForRender(src, config.scheme, config.style);
-  const pageBg = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim();
-  const fallback = config.scheme === 'dark' ? '#161b22' : '#fff';
-  const bg = palette ? fallback : config.variables?.background || pageBg || fallback;
-  const key = `${config.key}\u0000${bg}\u0000${text}`;
+  let text = config.editorial && config.scheme !== 'print' && !config.variables ? editorialSource(src) : styleForRender(src, config.scheme, config.style);
+  if (!config.editorial && config.style === 'report' && (config.scheme === 'dark' || config.scheme === 'light')) {
+    text = themeFlowFamilies(text, src, config.colors);
+  }
+  const bg = config.colors.paper;
+  const key = `${config.key}\u0000${text}`;
   const hit = cache.get(key);
   if (hit) { cache.delete(key); cache.set(key, hit); return { svg: reId(hit.svg, hit.id, id) }; }
   try {
+    configure(m, config, src);
     const rendered = await m.render(id, text);
-    const svg = /^\s*(?:flowchart|graph)\b/m.test(src) ? fixGroupContrast(rendered.svg, bg) : rendered.svg;
+    const fixed = /^\s*(?:flowchart|graph)\b/m.test(src) ? fixGroupContrast(rendered.svg, bg) : rendered.svg;
+    const svg = withBackground(fixed, bg);
     cache.set(key, { id, svg });
     if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
     return { svg };
@@ -238,7 +259,7 @@ export async function renderMermaidSvg(source: string, palette: Palette, phone =
   const drawn = editorial ? drawEditorialFlowchart(source, `md-mermaid-${++ids}`, palette === 'dark', phone) : null;
   if (drawn) {
     const el = document.createElement('div');
-    el.innerHTML = drawn; // our own drawing: every text and attribute is escaped by flowSvg()
+    el.innerHTML = withBackground(drawn, appearance(palette).colors.paper); // our own drawing: every text and attribute is escaped by flowSvg()
     const svg = el.querySelector('svg')!;
     recordEditorialNodeBoxes(el, svg, source);
     return new XMLSerializer().serializeToString(svg);
@@ -301,7 +322,8 @@ export const MermaidView = Extension.create({
       last = next;
       block.refresh();
     });
-    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-vscode-theme-id', 'data-mermaid-theme'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
   },
   onDestroy() { observer?.disconnect(); observer = undefined; },
 });

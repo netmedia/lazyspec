@@ -5,6 +5,7 @@ import type { Box, BoxKind, Leaf, LeafKind } from './geometry';
 export interface DocLayout {
   leaves: Leaf[];
   boxes: Box[];
+  diagrams: DiagramBox[];
   /** Inline changes tint the text under them; block changes only mark the gutter. */
   changes: Box[];
   inlineChanges: Box[];
@@ -26,6 +27,7 @@ function leafText(el: Element): string | null {
   for (const n of el.childNodes) if (!(n instanceof Element && /^(UL|OL)$/.test(n.tagName))) text += n.textContent ?? '';
   return text.trim() ? text : null;
 }
+export interface DiagramBox extends Box { svg: SVGSVGElement | null }
 const BOX = 'img, hr, .md-preview-surface';
 const BLOCK_CHANGE: Record<string, BoxKind> = { added: 'added', removed: 'removed', changed: 'changed', moved: 'moved' };
 
@@ -78,8 +80,10 @@ export function measureDocument(root: HTMLElement): DocLayout {
   const metrics = new Map<string, Metrics>();
   const leaves: Leaf[] = [];
   const boxes: Box[] = [];
+  const diagrams: DiagramBox[] = [];
   let maxLeafHeight = 0;
   for (const el of root.querySelectorAll(LEAF + ', ' + LOOSE)) {
+    if (el.closest('.md-mermaid-block .md-preview-surface')) continue;
     if (el.tagName === 'P' && el.parentElement?.closest('td, th, pre')) continue;
     const text = leafText(el);
     if (text === null) continue;
@@ -96,9 +100,16 @@ export function measureDocument(root: HTMLElement): DocLayout {
     maxLeafHeight = Math.max(maxLeafHeight, r.height);
   }
   for (const el of root.querySelectorAll(BOX)) {
-    if (el.parentElement?.closest(BOX)) continue;
+    if (el.parentElement?.closest(BOX) || el.closest('.md-mermaid-block')) continue;
     const r = el.getBoundingClientRect();
     if (inColumn(r)) boxes.push({ ...page(r), kind: 'box' });
+  }
+  for (const block of root.querySelectorAll('.md-mermaid-block')) {
+    const surface = block.querySelector(':scope > .md-preview-surface');
+    const svg = surface?.querySelector<SVGSVGElement>('.md-preview-artwork > svg') ?? null;
+    const bounds = surface?.getBoundingClientRect();
+    const r = bounds && inColumn(bounds) ? bounds : block.getBoundingClientRect();
+    if (inColumn(r)) diagrams.push({ ...page(r), kind: 'box', svg });
   }
   const changes: Box[] = [];
   const inlineChanges: Box[] = [];
@@ -119,7 +130,7 @@ export function measureDocument(root: HTMLElement): DocLayout {
   const body = metricsOf(root);
   const byTop = (a: { top: number }, b: { top: number }) => a.top - b.top;
   return {
-    leaves: leaves.sort(byTop), boxes: boxes.sort(byTop), changes: changes.sort(byTop), inlineChanges: inlineChanges.sort(byTop),
+    leaves: leaves.sort(byTop), boxes: boxes.sort(byTop), diagrams: diagrams.sort(byTop), changes: changes.sort(byTop), inlineChanges: inlineChanges.sort(byTop),
     scrollHeight: document.documentElement.scrollHeight,
     bodyLineHeight: body.lineHeight, bodyCharPx: body.charPx, maxLeafHeight,
   };

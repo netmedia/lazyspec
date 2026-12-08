@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/core';
 import { el } from '../menus/popup';
 import { miniScale, type MiniScale } from './geometry';
 import { measureDocument, type DocLayout } from './measure';
+import { createThumbnails } from './thumbnail';
 import { paintTile, readPalette, type Palette } from './paint';
 import { scrollForPoint, scrollFromDrag, sliderLayout, visibleTiles, type ScrollState, type SliderLayout } from './scroll';
 
@@ -45,6 +46,7 @@ export function mountMinimap(editor: Editor): () => void {
   const place = () => {
     frame = 0;
     if (!layout || !scale || !palette || !size.height) return;
+    thumbnails.beginFrame();
     const s = state();
     const l = sliderLayout(s);
     slider.style.transform = `translateY(${l.sliderTop}px)`;
@@ -55,10 +57,15 @@ export function mountMinimap(editor: Editor): () => void {
       if (tile.index === index) continue;
       tile.index = index;
       tile.canvas.style.top = `${index * size.height}px`;
-      paintTile(tile.canvas, index, size.height, layout, scale, palette, size.dpr);
+      paintTile(tile.canvas, index, size.height, layout, scale, palette, size.dpr, thumbnails);
     }
   };
   const schedulePlace = () => { if (!frame) frame = requestAnimationFrame(place); };
+  const thumbnails = createThumbnails(() => {
+    if (!root.isConnected) return;
+    for (const tile of tiles) tile.index = -1;
+    schedulePlace();
+  });
 
   /** Re-measure and repaint: all layout reads first, then canvas writes. */
   const redraw = () => {
@@ -122,11 +129,13 @@ export function mountMinimap(editor: Editor): () => void {
   const resize = new ResizeObserver(schedule);
   resize.observe(view);
   resize.observe(root);
-  const mutations = new MutationObserver(schedule);
-  mutations.observe(view, { childList: true, subtree: true, characterData: true });
+  const mutations = new MutationObserver(records => {
+    if (records.some(r => r.type !== 'attributes' || (r.target instanceof SVGElement && r.target.closest('.md-preview-artwork')))) schedule();
+  });
+  mutations.observe(view, { childList: true, subtree: true, characterData: true, attributes: true });
   // Theme switches change body classes and VS Code's variables on <html>; settings change data-minimap.
-  const theme = new MutationObserver(schedule);
-  theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-minimap', 'data-vscode-theme-kind'] });
+  const theme = new MutationObserver(() => { thumbnails.invalidateTheme(); schedule(); });
+  theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-minimap', 'data-vscode-theme-kind'] });
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
   void document.fonts?.ready.then(schedule);
   schedule();

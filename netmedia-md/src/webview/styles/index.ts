@@ -17,11 +17,16 @@ import backlinks from './backlinks.css';
 import actions from './actions.css';
 import pathBar from './pathBar.css';
 import details from './details.css';
-import diagram from './diagram.css';
+import diagramBar from './diagramBar.css';
+import diagramCanvas from './diagramCanvas.css';
+import diagramPanels from './diagramPanels.css';
+import diagramModes from './diagramModes.css';
+import diagramFullSize from './diagramFullSize.css';
+import diagramOverlays from './diagramOverlays.css';
 import wishlist from './wishlist.css';
 import reading from './reading.css';
 import ghostNotes from './ghostNotes.css';
 import changes from './changes.css';
 import minimap from './minimap.css';
 
-export const css = [tokens, documentCss, lists, callouts, code, tables, blocks, menus, preview, images, outline, props, links, backlinks, actions, pathBar, details, diagram, find, wishlist, reading, ghostNotes, changes, minimap].join('\n');
+export const css = [tokens, documentCss, lists, callouts, code, tables, blocks, menus, preview, images, outline, props, links, backlinks, actions, pathBar, details, diagramBar, diagramCanvas, diagramPanels, diagramModes, diagramFullSize, diagramOverlays, find, wishlist, reading, ghostNotes, changes, minimap].join('\n');

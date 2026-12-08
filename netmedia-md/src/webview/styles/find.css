@@ -1,6 +1,6 @@
 /* Document Find follows the workbench’s editor-widget colors and sits above the page without reflow. */
 .md-document-find {
-  position: fixed; inset: 6px 12px auto auto; z-index: 45;
+  position: fixed; inset: 6px 12px auto auto; z-index: var(--z-find-bar);
   display: flex; gap: 4px; align-items: center; box-sizing: border-box;
   max-width: calc(100% - 24px); padding: 4px; border: 1px solid var(--vscode-widget-border, var(--border));
   border-radius: 6px; background: var(--vscode-editorWidget-background, var(--paper));

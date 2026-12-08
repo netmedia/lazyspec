@@ -39,3 +39,18 @@ The extension has no AI of its own. It hands exact source lines to the chat you 
 - **Copy a reference.** **Copy Reference for Claude** puts the same `@path#Lx-Ly` text on the clipboard, and **Copy Relative Markdown Path** copies the file path alone.
 - **Stale references are refused.** If the source changed after you selected, the extension asks you to select again instead of pointing the assistant at the wrong lines.
 - **Edits by assistants.** When an assistant or another extension changes the `.md` file, the visual editor updates from the file. If that conflicts with an unsaved visual edit, nothing is lost: use **netmedia.md: Recover Unapplied Draft…**.
+
+## License
+
+netmedia.md is licensed under the [MIT License](LICENSE).
+
+## Third-party licenses
+
+| Bundled component | License |
+| --- | --- |
+| Mermaid, TipTap, docx, KaTeX | MIT |
+| D3 | ISC / BSD-3-Clause |
+| Reading fonts | OFL-1.1 |
+| ELK | EPL-2.0 |
+
+See [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) for all bundled components and their license texts.

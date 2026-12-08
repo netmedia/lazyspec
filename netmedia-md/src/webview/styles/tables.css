@@ -21,7 +21,7 @@
 
 /* ── table tooling (src/webview/tables): grips, "+" bars, menu ───────────────────────────── */
 
-.md-tbl-ui { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 15; }
+.md-tbl-ui { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: var(--z-handle); }
 .md-tbl-ui button {
   all: unset; box-sizing: border-box; position: absolute; display: grid; place-items: center;
   width: 24px; height: 24px; border-radius: 6px; cursor: pointer;

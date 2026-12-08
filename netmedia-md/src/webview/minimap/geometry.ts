@@ -20,6 +20,16 @@ export interface Leaf {
 /** A non-text area (image, diagram, code background, change), in page px; `left` relative to the column. */
 export interface Box { top: number; left: number; width: number; height: number; kind: BoxKind }
 
+/** Fit the complete drawing inside its measured slot, including diagrams wider than the text column. */
+export function diagramRun(box: Box, s: MiniScale, canvasWidth: number, aspect: number): Run {
+  const slot = boxRun(box, s);
+  const left = Math.max(s.inset, slot.x);
+  const right = Math.min(canvasWidth - s.inset, slot.x + slot.w);
+  const w = Math.max(0, Math.min(right - left, slot.h * aspect));
+  const h = w / aspect;
+  return { ...slot, x: left + (Math.max(0, right - left) - w) / 2, y: slot.y + (slot.h - h) / 2, w, h };
+}
+
 export interface Run { x: number; y: number; w: number; h: number; kind: RunKind }
 
 /** px per page px on each axis, plus the left inset where the text column starts. */
