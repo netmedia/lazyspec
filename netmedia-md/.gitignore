@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.vsix
+!netmedia.md.vsix
+releases/
+.vscode-test/
+test/.compiled-*/

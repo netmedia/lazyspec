@@ -1,0 +1,9 @@
+/* Opt-in lower-left control and scrollable wish list, using the editor's existing popup tokens. */
+.md-wishlist-button { top: auto; bottom: 12px; }
+.md-wishlist-button[hidden] { display: none; }
+.md-wishlist-menu { z-index: 31; width: min(340px, calc(100vw - 16px)); max-height: min(400px, calc(100vh - 72px)); }
+@media print { .md-wishlist-button, .md-wishlist-menu { display: none; } }
+/* Faded until the pointer or focus is on it, like the top row (user, 2026-12-08). */
+.md-wishlist-button { opacity: .28; transition: opacity .18s ease; }
+.md-wishlist-button:is(:hover, :focus-visible, [aria-expanded="true"]) { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .md-wishlist-button { transition: none; } }

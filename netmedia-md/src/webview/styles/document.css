@@ -1,0 +1,76 @@
+/* Document: readable column, body text, vertical rhythm, links, headings. */
+/* ── readable column ──────────────────────────────────────────────────── */
+#editor { --page-gutter: clamp(20px, 5vw, 48px); --page-max-width: calc(var(--measure) + 2 * var(--page-gutter)); box-sizing: border-box; max-width: min(100%, var(--page-max-width)); margin: 0 auto; padding: 56px var(--page-gutter) 40vh; }
+/* Resolve ch with the same font metrics as the document text. */
+#editor, .md-page { font-family: var(--read); font-size: var(--text-size); }
+body[data-page-width="narrow"] { --measure: 40ch; }
+body[data-page-width="full"] { --measure: 100%; }
+body[data-page-width="full"] #editor:not([data-mode="compare"]) { max-width: 100%; }
+body[data-page-width="wide"] #editor:not([data-mode="compare"]) { max-width: min(100%, calc((100% + var(--page-max-width)) / 2)); }
+#editor[data-mode="edit"] { --page-gutter: clamp(40px, 5vw, 48px); }
+body.md-fit-pane #editor[data-mode="edit"] { --page-gutter: 40px; }
+@media (max-width: 640px) { #editor:not([data-mode="edit"]) { padding-top: 28px; } }
+.md-view-settings { position: fixed; z-index: 30; top: 10px; left: 12px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid var(--vscode-widget-border, var(--border)); border-radius: 6px; background: var(--paper); color: var(--fg); font: var(--ui-small)/1 var(--sans); cursor: pointer; }
+/* Keep the icon in the reserved gutter even when the page fills a split pane. */
+.md-view-settings:not(.md-wishlist-button) { box-sizing: border-box; width: 30px; height: 30px; min-height: 30px; left: 4px; padding: 0; justify-content: center; opacity: .6; }
+.md-view-settings:not(.md-wishlist-button):is(:hover, :focus, [aria-expanded="true"]) { opacity: 1; }
+.md-pop.md-width-menu { z-index: 31; box-sizing: border-box; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+/* The fixed header uses the same width calculation and reading font as #editor. */
+.md-top-row { position: fixed; inset: 0 0 auto; z-index: 30; box-sizing: border-box; width: 100%; max-width: inherit; margin-inline: auto; height: 48px; padding: 0 8px; display: flex; align-items: center; gap: 8px; background: var(--paper); }
+.md-top-row > .md-view-settings { position: static; flex: none; width: 32px; height: 32px; min-height: 32px; }
+.md-view-settings:hover { background: var(--subtle); }
+.md-view-settings:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
+.md-view-settings svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+@media print { .md-top-row, .md-view-settings { display: none; } }
+
+/* ── body text ────────────────────────────────────────────────────────── */
+.md-page {
+  font-weight: 400;
+  line-height: var(--leading);
+  letter-spacing: .005em; font-kerning: normal; font-feature-settings: 'kern', 'calt';
+  text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word; hyphens: manual; /* no automatic hyphenation: whole words read faster */
+  /* vertical rhythm: one scale for the whole document, short or long */
+  --flow: .9em;          /* between paragraphs and list blocks */
+  --flow-block: 1.75em;  /* around tables, code, quotes, callouts: they need air on both sides */
+  --flow-section: 2.4em; /* before h1/h2, around rules */
+  --flow-sub: 1.9em;     /* before h3–h6 */
+  --flow-tight: .5em;    /* heading → its first block: proximity says they belong together */
+  --item-gap: .4em;      /* between list items */
+}
+/* mdEditor.extraSpacing: wider letter and word spacing (British Dyslexia Association style guide); code keeps its grid */
+body.md-extra-spacing .md-page { letter-spacing: .05em; word-spacing: .16em; }
+body.md-extra-spacing .md-page :is(pre, code, kbd) { letter-spacing: 0; word-spacing: 0; }
+.md-page .ProseMirror { outline: none; min-height: 50vh; white-space: pre-wrap; } /* PM's break-spaces pushes spaces onto the next line */
+.md-page .md-softbreak { white-space: normal; } /* soft line break of hard-wrapped source: wraps like a space (decorations.ts) */
+.md-page p { margin: 0; text-wrap: pretty; } /* pretty: no one-word last lines */
+.md-page strong { font-weight: 700; }
+.md-page s { color: var(--muted); }
+.md-page ::selection { background: var(--vscode-editor-selectionBackground); }
+
+/* flow — specificity is ordered on purpose: general < block neighbours < headings */
+.md-page .ProseMirror > * + * { margin-top: var(--flow); }
+.md-page .ProseMirror > :where(.tableWrapper, pre, blockquote) { margin-top: var(--flow-block); }
+.md-page .ProseMirror > :where(.tableWrapper, pre, blockquote) + * { margin-top: var(--flow-block); }
+.md-page .ProseMirror > :is(h1, h2) { margin-top: var(--flow-section); }
+.md-page .ProseMirror > :is(h3, h4, h5, h6) { margin-top: var(--flow-sub); }
+.md-page .ProseMirror > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: var(--flow-tight); }
+.md-page .ProseMirror > :first-child { margin-top: 0 !important; }
+
+.md-page a {
+  color: var(--link); cursor: pointer;
+  /* a solid underline says "link" (the colour alone is close to body text in brightness) */
+  text-decoration: underline; text-decoration-thickness: max(1.5px, .09em); text-underline-offset: .18em;
+  text-decoration-color: currentColor; text-decoration-skip-ink: auto;
+  transition: text-decoration-thickness .12s;
+}
+.md-page a:hover { text-decoration-thickness: max(2.5px, .14em); }
+
+/* ── headings (GitHub rhythm, rule under h1/h2) ───────────────────────── */
+.md-page :is(h1, h2, h3, h4, h5, h6) { font-family: var(--read); color: var(--fg); margin: 0; text-wrap: balance; hyphens: manual; }
+.md-page h1 { font-size: 2em;    line-height: 1.2;  font-weight: 700; letter-spacing: -.015em; padding-bottom: .3em; border-bottom: 1px solid var(--border-muted); }
+.md-page h2 { font-size: 1.5em;  line-height: 1.25; font-weight: 700; letter-spacing: -.01em;  padding-bottom: .3em; border-bottom: 1px solid var(--border-muted); }
+.md-page h3 { font-size: 1.25em; line-height: 1.3;  font-weight: 700; }
+.md-page h4 { font-size: 1.05em; line-height: 1.4;  font-weight: 700; }
+.md-page h5 { font-size: .95em;  line-height: 1.4;  font-weight: 700; }
+.md-page h6 { font-size: .9em;   line-height: 1.4;  font-weight: 700; color: var(--muted); }

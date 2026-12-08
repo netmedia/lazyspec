@@ -1,0 +1,20 @@
+/* Backlinks footer, heading copy-link button, footnote popover. Display-only chrome. */
+.md-backlinks { max-width: var(--measure); margin: 64px auto 48px; padding: 24px 0 0; border-top: 1px solid var(--border-muted); font-family: var(--sans); }
+.md-backlinks[hidden] { display: none; }
+.md-bl-label { margin: 0 0 8px; font: 600 var(--ui-text)/1.4 var(--sans); color: var(--ui-muted); }
+.md-bl-row { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 44px; padding: 8px 10px; margin: 0 -10px; border: 0; border-radius: 8px; background: transparent; text-align: left; font: inherit; color: var(--fg); cursor: pointer; }
+.md-bl-row:hover { background: var(--subtle); }
+.md-bl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.md-bl-title { font: 500 var(--ui-text)/1.4 var(--sans); color: var(--fg); }
+.md-bl-path { font: var(--ui-small)/1.4 var(--sans); color: var(--ui-muted); }
+.md-bl-snip { font: 14px/1.5 var(--sans); color: var(--ui-muted); overflow-wrap: anywhere; }
+
+.md-hlink { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -6px 0 -6px 4px; padding: 0; vertical-align: middle; border: 0; border-radius: 6px; background: transparent; color: var(--ui-muted); cursor: pointer; opacity: 0; user-select: none; }
+.md-hlink svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.md-page :is(h1, h2, h3, h4, h5, h6):hover .md-hlink, .md-hlink:focus-visible { opacity: 1; }
+.md-hlink:hover { color: var(--link); background: var(--subtle); }
+.md-hlink:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.md-fn-pop { position: fixed; max-width: min(420px, calc(100vw - 16px)); padding: 10px 12px; font: var(--ui-text)/1.45 var(--sans); overflow-wrap: anywhere; pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) { .md-hlink { transition: opacity .12s; } }

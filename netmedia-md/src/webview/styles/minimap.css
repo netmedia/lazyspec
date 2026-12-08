@@ -1,0 +1,27 @@
+/* Document minimap (webview/minimap): VS Code's minimap look and slider, at the right edge left of the change ruler. */
+body { --md-minimap-width: clamp(48px, 10vw, 120px); }
+body.md-minimap-on { --md-minimap-room: var(--md-minimap-width); padding-right: var(--md-minimap-room); }
+body.md-minimap-on:has(> .md-change-ruler) { --md-minimap-room: calc(var(--md-minimap-width) + 19px); }
+.md-minimap {
+  position: fixed; z-index: 20; inset: 0 0 0 auto; width: var(--md-minimap-width); overflow: hidden;
+  background: var(--vscode-minimap-background, transparent); cursor: default; touch-action: none; user-select: none;
+}
+body:has(> .md-change-ruler) .md-minimap { right: 19px; }
+.md-minimap[hidden] { display: none; }
+.md-minimap-content { position: absolute; inset: 0 0 auto; will-change: transform; pointer-events: none; }
+.md-minimap-tile { position: absolute; left: 0; width: 100%; }
+.md-minimap-probe { position: absolute; width: 0; height: 0; overflow: hidden; }
+.md-minimap-slider {
+  position: absolute; top: 0; left: 0; right: 0; will-change: transform; opacity: 0; transition: opacity .1s linear;
+  background: var(--vscode-minimapSlider-background, rgb(121 121 121 / .2));
+}
+.md-minimap:hover .md-minimap-slider, .md-minimap-active .md-minimap-slider { opacity: 1; }
+.md-minimap-slider:hover { background: var(--vscode-minimapSlider-hoverBackground, rgb(100 100 100 / .35)); }
+.md-minimap-active .md-minimap-slider { background: var(--vscode-minimapSlider-activeBackground, rgb(191 191 191 / .2)); }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-minimap-slider { outline: 1px solid var(--vscode-contrastBorder, currentColor); outline-offset: -1px; }
+/* The fixed header and docked outline stop at the minimap. */
+body.md-minimap-on .md-top-row { right: var(--md-minimap-room); width: auto; }
+body.md-minimap-on .md-outline:not(.md-outline-pop) { right: calc(24px + var(--md-minimap-room)); }
+body.md-minimap-on .md-outline-pop { right: calc(12px + var(--md-minimap-room)); }
+@media (prefers-reduced-motion: reduce) { .md-minimap-slider { transition: none; } }
+@media print { .md-minimap { display: none !important; } body.md-minimap-on { padding-right: 0; --md-minimap-room: 0px; } }

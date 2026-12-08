@@ -1,0 +1,875 @@
+{
+  "name": "md",
+  "displayName": "netmedia.md",
+  "description": "Edit Markdown as a document, build Mermaid flowcharts visually, and compare revisions in VS Code.",
+  "version": "1.5.21",
+  "icon": "icon.png",
+  "publisher": "netmedia",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "markdown",
+    "wysiwyg",
+    "mermaid",
+    "flowchart",
+    "documentation"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "mdEditor.word",
+        "displayName": "Visual Markdown",
+        "selector": [
+          {
+            "filenamePattern": "*.md"
+          },
+          {
+            "filenamePattern": "*.markdown"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "mdEditor.sendSelectionToAi",
+        "title": "Send Selection to AI Chat",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.copyClaudeReference",
+        "title": "Copy Reference for Claude",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.changes.pickSource",
+        "title": "Choose Changes Source…",
+        "category": "netmedia.md",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "mdEditor.changes.previous",
+        "title": "Previous Change",
+        "category": "netmedia.md",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "mdEditor.changes.next",
+        "title": "Next Change",
+        "category": "netmedia.md",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "mdEditor.changes.sideBySide",
+        "title": "Compare Changes Side by Side",
+        "category": "netmedia.md",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "mdEditor.changes.hide",
+        "title": "Hide Changes",
+        "category": "netmedia.md",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "mdEditor.changes.show",
+        "title": "Show Changes",
+        "category": "netmedia.md",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "mdEditor.compare",
+        "title": "Compare in netmedia.md",
+        "category": "netmedia.md",
+        "icon": {
+          "light": "icons/toolbar-light.svg",
+          "dark": "icons/toolbar-dark.svg"
+        }
+      },
+      {
+        "command": "mdEditor.recoverDraft",
+        "title": "Recover Unapplied Draft…",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.showSource",
+        "title": "Show Markdown Source Beside",
+        "category": "netmedia.md",
+        "icon": {
+          "light": "icons/toolbar-light.svg",
+          "dark": "icons/toolbar-dark.svg"
+        }
+      },
+      {
+        "command": "mdEditor.toggleView",
+        "title": "Toggle netmedia.md / Text",
+        "category": "netmedia.md",
+        "icon": {
+          "light": "icons/toolbar-light.svg",
+          "dark": "icons/toolbar-dark.svg"
+        }
+      },
+      {
+        "command": "mdEditor.cleanUnusedImages",
+        "title": "Clean Up Unused Images…",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.copyRichText",
+        "title": "Copy Page as Rich Text",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.copyMarkdown",
+        "title": "Copy Page as Markdown",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.copyRelativePath",
+        "title": "Copy Relative Markdown Path",
+        "category": "netmedia.md",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "mdEditor.textSizePick",
+        "title": "Text Size…",
+        "category": "netmedia.md",
+        "icon": "$(case-sensitive)"
+      },
+      {
+        "command": "mdEditor.textSizeLarger",
+        "title": "Larger Text",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.textSizeSmaller",
+        "title": "Smaller Text",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.textSizeReset",
+        "title": "Reset Text Size",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.exportPdf",
+        "title": "Export Page as PDF…",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.exportWord",
+        "title": "Export to Word (.docx)…",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.openGoogleDocs",
+        "title": "Export for Google Docs (Formatted Copy)…",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.openGoogleMarkdown",
+        "title": "Export for Google Docs (Markdown)…",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.find",
+        "title": "Find in Visual Markdown",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.toggleReadingMode",
+        "title": "Toggle Reading Mode",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.backToReadingPosition",
+        "title": "Back to Reading Position",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.openWishlist",
+        "title": "Wishlist…",
+        "category": "netmedia.md"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "mdEditor.sendSelectionToAi",
+          "when": "activeCustomEditorId == mdEditor.word",
+          "group": "navigation"
+        },
+        {
+          "command": "mdEditor.copyClaudeReference",
+          "when": "activeCustomEditorId == mdEditor.word",
+          "group": "navigation"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "mdEditor.sendSelectionToAi",
+          "when": "webviewId == mdEditor.word",
+          "group": "navigation"
+        },
+        {
+          "command": "mdEditor.copyClaudeReference",
+          "when": "webviewId == mdEditor.word",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "mdEditor.changes.pickSource",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled && mdEditor.hasChanges",
+          "group": "navigation@10"
+        },
+        {
+          "command": "mdEditor.changes.previous",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled && mdEditor.hasChanges",
+          "group": "navigation@11"
+        },
+        {
+          "command": "mdEditor.changes.next",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled && mdEditor.hasChanges",
+          "group": "navigation@12"
+        },
+        {
+          "command": "mdEditor.changes.sideBySide",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled && mdEditor.hasChanges",
+          "group": "navigation@13"
+        },
+        {
+          "command": "mdEditor.changes.hide",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled",
+          "group": "navigation@14"
+        },
+        {
+          "command": "mdEditor.changes.show",
+          "when": "activeCustomEditorId == mdEditor.word && !mdEditor.changesEnabled",
+          "group": "navigation@14"
+        },
+        {
+          "command": "mdEditor.compare",
+          "when": "isInDiffEditor && resourceLangId == markdown",
+          "group": "navigation@-100"
+        },
+        {
+          "command": "mdEditor.showSource",
+          "when": "activeCustomEditorId == mdEditor.word",
+          "group": "navigation@-100"
+        },
+        {
+          "command": "mdEditor.copyRelativePath",
+          "when": "activeCustomEditorId == mdEditor.word",
+          "group": "navigation@-99"
+        },
+        {
+          "command": "mdEditor.textSizePick",
+          "when": "activeCustomEditorId == mdEditor.word",
+          "group": "navigation@-98"
+        },
+        {
+          "submenu": "mdEditor.exports",
+          "when": "activeCustomEditorId == mdEditor.word",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdEditor.toggleView",
+          "when": "!isInDiffEditor && !activeCustomEditorId && resourceLangId == markdown || activeCustomEditorId && activeCustomEditorId != mdEditor.word && resourceExtname =~ /^\\.(md|markdown)$/i",
+          "group": "navigation@-100"
+        }
+      ],
+      "mdEditor.exports": [
+        {
+          "command": "mdEditor.exportPdf",
+          "group": "1_local@0"
+        },
+        {
+          "command": "mdEditor.exportWord",
+          "group": "1_local@1"
+        },
+        {
+          "command": "mdEditor.openGoogleDocs",
+          "group": "2_google@2"
+        },
+        {
+          "command": "mdEditor.openGoogleMarkdown",
+          "group": "2_google@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "mdEditor.sendSelectionToAi",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.copyClaudeReference",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.changes.pickSource",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+        },
+        {
+          "command": "mdEditor.changes.previous",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+        },
+        {
+          "command": "mdEditor.changes.next",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+        },
+        {
+          "command": "mdEditor.changes.sideBySide",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+        },
+        {
+          "command": "mdEditor.changes.hide",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+        },
+        {
+          "command": "mdEditor.changes.show",
+          "when": "activeCustomEditorId == mdEditor.word && !mdEditor.changesEnabled"
+        },
+        {
+          "command": "mdEditor.textSizePick",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.textSizeLarger",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.textSizeSmaller",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.textSizeReset",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.copyRelativePath",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.toggleReadingMode",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.backToReadingPosition",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.cleanUnusedImages",
+          "when": "isWorkspaceTrusted"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mdEditor.copyClaudeReference",
+        "key": "alt+k",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
+      {
+        "command": "mdEditor.changes.previous",
+        "key": "shift+alt+f5",
+        "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+      },
+      {
+        "command": "mdEditor.changes.next",
+        "key": "alt+f5",
+        "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+      },
+      {
+        "command": "mdEditor.showSource",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m",
+        "when": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.toggleView",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m",
+        "when": "editorLangId == markdown && !activeCustomEditorId"
+      },
+      {
+        "command": "mdEditor.copyRichText",
+        "key": "ctrl+alt+c",
+        "mac": "cmd+alt+c",
+        "when": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.find",
+        "key": "ctrl+f",
+        "mac": "cmd+f",
+        "when": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.toggleReadingMode",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "activeCustomEditorId == mdEditor.word"
+      }
+    ],
+    "colors": [
+      {
+        "id": "mdEditor.documentForeground",
+        "description": "Text color in Visual Markdown and rendered comparisons when using VS Code theme colors.",
+        "defaults": {
+          "light": "editor.foreground",
+          "dark": "editor.foreground",
+          "highContrast": "editor.foreground",
+          "highContrastLight": "editor.foreground"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "netmedia.md",
+      "properties": {
+        "mdEditor.aiChat": {
+          "type": "string",
+          "enum": [
+            "claude-code",
+            "copilot",
+            "clipboard"
+          ],
+          "default": "claude-code",
+          "scope": "application",
+          "description": "Destination for source-line references sent from a Word View selection. Claude Code and Copilot insert the reference directly; Clipboard copies it without opening a chat."
+        },
+        "mdEditor.blame.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Show Git authorship for the current Markdown block in Word View."
+        },
+        "mdEditor.blame.hoverDelay": {
+          "type": "number",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 30,
+          "scope": "application",
+          "description": "Seconds the pointer must rest on a Markdown block or selection before its Git authorship appears."
+        },
+        "mdEditor.trackChanges.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show changes inside Word View (experimental)"
+        },
+        "mdEditor.trackChanges.source": {
+          "type": "string",
+          "default": "head",
+          "enum": [
+            "save",
+            "staged",
+            "head"
+          ],
+          "description": "Default base for tracking changes in Word View."
+        },
+        "mdEditor.wishlist.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "markdownDescription": "Show the development wishlist in Visual Markdown. Wishes are saved in `~/.wishlist/md/` and are kept when this setting is disabled."
+        },
+        "mdEditor.gitChangesOpenIn": {
+          "type": "string",
+          "scope": "resource",
+          "default": "document",
+          "enum": [
+            "document",
+            "compare",
+            "source"
+          ],
+          "enumDescriptions": [
+            "Open the editable Word View with inline changes.",
+            "Open the rendered side-by-side comparison.",
+            "Keep the native VS Code source diff."
+          ],
+          "description": "Where to open Markdown changes from Git.",
+          "order": 22
+        },
+        "mdEditor.compare.gitByDefault": {
+          "type": "boolean",
+          "default": true,
+          "deprecationMessage": "Use mdEditor.gitChangesOpenIn instead. An existing false value opens the native source diff unless the new preference is set."
+        },
+        "mdEditor.compare.autoJumpToFirstChange": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically jump to the first rendered difference when a comparison opens.",
+          "order": 23
+        },
+        "mdEditor.openByDefault": {
+          "type": "boolean",
+          "default": false,
+          "description": "Use netmedia.md as the default for .md files when no user-level *.md editor association is set.",
+          "order": 20
+        },
+        "mdEditor.assetsFolder": {
+          "type": "string",
+          "default": "assets",
+          "description": "Folder, relative to the document, where pasted or dropped images are saved.",
+          "order": 21
+        },
+        "mdEditor.font": {
+          "type": "string",
+          "default": "atkinson",
+          "enum": [
+            "atkinson",
+            "lexend",
+            "inter",
+            "andika",
+            "system",
+            "editor"
+          ],
+          "enumItemLabels": [
+            "Atkinson Hyperlegible Next",
+            "Lexend",
+            "Inter",
+            "Andika",
+            "System font",
+            "Editor font"
+          ],
+          "enumDescriptions": [
+            "Default. Braille Institute font: every look-alike letter is distinct (I l 1, O 0).",
+            "Designed to reduce visual stress; wide letterforms, helpful with dyslexia.",
+            "Clear screen sans with a tall x-height; familiar from developer tools.",
+            "SIL literacy font: simple, unambiguous letter shapes.",
+            "The operating system's UI font.",
+            "Your editor.fontFamily (monospace)."
+          ],
+          "markdownDescription": "Reading font for the netmedia.md editor. All are bundled; nothing is downloaded.",
+          "order": 1
+        },
+        "mdEditor.textSize": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 40,
+          "markdownDescription": "Body text size in px. `0` follows `#editor.fontSize#` (× 1.2, never below 17).",
+          "order": 2
+        },
+        "mdEditor.lineSpacing": {
+          "type": "string",
+          "default": "comfortable",
+          "enum": [
+            "compact",
+            "comfortable",
+            "relaxed"
+          ],
+          "enumDescriptions": [
+            "Line height 1.5",
+            "Line height 1.7 (default)",
+            "Line height 1.9"
+          ],
+          "markdownDescription": "Space between lines of text.",
+          "order": 3
+        },
+        "mdEditor.pageWidth": {
+          "type": "string",
+          "scope": "application",
+          "default": "normal",
+          "enum": [
+            "narrow",
+            "normal",
+            "wide",
+            "full"
+          ],
+          "enumDescriptions": [
+            "Shorter lines for easier tracking",
+            "A comfortable line length for long reading (default)",
+            "Halfway between Standard and Full within the editor pane",
+            "The whole editor width (the outline becomes a button)"
+          ],
+          "markdownDescription": "Width of the text column.",
+          "order": 4
+        },
+        "mdEditor.readingMode": {
+          "type": "boolean",
+          "scope": "application",
+          "default": false,
+          "description": "Open Word View in read-only Reading Mode."
+        },
+        "mdEditor.paragraphFocus": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "description": "Highlight the current paragraph in Word View."
+        },
+        "mdEditor.uiSize": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 28,
+          "markdownDescription": "Text size in px for menus and Properties. The Outline uses a smaller size. `0` follows VS Code's UI font size.",
+          "order": 5
+        },
+        "mdEditor.diagramWidth": {
+          "type": "string",
+          "default": "expanded",
+          "enum": [
+            "expanded",
+            "text"
+          ],
+          "enumItemLabels": [
+            "Expanded",
+            "Text column"
+          ],
+          "markdownDescription": "Let landscape Mermaid diagrams use spare space beside the text, or fit every diagram to the text column.",
+          "order": 4.1
+        },
+        "mdEditor.diagramViewer": {
+          "type": "string",
+          "default": "classic",
+          "enum": [
+            "classic",
+            "next"
+          ],
+          "enumItemLabels": [
+            "Classic",
+            "Next viewer"
+          ],
+          "enumDescriptions": [
+            "A fitted picture in the page; Zoom opens the full viewer",
+            "Map-like: drag pans a zoomed diagram, scrolling moves the page (⌘/Ctrl+scroll zooms), a minimap shows where you are"
+          ],
+          "markdownDescription": "How Mermaid diagrams behave inside the page.",
+          "order": 4.2
+        },
+        "mdEditor.diagramMotion": {
+          "type": "string",
+          "default": "authored",
+          "enum": [
+            "authored",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Links that ask for it (`e1@{ animation: slow }`) flow on screen",
+            "Every link is drawn still"
+          ],
+          "markdownDescription": "Animated Mermaid links. Print, PDF export and the system's reduced-motion setting always draw them still.",
+          "order": 4.3
+        },
+        "mdEditor.diagramEditor": {
+          "type": "string",
+          "default": "tab",
+          "enum": [
+            "tab",
+            "inline"
+          ],
+          "enumDescriptions": [
+            "Super Edit: the diagram opens in its own editor tab (maximize, split or move it); edits go into the same block",
+            "The editor stays inside the diagram's block (Open in tab, or F, moves it to a tab)"
+          ],
+          "markdownDescription": "Where **Edit diagram** opens.",
+          "order": 4.4
+        },
+        "mdEditor.diagramStyle": {
+          "type": "string",
+          "default": "report",
+          "enum": [
+            "report",
+            "blueprint"
+          ],
+          "enumItemLabels": [
+            "Report Figure",
+            "Blueprint"
+          ],
+          "enumDescriptions": [
+            "Flat shapes, restrained accents and clear labels for everyday documentation.",
+            "Cool blue surfaces, stronger outlines and squared corners for architecture diagrams."
+          ],
+          "markdownDescription": "How Mermaid diagrams look in netmedia.md and the diagram designer. Follows the editor's light or dark theme. Print and high contrast use their own palettes.",
+          "order": 4.5
+        },
+        "mdEditor.outline": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "button",
+            "off"
+          ],
+          "enumDescriptions": [
+            "The button opens a panel beside the text when there is room",
+            "The button always opens a popover",
+            "No outline"
+          ],
+          "markdownDescription": "Heading outline for documents with 3 or more headings.",
+          "order": 6
+        },
+        "mdEditor.minimap": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Document minimap at the right edge, like the editor minimap: drag the slider or click to move through the document.",
+          "order": 6
+        },
+        "mdEditor.codeFont": {
+          "type": "string",
+          "default": "editor",
+          "enum": [
+            "editor",
+            "atkinsonMono"
+          ],
+          "enumItemLabels": [
+            "Editor font",
+            "Atkinson Hyperlegible Mono"
+          ],
+          "markdownDescription": "Font for code blocks and inline code.",
+          "order": 7
+        },
+        "mdEditor.extraSpacing": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Wider letter and word spacing for easier reading (British Dyslexia Association style guide). Code keeps its spacing.",
+          "order": 8
+        },
+        "mdEditor.spellcheck": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Underline spelling mistakes while you type.",
+          "order": 9
+        },
+        "mdEditor.colors": {
+          "type": "string",
+          "default": "theme",
+          "enum": [
+            "github",
+            "theme"
+          ],
+          "enumDescriptions": [
+            "GitHub's markdown palette, light or dark with the theme type (contrast checked ≥ 4.5:1)",
+            "The current VS Code theme's editor colours (default)"
+          ],
+          "markdownDescription": "Colour palette of the netmedia.md editor.",
+          "order": 10
+        },
+        "mdEditor.codeColors": {
+          "type": "string",
+          "default": "github",
+          "enum": [
+            "github",
+            "modus",
+            "vscode"
+          ],
+          "enumItemLabels": [
+            "GitHub",
+            "Modus (high contrast)",
+            "VS Code Dark+ / Light+"
+          ],
+          "enumDescriptions": [
+            "GitHub's syntax colours (default).",
+            "Modus by Protesilaos Stavrou: every colour at least 7:1 (WCAG AAA).",
+            "VS Code's default theme colours. Note: in light themes its teal for types is 4.3:1, just under 4.5:1."
+          ],
+          "markdownDescription": "Syntax colours in code blocks. Light or dark follows the VS Code theme.",
+          "order": 11
+        },
+        "mdEditor.codeLineNumbers": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Show line numbers in code blocks (hidden while `#mdEditor.codeWrap#` is on).",
+          "order": 12
+        },
+        "mdEditor.codeWrap": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Wrap long code lines instead of scrolling sideways.",
+          "order": 13
+        },
+        "mdEditor.remoteImages": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Allow HTTPS images in trusted Markdown workspaces and their PDF exports. Reopen the visual editor after changing this setting."
+        }
+      }
+    },
+    "submenus": [
+      {
+        "id": "mdEditor.exports",
+        "label": "Export",
+        "icon": "$(export)"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mts",
+    "watch": "node esbuild.mts --watch",
+    "typecheck": "tsc --noEmit",
+    "benchmark:long-document": "npm run build && node test/development/longDocumentBenchmark.mts",
+    "test": "vitest run",
+    "test:integration": "npm run build && node test/integration/run.mts",
+    "test:release": "node test/integration/run.mts",
+    "package": "npm run build && node release.mts"
+  },
+  "devDependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/lexend": "5.3.0",
+    "@fontsource/andika": "5.3.0",
+    "@tiptap/core": "3.35.0",
+    "@tiptap/extension-bubble-menu": "3.35.0",
+    "@tiptap/extension-code": "3.35.0",
+    "@tiptap/extension-code-block-lowlight": "3.35.0",
+    "@tiptap/extension-image": "3.35.0",
+    "@tiptap/extension-list": "3.35.0",
+    "@tiptap/extension-table": "3.35.0",
+    "@tiptap/extensions": "3.35.0",
+    "@tiptap/markdown": "3.35.0",
+    "@tiptap/pm": "3.35.0",
+    "@tiptap/starter-kit": "3.35.0",
+    "@tiptap/suggestion": "3.35.0",
+    "@types/mocha": "^10.0.0",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-electron": "^2.5.0",
+    "@vscode/vsce": "4.1.1",
+    "d3-shape": "3.2.1",
+    "docx": "9.16.0",
+    "esbuild": "0.28.2",
+    "jsdom": "^26.0.0",
+    "lowlight": "3.3.0",
+    "mermaid": "12.3.0",
+    "mocha": "12.0.3",
+    "playwright-core": "1.64.1",
+    "typescript": "^5.8.0",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.11"
+    },
+    "mocha": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.11"
+    }
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Markdown editing is available. Changing image files, cleaning up assets, and loading remote images and Git track changes require trust.",
+      "restrictedConfigurations": [
+        "mdEditor.assetsFolder",
+        "mdEditor.openByDefault",
+        "mdEditor.remoteImages"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Image management, formatted exports and Git track changes require local filesystem assets."
+    }
+  }
+}

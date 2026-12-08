@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>netmedia.md dev harness</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  #bar { position: fixed; top: 6px; right: 8px; z-index: 50; display: flex; gap: 6px; font: 12px sans-serif; }
+  #bar button { font: inherit; }
+  #log { position: fixed; bottom: 0; left: 0; right: 0; max-height: 90px; overflow: auto; margin: 0; padding: 4px 8px; font: 11px monospace; background: #0008; color: #fff; z-index: 40; }
+</style></head>
+<body>
+<div id="bar"><button id="theme">light/dark</button></div>
+<div id="editor" data-mermaid="../../dist/mermaid.js" data-fonts="../../dist/fonts"></div>
+<pre id="log"></pre>
+<script src="../../dist/devHarness.js"></script>
+<script src="../../dist/webview.js"></script>
+</body></html>

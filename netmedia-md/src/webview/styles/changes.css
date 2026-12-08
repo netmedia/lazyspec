@@ -1,0 +1,199 @@
+/* Theme-aware, display-only change decorations, overview rail and current-change card. */
+[data-kind="added"].md-change-block {
+  --change-color: var(--vscode-gitDecoration-addedResourceForeground, var(--tip)); --change-glyph: '+';
+}
+[data-kind="removed"].md-change-block {
+  --change-color: var(--vscode-gitDecoration-deletedResourceForeground, var(--caution)); --change-glyph: '−';
+}
+[data-kind="changed"].md-change-block {
+  --change-color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--accent)); --change-glyph: '~';
+}
+[data-kind="moved"].md-change-block {
+  --change-color: var(--important); --change-glyph: '↕';
+}
+.md-change-inserted {
+  background: var(--vscode-diffEditor-insertedTextBackground, color-mix(in srgb, var(--tip) 18%, transparent));
+}
+/* Inserted words carry only the green fill (user, 2026-12-08); high contrast keeps the underline because it has no fill. */
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted { text-decoration: underline; text-underline-offset: .16em; }
+.md-change-removed, .md-change-deletion {
+  background: var(--vscode-diffEditor-removedTextBackground, color-mix(in srgb, var(--caution) 18%, transparent));
+  text-decoration: line-through;
+}
+/* Changed blocks look like unchanged ones (user, 2026-12-07): the coloured words and the ruler markers carry the change. */
+.md-change-block { position: relative; }
+.md-change-history { user-select: none; -webkit-user-select: none; cursor: default; }
+.md-change-deletion { padding: 4px 8px; }
+/* Carry the removed strike into lists, table cells and scrollable code blocks. */
+.md-change-deletion, .md-change-deletion :is(p, h1, h2, h3, h4, h5, h6, li, td, th, pre, code, .md-details-summary) {
+  text-decoration-line: line-through; text-decoration-color: var(--change-color);
+}
+.md-change-deletion img { max-width: 100%; opacity: .55; }
+.md-change-ghost {
+  display: block; color: var(--important); border-top: 1px dashed currentColor;
+  font: var(--ui-small)/1 var(--mono);
+}
+.md-change-button {
+  font: var(--ui-small)/1.4 var(--sans); color: var(--fg); background: var(--paper);
+  border: 1px solid var(--vscode-widget-border, var(--border)); border-radius: 4px; padding: 4px 8px; cursor: pointer;
+}
+.md-change-button:disabled { opacity: .5; cursor: default; }
+.md-change-button:not(:disabled):hover { background: var(--subtle); }
+.md-change-ruler {
+  position: fixed; z-index: 25; inset: 0 3px 0 auto; width: 16px;
+  border-inline-start: 1px solid var(--vscode-panel-border, var(--border));
+}
+.md-change-thumb {
+  position: absolute; inset-inline: 0; background: var(--vscode-scrollbarSlider-background, color-mix(in srgb, var(--fg) 12%, transparent));
+  pointer-events: none;
+}
+.md-change-marker {
+  position: absolute; top: 0; inset-inline: 2px; height: 4px; padding: 0;
+  border: none; border-radius: 1px; cursor: pointer;
+  --change-added: var(--vscode-gitDecoration-addedResourceForeground, var(--tip));
+  --change-removed: var(--vscode-gitDecoration-deletedResourceForeground, var(--caution));
+}
+.md-change-marker[data-tone="added"] { background: var(--change-added); }
+.md-change-marker[data-tone="removed"] { background: var(--change-removed); }
+.md-change-marker[data-tone="moved"] { background: var(--important); }
+.md-change-marker[aria-current] {
+  height: 8px; outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; z-index: 1;
+}
+.md-change-tooltip {
+  display: none; position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+  min-width: max-content; max-width: 240px; padding: 6px 10px; text-align: left;
+  color: var(--fg); background: var(--paper); border: 1px solid var(--border); border-radius: 4px;
+  pointer-events: none; font: var(--ui-small)/1.5 var(--sans);
+}
+.md-change-tooltip span { display: block; }
+.md-change-marker:is(:hover, :focus-visible) { z-index: 2; }
+.md-change-marker:is(:hover, :focus-visible) .md-change-tooltip { display: block; }
+.md-change-card.md-pop {
+  position: fixed; z-index: 35; width: min(280px, calc(100vw - 40px)); box-sizing: border-box;
+  padding: 12px; display: grid; gap: 8px; color: var(--fg); font: var(--ui-small)/1.4 var(--sans);
+  max-height: calc(100vh - 16px); overflow: auto;
+}
+.md-change-close {
+  position: absolute; top: 4px; right: 4px; width: 24px; height: 24px;
+  display: grid; place-items: center; padding: 0; border: none; border-radius: 4px;
+  color: inherit; background: transparent; font: 18px/1 var(--sans); cursor: pointer;
+}
+.md-change-close:hover { background: var(--subtle); }
+.md-change-close:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); }
+.md-change-card:has(> .md-change-close) > strong, .md-blame-annotation > .md-blame-line:first-child { padding-inline-end: 24px; }
+.md-change-description { color: var(--ui-muted); overflow-wrap: anywhere; }
+.md-change-author { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.md-change-avatar {
+  display: grid; place-items: center; flex: 0 0 30px; height: 30px;
+  background: var(--subtle); border: 1px solid var(--border); border-radius: 50%; font-weight: 600;
+}
+.md-change-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.md-change-button:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+.md-change-marker:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-inserted, .md-change-removed, .md-change-deletion) {
+  background: transparent; outline: 1px solid currentColor;
+}
+@media (prefers-reduced-motion: reduce) {
+  .md-change-card, .md-change-marker { animation: none; transition: none; }
+}
+@media print { .md-change-ruler, .md-change-card, .md-change-deletion, .md-change-ghost, .md-change-removed { display: none !important; } .md-change-block { box-shadow: none; } .md-change-block::before { display: none; } .md-change-inserted { background: none; text-decoration: none; } }
+
+.md-change-link { text-decoration: underline dotted var(--accent); text-underline-offset: .2em; }
+.md-change-image-pair { display: inline-flex; gap: 8px; max-width: 48%; margin-inline-end: 8px; align-items: center; vertical-align: middle; }
+.md-change-image-old { display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.md-change-image-arrow { color: var(--ui-muted); }
+.md-change-image-old img { max-width: 100%; opacity: .55; }
+.md-change-properties { margin: 0 0 1em; font: var(--ui-small)/1.6 var(--sans); }
+.md-change-property { padding-inline: 8px; margin-block: 4px; overflow-wrap: anywhere; }
+li.md-change-ghost, li.md-change-container { list-style: none; }
+li.md-change-ghost { margin-block: 4px; }
+.md-change-block[data-kind="moved"] { background: color-mix(in srgb, var(--important) 12%, transparent); }
+.md-change-code-removed { white-space: pre-wrap; }
+.md-change-code-removed::before { content: '− '; color: var(--caution); }
+@media print { .md-change-properties { display: none !important; } .md-change-link { text-decoration: none; } }
+/* Keep native table columns, list numbering and code headers intact. */
+.md-change-block:is(tr, li, pre, span)::before { content: none; }
+.md-page pre.md-change-block[data-lang]::before {
+  content: attr(data-lang); right: auto; left: 18px; top: 15px;
+  font: 600 var(--ui-small)/1 var(--sans); color: var(--ui-muted);
+}
+.md-page pre.md-change-block .md-lines { display: none !important; }
+body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 18px; }
+.md-page ol > li.md-change-block::before { content: counter(list-item) '.'; color: var(--ui-muted); font: inherit; font-weight: 700; }
+.md-page ol ol > li.md-change-block::before { content: counter(list-item, lower-alpha) '.'; }
+.md-page ol ol ol > li.md-change-block::before { content: counter(list-item, lower-roman) '.'; }
+.md-page ul:not([data-type=taskList]) > li.md-change-block::before { content: ''; }
+.md-page :is(ol, ul) > :is(li.md-change-ghost, li.md-change-container) { display: block; }
+.md-page :is(ol, ul) > :is(li.md-change-ghost, li.md-change-container)::before { content: none; }
+.md-page tr.md-change-block[data-kind="added"] > :is(td, th) { background: color-mix(in srgb, var(--tip) 12%, var(--paper)); }
+.md-change-code-removed { display: block; white-space: pre; }
+.md-change-code-plus { color: var(--tip); }
+.md-change-removed:not(.md-change-code-removed):not(.md-change-image-old) { margin-inline-end: .2em; }
+@media print { .md-change-code-plus, .md-change-removed-word { display: none; } }
+
+@media print { .md-change-image-pair { display: none !important; } }
+
+/* Body-level overlay: no document styling, layout, or clipboard participation. */
+.md-blame-annotation {
+  position: fixed; z-index: 34; box-sizing: border-box; width: max-content; max-width: 360px;
+  padding: 8px 10px; display: grid; gap: 4px; overflow: hidden; visibility: hidden; user-select: none;
+  color: var(--vscode-editorHoverWidget-foreground, var(--fg));
+  background: var(--vscode-editorHoverWidget-background, var(--paper));
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--border));
+  border-radius: 5px; box-shadow: 0 2px 8px var(--vscode-widget-shadow, #0002);
+  font: var(--ui-small, 12px)/1.4 var(--sans);
+}
+.md-blame-line { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+.md-blame-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-blame-annotation strong { font-weight: 600; }
+.md-blame-date { color: var(--ui-muted); flex: none; }
+.md-blame-annotation .md-blame-subject { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.md-blame-link {
+  flex: none; padding: 0; border: none; background: transparent; font: inherit;
+  color: var(--vscode-textLink-foreground, var(--link)); text-decoration: underline; cursor: pointer;
+}
+.md-blame-line > .md-blame-link:last-child { margin-inline-start: auto; }
+.md-blame-link:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
+.md-blame-sha { font-family: var(--mono); }
+.md-blame-subject { overflow-wrap: anywhere; }
+.md-blame-commits, .md-blame-commit { display: grid; gap: 4px; }
+.md-blame-commit { border-top: 1px solid var(--border); padding-top: 6px; }
+.md-blame-commit .md-change-button { justify-self: start; }
+@media print { .md-blame-annotation, .md-blame-card { display: none !important; } }
+
+/* The same selector in the document top row and read-only comparison toolbar. */
+.md-change-view-switch { display: inline-flex; margin-inline-start: auto; flex: none; border: 1px solid var(--border); border-radius: 5px; padding: 2px; gap: 2px; font: var(--ui-small)/1.2 var(--sans); }
+.md-change-view-switch[hidden] { display: none; }
+.md-change-view-switch button { background: none; color: var(--ui-muted); border: 1px solid transparent; border-radius: 3px; padding: 5px 7px; white-space: nowrap; font: inherit; cursor: pointer; }
+.md-change-view-switch button[aria-pressed="true"] { background: var(--subtle); color: var(--fg); border-color: var(--border); cursor: default; }
+.md-change-view-switch button:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); }
+.md-top-row > .md-change-view-switch:not([hidden]) + .md-outline-toggle { margin-inline-start: 0; }
+@media print { .md-change-view-switch { display: none; } }
+/* Icon-only view switch (user, 2026-12-08); labels live in the title and aria-label. */
+.md-change-view-switch button { display: inline-flex; align-items: center; justify-content: center; padding: 5px 8px; }
+.md-change-view-switch svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* "3 / 41": where you are among the changes, beside the top of the ruler. */
+.md-change-count {
+  position: absolute; top: 52px; right: calc(100% + 6px); padding: 2px 7px; border-radius: 10px; pointer-events: none;
+  color: var(--ui-muted); background: color-mix(in srgb, var(--paper) 85%, transparent); border: 1px solid var(--border);
+  font: var(--ui-small)/1.3 var(--sans); font-variant-numeric: tabular-nums; opacity: .7; white-space: nowrap;
+}
+.md-change-marker { transition: height .12s ease; }
+/* Compact change card (user, 2026-12-08): smaller type, tighter spacing, small buttons. */
+.md-change-card.md-pop { --card-font: max(11px, calc(var(--ui-small) - 1.5px)); width: min(240px, calc(100vw - 40px)); padding: 8px 10px; gap: 4px; font: var(--card-font)/1.35 var(--sans); }
+.md-change-card .md-change-button { font: var(--card-font)/1.3 var(--sans); padding: 2px 7px; }
+.md-change-card .md-change-actions { gap: 3px; }
+.md-change-card .md-change-avatar { flex-basis: 22px; height: 22px; font-size: 10px; }
+.md-change-card .md-change-author { gap: 6px; }
+.md-change-card .md-change-close { top: 2px; right: 2px; width: 20px; height: 20px; font-size: 15px; }
+.md-change-card:has(> .md-change-close) > strong { padding-inline-end: 20px; }
+/* Icon-only card actions (labels on hover), sitting in the title row. */
+.md-change-card .md-change-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-inline-end: 22px; }
+.md-change-card .md-change-actions { flex: none; flex-wrap: nowrap; }
+.md-change-card .md-change-icon { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; }
+.md-change-card .md-change-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.md-change-card .md-change-head > strong { padding-inline-end: 0; }
+.md-change-card:has(> .md-change-close) > strong { padding-inline-end: 0; }
+.md-change-card.md-pop { width: min(260px, calc(100vw - 40px)); }
+.md-change-link { padding: 0; border: none; background: none; color: var(--vscode-textLink-foreground, var(--accent)); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.md-change-link:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }

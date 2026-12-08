@@ -1,0 +1,35 @@
+flowchart LR
+    subgraph service ["Execution paths in each Swift process"]
+        checker["Checker and sentence cache"]
+        tierZero["Tier 0: deterministic rules"]
+        detector["Tier 1: Create ML detector and resource policy"]
+        rewrite["RewriteOperation"]
+        model["NativeEngine: Gemma 4 E4B via MLX Swift and Metal"]
+        gate["Proofread Gate: edit evidence"]
+        rewriteGuard["Rewrite admission: protections and advisories"]
+        proofreadReply["Proofread result"]
+        draft["Reviewable draft"]
+    end
+
+    subgraph datastore ["Local inputs"]
+        language["Croatian lexicon, morphology and personal vocabulary"]
+        detectionData["Installed detector.mlmodelc"]
+        baseWeights["models/llm: base weights and tokenizer"]
+        adapter["models/adapter: optional LoRA weights and configuration"]
+    end
+
+    checker --> tierZero
+    tierZero --> detector
+    detector -->|"Model routed or Thorough"| model
+    detector -->|"Deterministic result when model is skipped"| proofreadReply
+    model -->|"Proofread candidate"| gate
+    gate --> proofreadReply
+    rewrite -->|"Passage or document prompt"| model
+    model -->|"Rewrite candidate"| rewriteGuard
+    rewriteGuard --> draft
+    tierZero -->|"Reads rules and lexical evidence"| language
+    gate -->|"Checks candidate edits"| language
+    rewriteGuard -->|"Checks vocabulary and Croatian forms"| language
+    detector -->|"Loads compiled detector"| detectionData
+    model -->|"Loads base model"| baseWeights
+    model -.->|"Loads if installed"| adapter

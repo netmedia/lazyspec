@@ -1,0 +1,5 @@
+/* Page actions: the bubble's ⋯ menu and the block menu's copy section reuse the shared popup list (menus.css); only the
+   bubble button's own shape lives here. */
+.md-btn.md-more { font-size: 20px; line-height: 1; letter-spacing: 1px; padding-bottom: 6px; }
+.md-templates .md-empty { white-space: normal; }
+.md-more-menu { top: calc(100% + 4px); right: 0; width: 280px; }

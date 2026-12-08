@@ -1,0 +1,25 @@
+/* Link hover card and broken-link marks. */
+.md-link-broken { text-decoration-line: underline; text-decoration-style: wavy; text-decoration-color: var(--caution); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+
+.md-linkcard { width: min(380px, calc(100vw - 16px)); padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--paper); color: var(--fg); }
+@media (prefers-reduced-motion: no-preference) { .md-linkcard { animation: md-lc-in .12s ease-out; } }
+@keyframes md-lc-in { from { transform: translateY(-3px); } to { transform: none; } }
+.md-lc-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.md-lc-title { font-size: var(--ui-text); font-weight: 600; overflow-wrap: anywhere; }
+.md-lc-detail { font-size: var(--ui-small); color: var(--ui-muted); overflow-wrap: anywhere; }
+.md-lc-snippet { font-size: var(--ui-small); color: var(--fg); line-height: 1.4; margin-top: 4px; }
+.md-lc-missing { font-size: var(--ui-text); font-weight: 600; color: var(--caution); }
+.md-lc-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.md-lc-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font: inherit; font-size: var(--ui-text); color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); border: 0; border-radius: 6px; cursor: pointer; }
+.md-lc-btn:hover { background: color-mix(in srgb, var(--fg) 15%, transparent); }
+.md-lc-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.md-lc-fix { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); }
+.md-lc-sec { font-size: var(--ui-small); font-weight: 600; color: var(--ui-muted); padding: 0 4px 4px; }
+.md-lc-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 3px 6px; font: inherit; color: var(--fg); text-align: left; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.md-lc-row:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.md-lc-ic { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--ui-muted); }
+.md-lc-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.md-lc-rowtext { display: flex; flex-direction: column; min-width: 0; }
+.md-lc-rowtitle { font-size: var(--ui-text); }
+.md-lc-rowdetail { font-size: var(--ui-small); color: var(--ui-muted); overflow-wrap: anywhere; }
+.md-lc-btn:focus-visible, .md-lc-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

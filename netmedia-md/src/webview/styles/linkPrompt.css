@@ -1,0 +1,19 @@
+/* Standalone link box (linkPromptEntry.ts): the VS Code colours the popover reads, for pages outside VS Code.
+   :where() keeps them at zero specificity, so a host page sets its own on .md-link-prompt. The root draws no box. */
+:where(.md-link-prompt) {
+  display: contents;
+  --vscode-editor-background: #ffffff; --vscode-editor-foreground: #1f2328; --vscode-foreground: #1f2328;
+  --vscode-descriptionForeground: #59636e; --vscode-font-family: system-ui, sans-serif;
+  --vscode-focusBorder: #0969da; --vscode-panel-border: #d1d9e0; --vscode-widget-border: var(--vscode-panel-border);
+  --vscode-quickInput-background: var(--vscode-editor-background); --vscode-quickInput-foreground: var(--vscode-editor-foreground);
+  --vscode-input-background: var(--vscode-editor-background); --vscode-input-foreground: var(--vscode-editor-foreground);
+  --vscode-input-border: var(--vscode-panel-border);
+  --vscode-list-hoverBackground: color-mix(in srgb, var(--vscode-editor-foreground) 7%, var(--vscode-editor-background));
+  --vscode-list-activeSelectionBackground: color-mix(in srgb, var(--vscode-editor-foreground) 10%, var(--vscode-editor-background));
+  --vscode-list-activeSelectionForeground: var(--vscode-editor-foreground);
+  --vscode-toolbar-hoverBackground: var(--vscode-list-hoverBackground);
+}
+:where(.md-link-prompt.vscode-dark) {
+  --vscode-editor-background: #161b22; --vscode-editor-foreground: #f0f6fc; --vscode-foreground: #f0f6fc;
+  --vscode-descriptionForeground: #9198a1; --vscode-focusBorder: #4493f8; --vscode-panel-border: #3d444d;
+}

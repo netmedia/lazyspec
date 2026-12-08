@@ -1,0 +1,13 @@
+flowchart LR
+    subgraph Safari["Safari (host or guest)"]
+        CS["content script<br/>capture · apply · review UI"] --> BG["background<br/>owns state"]
+        BG -- "sendNativeMessage<br/>JSON-RPC request" --> H
+        BG -. "poll croat/safariProgress<br/>every second" .-> H
+        BG -. "$/cancelRequest" .-> H
+    end
+    BG -. "croat/warm<br/>when a review opens" .-> H
+    H["CroatSafari.appex handler<br/>sandboxed · network.client<br/>relay.json in its container<br/>one shared relay connection"] -- "token frame,<br/>then native-messaging frames<br/>(requests multiplexed by id)" --> R
+    subgraph Croat["Croat.app (open)"]
+        R["relay 127.0.0.1:8788<br/>croat serve --relay"] --> N["child: croat serve --native<br/>proofread → rewrite → verify<br/>(ADR-003, ADR-004)"]
+    end
+    H -. "guest: CONNECT host.sandbox:8788<br/>via 127.0.0.1:3128" .-> R

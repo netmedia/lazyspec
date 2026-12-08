@@ -1,0 +1,110 @@
+/* netmedia.md — a readable document view inside VS Code.
+   VS Code supplies the default colours. GitHub's light and dark Markdown palettes are available as an alternative.
+   High-contrast themes keep their own colours. Text scales with the user's editor font size. */
+
+body {
+  /* GitHub light */
+  --paper: #ffffff;
+  --fg: #1f2328;     --muted: #59636e;   --accent: #0969da;
+  --link: #0550ae; /* links: 7.6:1 on paper (accent is 5.2:1, too faint for reading text) */
+  --border: #d1d9e0; --border-muted: #d1d9e0b3; --border-strong: #818b98;
+  --subtle: #f6f8fa; --code-inline: #e8ecf0; /* solid: a translucent chip disappeared on the page */ --mark: #fff8c5;
+  --check: #0969da;  --check-fg: #ffffff;  --alert-tint: 5%; /* 5% keeps the warning label ≥ 4.5:1 */
+  --note: #0969da;   --note-b: #0969da;
+  --tip: #1a7f37;    --tip-b: #1a7f37;
+  --important: #8250df; --important-b: #8250df;
+  --warning: #9a6700;   --warning-b: #9a6700;
+  --caution: #d1242f;   --caution-b: #cf222e;
+  --syn-comment: #59636e; --syn-constant: #0550ae; --syn-entity: #6639ba; --syn-tag: #0550ae;
+  --syn-keyword: #cf222e; --syn-string: #0a3069;   --syn-variable: #953800;
+  --syn-ins: #116329; --syn-ins-bg: #dafbe1; --syn-del: #82071e; --syn-del-bg: #ffebe9;
+  /* finer roles; GitHub's palette folds them onto its seven colours, the other code schemes split them */
+  --syn-fn: var(--syn-entity); --syn-type: var(--syn-variable); --syn-builtin: var(--syn-variable); --syn-var: var(--syn-variable);
+  --syn-number: var(--syn-constant); --syn-attr: var(--syn-constant); --syn-meta: var(--syn-constant);
+  --code-bg: var(--subtle); --code-fg: var(--fg);
+
+  /* reading text: Atkinson Hyperlegible Next (bundled, see fonts.ts); UI chrome keeps the OS font */
+  --read: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Helvetica Neue', Arial, sans-serif;
+  --mono: var(--vscode-editor-font-family, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
+  /* scale with the user's editor font size, never below a comfortable reading size */
+  --text-size: max(17px, calc(var(--vscode-editor-font-size, 14px) * 1.2));
+  --leading: 1.7;
+  --code-size: max(13px, var(--vscode-editor-font-size, 13px));
+  --measure: 48ch; /* With the default reading font, about 66 prose characters per line. */
+  /* chrome (outline, menus, properties, toolbars) follows VS Code's UI font size with floors: nothing below 13px */
+  --ui-text: max(15px, calc(var(--vscode-font-size, 13px) + 2px));
+  --ui-small: max(13px, var(--vscode-font-size, 13px));
+  --ui-muted: #4b535d; /* secondary chrome text: solid colour, never opacity (≥ 7:1 on paper and menus) */
+}
+body.vscode-dark {
+  /* GitHub dark */
+  --paper: #0d1117;
+  --fg: #f0f6fc;     --muted: #9198a1;   --accent: #4493f8;
+  --link: #79c0ff; /* 9.7:1 on paper (accent #4493f8 is 6.1:1 and reads dim) */
+  --border: #3d444d; --border-muted: #3d444db3; --border-strong: #656c76;
+  --subtle: #151b23; --code-inline: #262c36; --mark: #bb800926;
+  --check: #1f6feb;  --check-fg: #ffffff;  --alert-tint: 7%;
+  --ui-muted: #b1bac4;
+  --note: #4493f8;   --note-b: #1f6feb;
+  --tip: #3fb950;    --tip-b: #238636;
+  --important: #ab7df8; --important-b: #8957e5;
+  --warning: #d29922;   --warning-b: #9e6a03;
+  --caution: #f85149;   --caution-b: #da3633;
+  --syn-comment: #9198a1; --syn-constant: #79c0ff; --syn-entity: #d2a8ff; --syn-tag: #7ee787;
+  --syn-keyword: #ff7b72; --syn-string: #a5d6ff;   --syn-variable: #ffa657;
+  --syn-ins: #aff5b4; --syn-ins-bg: #033a16; --syn-del: #ffdcd7; --syn-del-bg: #67060c;
+}
+body.vscode-high-contrast, body.vscode-high-contrast-light {
+  --paper: var(--vscode-editor-background);
+  --fg: var(--vscode-editor-foreground); --muted: var(--vscode-editor-foreground); --accent: var(--vscode-textLink-foreground); --link: var(--vscode-textLink-foreground);
+  --border: var(--vscode-contrastBorder, currentColor); --border-muted: var(--border); --border-strong: var(--border);
+  --subtle: transparent; --code-inline: transparent; --mark: var(--vscode-editor-findMatchHighlightBackground);
+  --check: var(--vscode-button-background); --check-fg: var(--vscode-button-foreground);
+  --ui-muted: var(--vscode-editor-foreground);
+}
+/* VS Code publishes these colours as CSS variables and updates them when the theme changes. */
+body.md-theme-colors:not(.vscode-high-contrast, .vscode-high-contrast-light) {
+  --paper: var(--vscode-editor-background); --fg: var(--vscode-editor-foreground);
+  --muted: var(--vscode-descriptionForeground, var(--fg)); --ui-muted: var(--muted);
+  --accent: var(--vscode-focusBorder, var(--fg)); --link: var(--vscode-textLink-foreground, var(--fg));
+  --border: var(--vscode-panel-border, color-mix(in srgb, var(--fg) 28%, var(--paper)));
+  --border-muted: var(--border); --border-strong: var(--vscode-textBlockQuote-border, var(--border));
+  --subtle: var(--vscode-textCodeBlock-background, color-mix(in srgb, var(--fg) 8%, var(--paper)));
+  --code-inline: var(--subtle); --mark: var(--vscode-editor-findMatchHighlightBackground, var(--subtle));
+  --check: var(--vscode-button-background, var(--accent)); --check-fg: var(--vscode-button-foreground, var(--paper));
+}
+body.md-theme-colors .md-page {
+  --fg: var(--vscode-mdEditor-documentForeground, var(--vscode-editor-foreground));
+  color: var(--fg);
+}
+
+/* mdEditor.codeColors. Modus (Protesilaos Stavrou): every colour ≥ 7:1 on its block (WCAG AAA; light strings/variables use
+   Modus' darker blue/cyan to keep 7:1 on the tinted block). VS Code: the Dark+ / Light+ defaults (Light+ types are 4.3:1). */
+body.md-code-modus {
+  --code-bg: #f8f8f8; --code-fg: #000000;
+  --syn-comment: #505050; --syn-keyword: #531ab6; --syn-string: #0031a9; --syn-number: #0000b0; --syn-constant: #0000b0;
+  --syn-fn: #721045; --syn-entity: #721045; --syn-type: #005f5f; --syn-builtin: #8f0075; --syn-var: #005077; --syn-variable: #005077;
+  --syn-attr: #005077; --syn-meta: #a0132f; --syn-tag: #531ab6;
+}
+body.vscode-dark.md-code-modus {
+  --code-bg: #000000; --code-fg: #ffffff;
+  --syn-comment: #989898; --syn-keyword: #b6a0ff; --syn-string: #79a8ff; --syn-number: #00bcff; --syn-constant: #00bcff;
+  --syn-fn: #feacd0; --syn-entity: #feacd0; --syn-type: #6ae4b9; --syn-builtin: #f78fe7; --syn-var: #00d3d0; --syn-variable: #00d3d0;
+  --syn-attr: #00d3d0; --syn-meta: #ff7f9f; --syn-tag: #b6a0ff;
+}
+body.md-code-vscode {
+  --code-bg: #f8f8f8; --code-fg: #000000;
+  --syn-comment: #008000; --syn-keyword: #0000ff; --syn-string: #a31515; --syn-number: #098658; --syn-constant: #098658;
+  --syn-fn: #795e26; --syn-entity: #795e26; --syn-type: #267f99; --syn-builtin: #267f99; --syn-var: #001080; --syn-variable: #001080;
+  --syn-attr: #e50000; --syn-meta: #af00db; --syn-tag: #800000;
+}
+body.vscode-dark.md-code-vscode {
+  --code-bg: #1e1e1e; --code-fg: #d4d4d4;
+  --syn-comment: #6a9955; --syn-keyword: #569cd6; --syn-string: #ce9178; --syn-number: #b5cea8; --syn-constant: #b5cea8;
+  --syn-fn: #dcdcaa; --syn-entity: #dcdcaa; --syn-type: #4ec9b0; --syn-builtin: #4ec9b0; --syn-var: #9cdcfe; --syn-variable: #9cdcfe;
+  --syn-attr: #9cdcfe; --syn-meta: #c586c0; --syn-tag: #569cd6;
+}
+
+html { margin: 0; }
+body { margin: 0; background: var(--paper); color: var(--fg); }

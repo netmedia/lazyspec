@@ -1,0 +1,8 @@
+- [ ] Unchecked task
+- [x] Checked task
+- [ ] Parent task
+  - [x] Nested done
+  - [ ] Nested todo
+    - [ ] Deeper todo
+- [X] Capital X done
+- Regular item mixed in

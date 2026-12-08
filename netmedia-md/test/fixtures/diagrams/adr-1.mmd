@@ -1,0 +1,50 @@
+flowchart LR
+    subgraph client ["Clients on this Mac"]
+        app["Croat macOS app"]
+        chrome["Chrome extension"]
+        editors["LSP editors: VS Code, Zed, Neovim"]
+        skills["Codex and Claude Code: read, rewrite, write"]
+        shell["Shell, scripts and CI"]
+        web["Local web app or HTTP client"]
+    end
+
+    subgraph gateway ["Interface adapters"]
+        direct["Direct Swift calls"]
+        native["Signed croat-chrome helper: Native Messaging"]
+        stdio["croat serve --stdio: LSP-framed JSON-RPC"]
+        oneshot["croat check --json / rewrite --json"]
+        loopback["croat serve --http: 127.0.0.1"]
+    end
+
+    subgraph service ["Shared Swift implementation"]
+        session["CroatServe session and method routing"]
+        checker["Checker: proofread and status"]
+        rewrite["RewriteOperation: draft and validation"]
+        feedback["RewriteDiagnostics: submitted feedback"]
+    end
+
+    subgraph datastore ["Private local storage"]
+        receipts["Opt-in run receipts and suggestion-feedback"]
+    end
+
+    app --> direct
+    chrome -->|"Chrome origin and length-prefixed JSON"| native
+    editors -->|"LSP diagnostics and quick fixes"| stdio
+    skills -->|"Batch or Rewrite then Thorough via session.py"| stdio
+    skills -->|"Single document"| oneshot
+    shell -->|"UTF-8 stdin and JSON stdout"| oneshot
+    shell -->|"Persistent JSON-RPC client"| stdio
+    web -->|"Bearer token and browser origin allowlist"| loopback
+
+    direct --> checker
+    direct -->|"Passage"| rewrite
+    native --> session
+    stdio --> session
+    oneshot --> checker
+    oneshot -->|"Passage or document"| rewrite
+    loopback -->|"POST /v1/check and GET /v1/status"| checker
+    session --> checker
+    session -->|"croat/rewrite"| rewrite
+    session -->|"croat/reportSuggestion via Chrome"| feedback
+    rewrite -->|"Run ID and category metadata"| receipts
+    feedback -->|"Explicit note or suggestion report"| receipts

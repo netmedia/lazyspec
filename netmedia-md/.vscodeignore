@@ -1,0 +1,11 @@
+src/**
+test/**
+node_modules/**
+dist/devHarness.js
+.vscode-test/**
+*.mts
+tsconfig.json
+.gitignore
+plans/**
+releases/**
+vitest.config.ts

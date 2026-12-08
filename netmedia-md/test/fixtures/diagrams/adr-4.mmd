@@ -1,0 +1,23 @@
+flowchart TD
+    IN["Any text up to 64 KiB<br/>sentence, paragraph, email, document"] --> PR
+
+    PR["1 · PROOFREAD · Checker (efficient)<br/>rules → detector → Gemma → gate<br/>progress 'check'"] --> COR["Corrected text<br/>= the quality floor"]
+    COR --> RW["2 · REWRITE · Gemma<br/>passage, or per passage in documents<br/>keep or style instructions · progress 'draft'"]
+    RW --> AD["3 · ADMIT · deterministic gates<br/>literals, names, vocabulary, variant forms,<br/>same ja/mi and Vi/ti, meaning anchors;<br/>one targeted retry, else blocked (corrected text kept)"]
+    AD --> UNIT{"Same sentence count<br/>as the corrected passage?"}
+    UNIT -- yes --> SENT["Unit = each changed sentence"]
+    UNIT -- "no (reflow)" --> WHOLE["Unit = the whole passage"]
+    SENT --> VF
+    WHOLE --> VF["4 · VERIFY unit · Checker (efficient: rules + detector,<br/>model where flagged) · progress 'verify'"]
+    VF --> NEW{"Draft has a finding (edit or variant)<br/>more often than the corrected unit,<br/>or the check was not complete?"}
+    NEW -- yes --> FB["5 · FALL BACK<br/>keep the corrected unit"]
+    NEW -- no --> KEEP["Keep the draft unit"]
+    FB --> RB
+    KEEP --> RB["Rebuild text and statuses,<br/>rebase onto the original"]
+    RB --> RC["Receipt: verified, fallbacks,<br/>outcome, warnings (no text)"]
+    RB --> UI["6 · SHOW · changes highlighted,<br/>warnings for numbers, dates, qualifiers,<br/>person applies or copies"]
+
+    subgraph REL["Release gate · CLAUDE.md invariant"]
+        M1["Held-out proofreading F0.5,<br/>zero changes on clean text"] --- M2["Rewrite benchmark:<br/>meaning, usable drafts, blocked rate"]
+        M2 --- M3["Native review of styles"]
+    end
