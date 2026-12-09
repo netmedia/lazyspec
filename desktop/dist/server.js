@@ -1532,13 +1532,14 @@ function syncState(p) {
       const self = selfHash(dep.doc.files);
       const now = snapshot(p, dep.ups);
       const old = rec[dep.doc.id];
-      if (!old || old.self !== self) {
+      const was = old?.up || {};
+      const upChanged = [.../* @__PURE__ */ new Set([...Object.keys(was), ...Object.keys(now)])].some((k) => !was[k] || !now[k] || was[k].hash !== now[k].hash);
+      if (!old || old.self !== self && !upChanged) {
         rec[dep.doc.id] = { self, up: now };
         changed = true;
         continue;
       }
       const diffs = [];
-      const was = old.up || {};
       for (const rel2 of [.../* @__PURE__ */ new Set([...Object.keys(was), ...Object.keys(now)])].sort(byName)) {
         const a = was[rel2], b = now[rel2];
         if (a && b && a.hash === b.hash) {
