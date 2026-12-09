@@ -600,8 +600,13 @@ async function syncCommand(node?: unknown, nodes?: unknown[], all = false, direc
   if (pick?.v === 'mark') { for (const i of items) { setInSync(proj, i.change); } reload(); void vscode.window.showInformationMessage(`${what}: marked as in sync.`); }
   // The agent done: each change marked as in sync against what it was given (the prompt's snapshot each).
   if (pick?.v === 'update') {
-    const many = items.length > 1;
-    await agentTask(proj, `Update ${what}`, many ? `sync-${items.length}-changes` : `sync-${items[0].change.name}`, syncPromptMany(proj, items), rel => items.map(i => saveSyncSnapshot(proj, i.change, i.stale, rel, many)));
+    // A change the agent is already updating isn't given to it a second time.
+    const busy = items.filter(i => syncingChanges().has(i.change.name)).map(i => i.change.name);
+    const todo = items.filter(i => !busy.includes(i.change.name));
+    if (busy.length) { void vscode.window.showInformationMessage(`${busy.join(', ')}: already being updated by the agent - ${todo.length ? 'skipped' : 'not started again'}.`); }
+    if (!todo.length) { return; }
+    const many = todo.length > 1, label = many ? `${todo.length} changes` : todo[0].change.name;
+    await agentTask(proj, `Update ${label}`, many ? `sync-${todo.length}-changes` : `sync-${todo[0].change.name}`, syncPromptMany(proj, todo), rel => todo.map(i => saveSyncSnapshot(proj, i.change, i.stale, rel, many)), todo.map(i => i.change.name));
   }
 }
 
@@ -628,7 +633,7 @@ async function revertSource(arg?: unknown) {
   const t = targetOf(arg);
   if (!t?.change) { return; }
   const p = t.project, c = t.change;
-  const { files, cannot } = revertPlan(p, c);
+  const { files, cannot, check } = revertPlan(p, c);
   if (!files.length) {
     void vscode.window.showWarningMessage(`${c.name}: nothing to revert${cannot.length ? ` - ${cannot.join('; ')}` : ''}. Undo (since the last commit) or Update with the agent instead.`);
     return;
@@ -646,7 +651,7 @@ async function revertSource(arg?: unknown) {
     void vscode.commands.executeCommand('setContext', 'lazyspec.revertPending', true);
     const what = files.length === 1 ? files[0].rel : `${files.length} files`;
     const how = files.map(f => f.how === 'commit' ? 'as committed' : 'its requirements as they were').filter((x, i, l) => l.indexOf(x) === i).join(', ');
-    void vscode.window.showWarningMessage(`Revert ${what} to what ${c.name}'s documents were written from (${how})? The diff shows it: left now, right after.${cannot.length ? ` Not reverted: ${cannot.join('; ')}.` : ''} An edit that wasn't committed is lost.`, 'Revert', 'Cancel')
+    void vscode.window.showWarningMessage(`Revert ${what} to what ${c.name}'s documents were written from (${how})? The diff shows it: left now, right after.${cannot.length ? ` Not reverted: ${cannot.join('; ')}.` : ''}${check.length ? ` Check after the revert: ${check.join('; ')}.` : ''} An edit that wasn't committed is lost.`, 'Revert', 'Cancel')
       .then(pick => settleRevert(pick === 'Revert'));
   });
   // The diffs closed either way (their right side is a temporary file).

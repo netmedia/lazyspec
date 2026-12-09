@@ -33,7 +33,8 @@
         ["30.11.2026", "0.9.0", "Out of date shared with the team: each change's .lazyspec-sync.json, committed"],
         ["03.12.2026", "0.10.0", "netmedia.yaml: the export folder and translation settings shared by every Netmedia tool"],
         ["04.12.2026", "0.11.0", "Undo several (Space, a) or everything (A); a synced change's out-of-date record offered back"],
-        ["04.12.2026", "0.12.0", "n: the new change's group, schema and proposal; Enter where there is no openspec/: openspec init"]
+        ["04.12.2026", "0.12.0", "n: the new change's group, schema and proposal; Enter where there is no openspec/: openspec init"],
+        ["09.12.2026", "0.20.0", "Sync runs: lazyspec: syncModel: (default sonnet), one sync per change, the files a run changed listed"]
       ]
     },
     {

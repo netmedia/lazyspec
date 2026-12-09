@@ -143,9 +143,12 @@ read once for a change without a file of its own.)
     Code's Output** and **Stop Claude Code**.
 - When the agent is done, the change is **marked as in sync by itself**, as in LazySpec:
   - **In the background**: when Claude Code ends with exit code 0 and `openspec validate <change> --strict`
-    passes. Otherwise it isn't marked, and a message says why.
+    passes. Otherwise it isn't marked, and a message says why (also when the OpenSpec CLI isn't there). The
+    output lists the files the run changed, or *no file changed*.
   - **Here**: Claude Code runs as the terminal itself. When it ends with 0 you are asked *mark as in sync?*
-    (`/exit` also ends with 0 when you stopped it halfway).
+    (`/exit` also ends with 0 when you stopped it halfway). Without the OpenSpec CLI it isn't marked.
+  - A change the agent is already updating can't be sent to it again; with several, it is skipped.
+  - Sync runs use `lazyspec.sync.model` (`sonnet` unless you set another).
   - **Save the prompt**: nothing is marked. Once the agent has changed a document the prompt names and the
     change is still out of date, you are offered to mark it.
 - It marks against what the agent was given (`<prompt>.sync.json` next to the prompt, the same file LazySpec
@@ -265,6 +268,7 @@ every other project setting work the same as in LazySpec; see
 | `lazyspec.sort` | `name` | `name`, `name-desc`, `recent` |
 | `lazyspec.roots` | `[]` | Projects deeper than the workspace's folders, e.g. `apps/portal` |
 | `lazyspec.openspec` | `openspec` | The OpenSpec CLI |
+| `lazyspec.sync.model` | `sonnet` | The model of sync runs (`--model`); empty: Claude Code's default |
 | `lazyspec.powershell` | | Empty: `powershell.exe` on Windows, `pwsh` elsewhere |
 | `lazyspec.script` | | A `lazyspec.ps1` of your choice |
 

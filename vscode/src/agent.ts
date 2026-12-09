@@ -8,7 +8,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { askText } from './ask';
 import { Project } from './model';
-import { agentInstruction, readSyncSnapshot, savePrompt, setConfigValue, setInSyncFromFile } from './ops';
+import { agentInstruction, readSyncSnapshot, savePrompt, setConfigValue, setInSyncFromFile, syncRunChanges } from './ops';
 
 let channel: vscode.OutputChannel | undefined;
 let lastRoot = '';
@@ -33,9 +33,16 @@ function quote(a: string): string { return /^[\w./:=-]+$/.test(a) ? a : `"${a.re
 
 /** Snapshot files of runs started here (not offered again as saved prompts done outside). */
 export const runningSyncs = new Set<string>();
-/** The changes the agent is updating now (the Plan shows them as updating). */
+/** Changes whose sync was asked for and is still being started (the QuickPick open): a second click can't pass. */
+const startingSyncs = new Set<string>();
+/** The changes the agent is updating now, or is being started for (the Plan shows them as updating). */
 export function syncingChanges(): Set<string> {
-  return new Set([...runningSyncs].map(f => readSyncSnapshot(f)?.change || '').filter(n => n));
+  return new Set([...startingSyncs, ...[...runningSyncs].map(f => readSyncSnapshot(f)?.change || '').filter(n => n)]);
+}
+/** --model for a sync run (lazyspec.sync.model; empty: Claude's default). Not for other tasks or answers. */
+function syncModelArgs(): string[] {
+  const m = (vscode.workspace.getConfiguration('lazyspec').get<string>('sync.model', 'sonnet') || '').trim();
+  return m ? ['--model', m] : [];
 }
 let afterSync: () => void = () => undefined;
 /** What to do after a change is marked as in sync (the views reloaded). */
@@ -43,8 +50,15 @@ export function onSynced(fn: () => void) { afterSync = fn; }
 
 /** The work as a prompt, then how (asked; the project's last choice first). $sync: writes a sync prompt's
  *  snapshot (<prompt>.sync.json) from the prompt's path: the agent done, the change is marked as in sync
- *  against it - in the background when it ends with 0 and openspec validate passes; here: asked. */
-export async function agentTask(p: Project, label: string, name: string, prompt: string, sync?: (rel: string) => string | string[]) {
+ *  against it - in the background when it ends with 0 and openspec validate passes; here: asked. $changes: the
+ *  changes a sync updates - refused when one of them is already syncing (or being started). */
+export async function agentTask(p: Project, label: string, name: string, prompt: string, sync?: (rel: string) => string | string[], changes: string[] = []) {
+  const busy = changes.filter(n => syncingChanges().has(n));
+  if (busy.length) { void vscode.window.showInformationMessage(`${busy.join(', ')}: already being updated by the agent - not started again.`); return; }
+  changes.forEach(n => startingSyncs.add(n));
+  try { await startTask(p, label, name, prompt, sync); } finally { changes.forEach(n => startingSyncs.delete(n)); if (changes.length) { afterSync(); } }
+}
+async function startTask(p: Project, label: string, name: string, prompt: string, sync?: (rel: string) => string | string[]) {
   const rel = savePrompt(p, name, prompt);
   const syncFiles = sync ? ([] as string[]).concat(sync(rel)) : [];
   const def = p.config.values['agent'] === 'run' ? 'here' : p.config.values['agent'];
@@ -55,7 +69,7 @@ export async function agentTask(p: Project, label: string, name: string, prompt:
   if (pick.mode !== 'prompt' && syncFiles.length) { syncFiles.forEach(f => runningSyncs.add(f)); afterSync(); }
   if (pick.mode === 'here') { here(p, label, rel, syncFiles); }
   else if (pick.mode === 'background') {
-    const code = await background(p, label, ['-p', agentInstruction(rel) + ' Do not ask questions: where something is unclear, decide sensibly, and at the end list what you decided.', '--permission-mode', 'acceptEdits'], syncFiles.length > 0);
+    const code = await background(p, label, ['-p', agentInstruction(rel) + ' Do not ask questions: where something is unclear, decide sensibly, and at the end list what you decided.', '--permission-mode', 'acceptEdits', ...(syncFiles.length ? syncModelArgs() : [])], syncFiles.length > 0);
     if (syncFiles.length) { await completeSyncs(p, syncFiles, code); }
   }
   else { await showPrompt(rel, ''); }
@@ -71,7 +85,7 @@ function here(p: Project, label: string, rel: string, syncFiles: string[] = []) 
   // Claude Code stays open in the terminal after its work, so it says when it's done: an empty <prompt>.done file.
   const doneFile = path.join(p.root, `${rel}.done`);
   try { fs.rmSync(doneFile, { force: true }); } catch { /* none */ }
-  const args = [`${agentInstruction(rel)} When all of it is done, create the empty file ${rel}.done (that tells LazySpec you are done).`, '--permission-mode', 'acceptEdits'];
+  const args = [`${agentInstruction(rel)} When all of it is done, create the empty file ${rel}.done (that tells LazySpec you are done).`, '--permission-mode', 'acceptEdits', ...(syncFiles.length ? syncModelArgs() : [])];
   const started = Date.now();
   const poll = setInterval(() => {
     if (Date.now() - started > 8 * 3600000) { clearInterval(poll); return; }
@@ -109,8 +123,11 @@ function here(p: Project, label: string, rel: string, syncFiles: string[] = []) 
     const what = names.length === 1 ? names[0] : `${names.length} changes`;
     // /exit ends it with 0 also when you stopped it halfway: asked (yes first).
     if (code !== undefined && code !== 0) { void vscode.window.showWarningMessage(`Claude Code ended with exit code ${code}: ${what} not marked as in sync.`); return; }
+    // Not validated here, but never marked without the OpenSpec CLI.
+    if (!await cliThere(p)) { void vscode.window.showWarningMessage(`openspec CLI not found: ${what} not marked in sync (lazyspec.openspec).`); return; }
     const ok = await vscode.window.showInformationMessage(`${what}: mark as in sync? (Claude Code is done)`, 'Yes, Mark', 'No');
     if (ok !== 'Yes, Mark') { return; }
+    syncFiles.forEach(f => logRunChanges(p, f));
     const marked = syncFiles.map(f => setInSyncFromFile(p, f)).filter(n => n);
     void vscode.window.showInformationMessage(`${marked.length === 1 ? marked[0] : `${marked.length} changes`}: updated by the agent, marked as in sync.`);
     afterSync();
@@ -140,21 +157,37 @@ export async function completeSyncs(p: Project, syncFiles: string[], code: numbe
   const all = items.length === 1 ? items[0].name : `${items.length} changes`;
   if (code !== 0) { void vscode.window.showWarningMessage(`${all}: not marked as in sync - the agent ended with exit code ${code} (Sync again, or mark them).`); return; }
   const cli = vscode.workspace.getConfiguration('lazyspec').get<string>('openspec', 'openspec');
-  const marked: string[] = [], failed: string[] = [];
+  const marked: string[] = [], failed: string[] = [], nocli: string[] = [];
   for (const i of items) {
     channel!.appendLine(`\n> ${cli} validate ${i.name} --strict --no-interactive`);
     const v = await run(p.root, cli, ['validate', i.name, '--strict', '--no-interactive']);
-    if (v === -1) { channel!.appendLine('! not validated: the OpenSpec CLI isn\'t there (lazyspec.openspec)'); }
-    else if (v !== 0) { failed.push(i.name); continue; }
+    if (v === -1) { channel!.appendLine('! not validated: the OpenSpec CLI isn\'t there (lazyspec.openspec)'); nocli.push(i.name); continue; }
+    if (v !== 0) { failed.push(i.name); continue; }
+    logRunChanges(p, i.file);
     if (setInSyncFromFile(p, i.file)) { marked.push(i.name); }
   }
+  if (nocli.length) { void vscode.window.showWarningMessage(`openspec CLI not found: not marked in sync (${nocli.join(', ')}). Install it or set lazyspec.openspec.`, 'Show Output').then(pick => { if (pick) { channel!.show(); } }); }
   if (marked.length) { void vscode.window.showInformationMessage(`${marked.length === 1 ? marked[0] : `${marked.length} changes`}: updated by the agent, marked as in sync.`); }
   if (failed.length) {
     void vscode.window.showWarningMessage(`Not marked as in sync - openspec validate failed: ${failed.join(', ')}. Fix them, then sync again.`, 'Show Output').then(pick => { if (pick) { channel!.show(); } });
   }
   afterSync();
 }
-/** A command's output in the channel; its exit code (-1: not started). npm's .cmd through cmd.exe. */
+/** The OpenSpec CLI starts (openspec --version). */
+async function cliThere(p: Project): Promise<boolean> {
+  channel ||= vscode.window.createOutputChannel('LazySpec: Claude Code');
+  return await run(p.root, vscode.workspace.getConfiguration('lazyspec').get<string>('openspec', 'openspec'), ['--version']) !== -1;
+}
+/** What the run changed of the documents it was asked to update, in the channel (a run that changed nothing is
+ *  still marked: nothing needed to change). Before the snapshot is used up. */
+function logRunChanges(p: Project, syncFile: string) {
+  const name = readSyncSnapshot(syncFile)?.change || '';
+  const files = syncRunChanges(p, syncFile);
+  if (!name || !files) { return; }
+  channel ||= vscode.window.createOutputChannel('LazySpec: Claude Code');
+  channel.appendLine(`${name}: ${files.length ? `changed ${files.join(', ')}` : 'no file changed'}`);
+}
+/** A command's output in the channel; its exit code (-1: not started, also cmd.exe's 9009). npm's .cmd through cmd.exe. */
 function run(cwd: string, tool: string, args: string[]): Promise<number> {
   return new Promise(resolve => {
     let child: cp.ChildProcess;
@@ -166,7 +199,8 @@ function run(cwd: string, tool: string, args: string[]): Promise<number> {
     child.stdout?.on('data', b => channel!.append(b.toString('utf8')));
     child.stderr?.on('data', b => channel!.append(b.toString('utf8')));
     child.on('error', () => resolve(-1));
-    child.on('close', c => resolve(c ?? -1));
+    // cmd.exe says 9009 for a command it can't find: not started, as elsewhere.
+    child.on('close', c => resolve(c === 9009 && process.platform === 'win32' ? -1 : c ?? -1));
   });
 }
 /** A saved sync prompt done outside (a document it names changed, the change still out of date): marked? */
