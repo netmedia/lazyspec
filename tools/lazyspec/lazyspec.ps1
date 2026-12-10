@@ -1990,7 +1990,8 @@ function Get-ProjectConfig {
         $k = Unquote $Matches[1]
         $v = ''
         if ($Matches[2]) { $v = Unquote $Matches[2] }
-        if ($indent -eq $keyIndent) { $sub = ''; $titleIndent = -1; $group = ''; if ($v) { $cfg.Values[$k] = $v } else { $sub = $k } }
+        # syncModel: "" is a value (Claude's own default model), not a map's heading.
+        if ($indent -eq $keyIndent) { $sub = ''; $titleIndent = -1; $group = ''; if ($v -or ($k -eq 'syncModel' -and $Matches[2])) { $cfg.Values[$k] = $v } else { $sub = $k } }
         elseif ($cfg.Maps.ContainsKey($sub)) {
             $map = $cfg.Maps[$sub]
             if ($titleIndent -lt 0) { $titleIndent = $indent }
@@ -5694,10 +5695,27 @@ function Open-SearchResult($E) {
 # then it runs now, in the run screen, or it waits for you (the command to give it). Asked each time; the last
 # answer is the project's default (lazyspec: agent: here | background | prompt in openspec/config.yaml).
 function Get-AgentInstruction([string]$Rel) { return "Read the file $Rel and do exactly what it says." }
+# The model of the agent's sync runs: "lazyspec: syncModel:" in config.yaml (default sonnet; empty: Claude's own
+# default). Only sync runs get it - not an answer (-c -p) or another task. The --model arguments, or none.
+function Get-SyncModelArgs {
+    $values = (Get-ProjectConfig).Values
+    $m = 'sonnet'
+    if ($values.ContainsKey('syncModel')) { $m = ([string]$values['syncModel']).Trim() }
+    if ($m) { return @('--model', $m) }
+    return @()
+}
+# A sync run of the change still going ($script:run: not done, its snapshot file names the change).
+function Test-SyncBusy([string]$Change) {
+    $r = $script:run
+    if (-not $r -or $r.Done -or -not $r.PSObject.Properties['SyncFile'] -or -not $r.SyncFile) { return $false }
+    return (Get-SyncFileChange $r.SyncFile) -eq $Change
+}
 # $SyncChange: a sync prompt's change (y, update them): what its out-of-date documents were written from, as
 # they are now, saved next to the prompt (<prompt>.sync.json) - the agent done, the change is marked as in sync
 # against it (a spec edited during the run still shows).
 function Start-AgentTask([string]$Label, [string]$Name, [string]$Prompt, $SyncChange) {
+    # One sync per change: a run for it still going (the agent, or its validation) - no second one.
+    if ($SyncChange -and (Test-SyncBusy ([string]$SyncChange.Name))) { $script:message = "$($SyncChange.Name): a sync run is still going - wait for it to end."; return }
     $dir = Join-Path $Root '.lazyspec\prompts'
     [void](New-Item -ItemType Directory -Force -Path $dir)
     $file = Join-Path $dir ("$(Get-Date -Format 'yyyyMMdd-HHmmss')-$Name.md")
@@ -5748,15 +5766,19 @@ function Start-AgentHere([string]$Label, [string]$Rel, [string]$SyncFile) {
     Write-Host '  It may ask you things: answer here. Done: /exit (or Ctrl+C twice) brings you back to LazySpec.' -ForegroundColor DarkGray
     Write-Host ''
     $code = 0
+    # A sync run: its model (the answer and the other tasks: Claude's own).
+    $modelArgs = @()
+    if ($SyncFile) { $modelArgs = @(Get-SyncModelArgs) }
+    $modelLine = ((@($modelArgs) | ForEach-Object { ' ' + (Quote-Arg $_) }) -join '')
     # In the project's root (as in the background), wherever LazySpec was started from (-Root).
     Push-Location -LiteralPath $Root
     try {
         if ($tool -match '\.(cmd|bat)$') {
             $shell = $env:ComSpec
             if (-not $shell) { $shell = 'cmd.exe' }
-            & $shell /d /c "`"$tool`" $(Quote-Arg $instr) --permission-mode acceptEdits"
+            & $shell /d /c "`"$tool`" $(Quote-Arg $instr) --permission-mode acceptEdits$modelLine"
         }
-        else { & $tool $instr --permission-mode acceptEdits }
+        else { & $tool $instr --permission-mode acceptEdits @modelArgs }
         $code = $LASTEXITCODE
     } catch { $code = -1 }
     finally { Pop-Location }
@@ -5789,7 +5811,9 @@ function Start-Agent([string]$Label, [string]$Rel, [string]$SyncFile) {
     $tool = Get-AgentTool
     if (-not $tool) { Show-AgentPrompt $Rel 'Claude Code (claude) is not installed. '; return }
     $instr = (Get-AgentInstruction $Rel) + ' Do not ask questions: where something is unclear, decide sensibly, and at the end list what you decided.'
-    Start-AgentRun $Label $tool @('-p', $instr, '--permission-mode', 'acceptEdits')
+    $runArgs = @('-p', $instr, '--permission-mode', 'acceptEdits')
+    if ($SyncFile) { $runArgs += @(Get-SyncModelArgs) }
+    Start-AgentRun $Label $tool $runArgs
     # A sync: when it ends with 0, validated, then marked as in sync (Complete-AgentSync).
     if ($SyncFile) {
         $script:run | Add-Member -NotePropertyName SyncFile -NotePropertyValue $SyncFile -Force
@@ -6414,10 +6438,16 @@ function Update-SyncState {
             $now = Get-SyncSnapshot $dep.Ups
             $old = $null
             if ($rec.Contains($dep.Doc.Id)) { $old = $rec[$dep.Doc.Id] }
-            # New, or the document itself changed (written again): what it depends on now is its baseline.
-            if (-not $old -or $old['self'] -ne $self) { $rec[$dep.Doc.Id] = [ordered]@{ self = $self; up = $now }; $changed = $true; continue }
+            $was = [ordered]@{}
+            if ($old -and $old['up']) { $was = $old['up'] }
+            # New, or the document itself changed with nothing upstream changed: what it depends on now is its baseline.
+            # Edited while a spec moved: still out of date (the record kept, so the diffs against what it was written from stay).
+            $upChanged = $false
+            foreach ($rel in @(@($was.Keys) + @($now.Keys) | Sort-Object -Unique)) {
+                if (-not $was.Contains($rel) -or -not $now.Contains($rel) -or $was[$rel]['hash'] -ne $now[$rel]['hash']) { $upChanged = $true; break }
+            }
+            if (-not $old -or ($old['self'] -ne $self -and -not $upChanged)) { $rec[$dep.Doc.Id] = [ordered]@{ self = $self; up = $now }; $changed = $true; continue }
             $diffs = New-Object Collections.ArrayList
-            $was = $old['up']
             foreach ($rel in @(@($was.Keys) + @($now.Keys) | Sort-Object -Unique)) {
                 $a = $null; $b = $null
                 if ($was.Contains($rel)) { $a = $was[$rel] }
@@ -6550,6 +6580,22 @@ function Find-DoneSyncPrompts {
         return
     }
 }
+# The files the sync run changed: the asked documents (stale in the snapshot) as they are now against the
+# snapshot's own hash, listed (relative paths); null when the snapshot or the change is gone.
+function Get-SyncRunChanges([string]$File) {
+    $s = Read-SyncFile $File
+    if (-not $s) { return $null }
+    Reload
+    $c = @($script:changes | Where-Object { $_.Name -eq $s['change'] -and -not $_.Archived })
+    if (-not $c.Count) { return $null }
+    $out = @()
+    foreach ($k in @($s['docs'].Keys)) {
+        $d = @($c[0].Docs | Where-Object { $_.Id -eq $k })
+        if (-not $s['docs'][$k]['stale'] -or -not $d.Count -or (Get-DocHash $d[0]) -eq $s['docs'][$k]['self']) { continue }
+        $out += @($d[0].Files | ForEach-Object { (Get-RelPath $_).Replace('\', '/') })
+    }
+    return , @($out)
+}
 # The agent's run (b) of a sync ended: 0 - validated (openspec validate <change>; its output here), then marked
 # as in sync; else not marked. $true: the validation started (the run goes on).
 function Complete-AgentSync($Run) {
@@ -6563,6 +6609,11 @@ function Complete-AgentSync($Run) {
             $Run.SyncFile = ''
             return $false
         }
+        # What the run changed, before the snapshot is used up; a run that changed nothing is still marked.
+        $changed = Get-SyncRunChanges $Run.SyncFile
+        Add-RunLog '' ''
+        if ($null -ne $changed -and @($changed).Count) { Add-RunLog "$($g.caret) the run changed: $(@($changed) -join ', ')" $st.muted }
+        elseif ($null -ne $changed) { Add-RunLog "$($g.caret) no file changed" $st.muted }
         $tool = Resolve-OpenSpec
         if ($tool) {
             $Run.Phase = 'validate'
@@ -6574,7 +6625,9 @@ function Complete-AgentSync($Run) {
             return $false
         }
         Add-RunLog '' ''
-        Add-RunLog "! not validated: the OpenSpec CLI isn't installed" $st.warn
+        Add-RunLog "! openspec CLI not found: not marked in sync (${name})." $st.warn
+        $Run.SyncFile = ''
+        return $false
     }
     elseif ($Run.Code -ne 0) {
         Add-RunLog '' ''
@@ -6593,6 +6646,7 @@ function Complete-AgentSync($Run) {
 }
 function Test-Stale($C) { return (Get-SyncCheck) -eq 'on' -and $script:stale.ContainsKey($C.Name) }
 function Get-SyncPrompt($C) {
+    $done = New-Object Collections.Generic.HashSet[string]
     $sb = New-Object Text.StringBuilder
     [void]$sb.Append("# LazySpec: bring documents of the change $($C.Name) up to date`n`n")
     [void]$sb.Append("Project root: the current folder. The change: openspec/changes/$($C.Name)/.`n`n")
@@ -6608,6 +6662,9 @@ function Get-SyncPrompt($C) {
         if ($shown.Count) {
             [void]$sb.Append("`n### The requirements, before and now`n")
             foreach ($d in $shown) {
+                $key = (@($d.File, $d.Req, $d.Old, $d.New) -join [string][char]0)
+                if ($done.Contains($key)) { [void]$sb.Append("`n#### $($d.Mark) $($d.Req) ($($d.File)): see $($d.Req) above`n"); continue }
+                [void]$done.Add($key)
                 [void]$sb.Append("`n#### $($d.Mark) $($d.Req) ($($d.File))`n")
                 if ($d.Old) { [void]$sb.Append("`nBefore:`n`n``````markdown`n$($d.Old)`n```````n") }
                 if ($d.New) { [void]$sb.Append("`nNow:`n`n``````markdown`n$($d.New)`n```````n") }

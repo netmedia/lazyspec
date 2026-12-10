@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.20.0
+
+- **Syncs on Sonnet:** bringing documents up to date runs Claude Code with `--model sonnet` - the work is
+  mechanical. Setting `lazyspec.sync.model` (empty: Claude Code's default); answers and other tasks unchanged.
+- **One sync per change at a time:** a change already being updated can't be sent again (two quick clicks used
+  to start two runs); Update several skips the ones already running and says so.
+- **Not marked without the OpenSpec CLI:** *openspec CLI not found: not marked in sync* - also for Claude Code in
+  the terminal. The output lists the files a run changed, or *no file changed*.
+- **Your edit no longer hides what changed upstream:** editing an out-of-date tasks.md or design.md used to mark
+  it as current; now it stays out of date until it's synced or marked (an edit with nothing changed upstream is
+  still taken as current). Revert says *<document> edited since: check it* for such a document.
+- **The same in the PowerShell LazySpec:** sync runs on `sonnet` (`lazyspec: syncModel:` in `openspec/config.yaml`;
+  empty: Claude Code's default), one sync per change at a time, and the files a run changed (or *no file changed*)
+  after it.
+- **Shorter sync prompts:** a requirement's before and now are printed once per prompt; later documents that need
+  it refer to it.
+
 ## 0.19.4
 
 - **Long texts in three lines:** a group's description, a change's *Why* and a spec's *Purpose* show three lines in
