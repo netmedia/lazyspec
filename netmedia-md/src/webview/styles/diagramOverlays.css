@@ -1,0 +1,56 @@
+/* magnetic connector drop preview (canvas/lineDrop.ts): a dashed line between the two steps it would join */
+.md-dg-ghost-line { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: var(--z-drag-ghost); overflow: visible; }
+.md-dg-ghost-line line { stroke: var(--vscode-focusBorder, var(--accent)); stroke-width: 2.5; stroke-dasharray: 6 5; }
+.md-dg-ghost-line path { fill: var(--vscode-focusBorder, var(--accent)); }
+
+.md-dg-canvas.md-dg-movable .cluster-label { cursor: grab; }
+.md-dg-canvas.md-dg-dragging .cluster-label { cursor: grabbing; }
+.md-dg-guides { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-handle); }
+.md-dg-guides > i {
+  position: absolute; background: var(--dg-focus); box-shadow: 0 0 0 1px var(--dg-bg);
+}
+.md-dg-ghosts { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-handle); }
+.md-dg-ghosts > i {
+  position: absolute; box-sizing: border-box; border: 1.5px dashed var(--dg-focus); border-radius: 4px;
+  background: color-mix(in srgb, var(--dg-focus) 10%, transparent);
+}
+.md-dg-drag-handle[data-diagram-grip="corner"] { border-radius: 2px; cursor: move; width: 12px; height: 12px; }
+.md-dg-arrange { display: grid; gap: 6px; }
+.md-dg-arrange-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.md-dg-arrange .md-dg-input { min-width: 0; }
+.md-dg-place-actions {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  border-top: 1px solid var(--dg-line); margin-top: 6px; padding-top: 6px;
+}
+.md-dg-place-label { grid-column: 1 / -1; color: var(--dg-muted); padding: 2px 4px; }
+.md-dg-place-ghost {
+  position: absolute; box-sizing: border-box; border: 2px dashed var(--dg-focus); border-radius: 4px;
+  background: color-mix(in srgb, var(--dg-focus) 12%, var(--dg-bg)); pointer-events: none;
+}
+
+@media (min-width: 961px) {
+  .md-super-edit > .md-preview-surface:has(.md-dg-editor:not(.md-dg-quiet) .md-dg-inspector:not([hidden])) {
+    --dg-right-padding: calc(var(--dg-inspector-width) + 28px);
+  }
+}
+@media (max-width: 960px) {
+  .md-super-edit { --dg-properties-height: min(38vh, 280px); }
+  .md-super-edit > .md-preview-surface:has(.md-dg-editor:not(.md-dg-quiet) .md-dg-inspector:not([hidden])) {
+    --dg-bottom-padding: calc(var(--dg-properties-height) + 24px);
+  }
+  .md-super-edit .md-dg-inspector {
+    inset: auto 16px 12px 16px !important;
+    width: auto !important;
+    height: var(--dg-properties-height);
+  }
+  .md-super-edit .md-dg-inspector[hidden] { translate: 0 calc(100% + 24px); }
+  .md-super-edit .md-dg-editor:has(.md-dg-inspector:not([hidden])) .md-dg-check {
+    inset-inline-end: 24px;
+    inset-block-end: calc(var(--dg-properties-height) + 24px);
+  }
+  .md-super-edit .md-preview-surface:has(.md-dg-editor:not(.md-dg-quiet) .md-dg-inspector:not([hidden])) > .md-diagram-minimap {
+    right: 10px;
+    bottom: calc(var(--dg-properties-height) + 22px);
+    max-width: none;
+  }
+}

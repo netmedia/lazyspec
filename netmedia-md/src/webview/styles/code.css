@@ -1,0 +1,83 @@
+/* Code: inline code, <kbd> keys, fenced blocks (language name, Copy, line numbers, wrap), syntax colours, verbatim raw blocks. */
+/* ── code ─────────────────────────────────────────────────────────────── */
+.md-page code {
+  font-family: var(--mono); font-size: .9em; font-weight: 500; font-variant-ligatures: none; color: var(--fg);
+  padding: .12em .42em; border-radius: 6px; background: var(--code-inline);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.md-page pre {
+  position: relative; margin: 0; padding: 16px 18px; overflow-x: auto; tab-size: 4;
+  background: var(--code-bg); border-radius: 10px;
+  font: var(--code-size)/1.65 var(--mono); font-variant-ligatures: none; hyphens: none; color: var(--code-fg);
+}
+.md-page pre:not([data-raw]) { padding-top: 44px; } /* room for the language name and Copy */
+.md-page pre[data-lang]::before {
+  content: attr(data-lang); position: absolute; top: 15px; left: 18px;
+  font: 600 var(--ui-small)/1 var(--sans); color: var(--ui-muted);
+  pointer-events: none; user-select: none;
+}
+.md-page pre code { background: none; padding: 0; font: inherit; color: inherit; border-radius: 0; white-space: pre; }
+body.vscode-high-contrast .md-page :not(pre) > code, body.vscode-high-contrast-light .md-page :not(pre) > code { outline: 1px solid var(--border); }
+/* Copy: shown on hover and keyboard focus; a widget, never part of the document */
+.md-page pre .md-copy {
+  position: absolute; top: 8px; right: 10px; height: 30px; padding: 0 12px; border: 0; border-radius: 6px;
+  background: color-mix(in srgb, var(--code-fg) 9%, transparent); color: var(--code-fg); font: 500 var(--ui-small)/1 var(--sans);
+  cursor: pointer; opacity: 0; transition: opacity .12s; user-select: none;
+}
+.md-page pre:hover .md-copy, .md-page pre .md-copy:focus-visible { opacity: 1; }
+.md-page pre .md-copy:hover { background: color-mix(in srgb, var(--code-fg) 16%, transparent); }
+.md-page pre .md-copy:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+/* line numbers (mdEditor.codeLineNumbers): a gutter in the left padding, same font and line height as the code */
+.md-page pre .md-lines { display: none; }
+body.md-code-lines .md-page pre:not([data-raw]) { padding-left: 62px; }
+body.md-code-lines .md-page pre .md-lines {
+  display: block; position: absolute; top: 44px; left: 0; width: 44px; text-align: right; white-space: pre;
+  color: var(--ui-muted); opacity: .8; user-select: none; pointer-events: none;
+}
+/* wrap (mdEditor.codeWrap): numbers would no longer line up with wrapped lines, so they hide */
+body.md-code-wrap .md-page pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+body.md-code-wrap .md-page pre .md-lines { display: none !important; }
+body.md-code-wrap.md-code-lines .md-page pre:not([data-raw]) { padding-left: 18px; }
+
+/* <kbd>K</kbd>: the text drawn as a key; the raw tags stay in the document (and the file) but are hidden */
+.md-page .md-kbd {
+  padding: .05em .45em; border-radius: 6px; background: var(--subtle); color: var(--fg);
+  box-shadow: inset 0 -2px 0 var(--border); font: 600 .85em/1.5 var(--sans); white-space: nowrap;
+}
+.md-page .raw-inline.md-kbd-tag { font-size: 0; } /* beats .raw-inline's font shorthand below */
+
+/* syntax: highlight.js classes → roles (tokens.css: GitHub folds roles onto its 7 colours; Modus / VS Code split them) */
+.md-page :is(.hljs-comment, .hljs-quote) { color: var(--syn-comment); font-style: italic; }
+.md-page :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta .hljs-keyword, .hljs-operator) { color: var(--syn-keyword); }
+.md-page :is(.hljs-string, .hljs-regexp, .hljs-template-tag, .hljs-meta .hljs-string) { color: var(--syn-string); }
+.md-page :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-link) { color: var(--syn-number); }
+.md-page :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id) { color: var(--syn-attr); }
+.md-page :is(.hljs-title, .hljs-title.function_, .hljs-section) { color: var(--syn-fn); }
+.md-page :is(.hljs-type, .hljs-title.class_, .hljs-params .hljs-type) { color: var(--syn-type); }
+.md-page :is(.hljs-built_in, .hljs-variable.language_) { color: var(--syn-builtin); }
+.md-page :is(.hljs-variable, .hljs-template-variable) { color: var(--syn-var); }
+.md-page :is(.hljs-tag, .hljs-name, .hljs-selector-pseudo) { color: var(--syn-tag); }
+.md-page .hljs-meta { color: var(--syn-meta); }
+.md-page .hljs-addition { color: var(--syn-ins); background: var(--syn-ins-bg); }
+.md-page .hljs-deletion { color: var(--syn-del); background: var(--syn-del-bg); }
+.md-page .hljs-emphasis { font-style: italic; }
+.md-page .hljs-strong { font-weight: 700; }
+
+/* verbatim blocks we keep but don't render (HTML, math, footnotes) */
+.md-page pre[data-raw] { background: color-mix(in srgb, var(--subtle) 70%, var(--paper)); border-radius: 10px; padding: 38px 16px 14px; color: var(--ui-muted); white-space: pre-wrap; }
+.md-page pre[data-raw][data-label]::before {
+  content: attr(data-label); position: absolute; top: 13px; left: 16px;
+  font: 600 var(--ui-small)/1 var(--sans); color: var(--ui-muted); pointer-events: none; user-select: none;
+}
+body.vscode-high-contrast .md-page pre, body.vscode-high-contrast-light .md-page pre { border: 1px solid var(--border); }
+.md-page .raw-inline { font: .8em var(--mono); color: var(--muted); }
+
+/* guide comment directives: compact non-editable cards (child page) and slim markers (children, more) */
+.md-page .md-directive { display: flex; align-items: baseline; gap: 10px; margin: 1em 0; padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--subtle) 70%, var(--paper)); color: var(--ui-muted); font: var(--ui-small)/1.4 var(--sans); user-select: none; cursor: default; }
+.md-page .md-directive-label { font-weight: 600; letter-spacing: .02em; text-transform: uppercase; font-size: .75em; color: var(--ui-muted); }
+.md-page .md-directive-title { color: var(--ink); font-weight: 600; font-size: 1.05em; }
+.md-page .md-directive-children, .md-page .md-directive-more { padding: 3px 12px; border-style: dashed; background: transparent; }
+.md-page .md-directive-preview { display: block; position: relative; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; }
+.md-page .md-directive-preview .md-directive-label, .md-page .md-directive-preview .md-directive-open { position: absolute; top: 0; right: 0; padding: 2px 8px; border-radius: 0 6px 0 6px; background: color-mix(in srgb, var(--subtle) 85%, var(--paper)); font: 600 .6875rem/1.4 var(--sans); text-transform: uppercase; letter-spacing: .02em; color: var(--ui-muted); z-index: var(--z-label); }
+.md-page .md-directive-preview .md-directive-open { top: 22px; text-decoration: none; color: var(--link, var(--ink)); }
+.md-page .md-directive.ProseMirror-selectednode { outline: 2px solid var(--vscode-focusBorder, currentColor); outline-offset: 2px; }

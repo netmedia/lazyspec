@@ -1,0 +1,8 @@
+flowchart LR
+    step-1(["Order received"])
+    step-2{"In stock?"}
+    ship-it["Ship order"]
+    step-1 --> step-2
+    step-2 -->|Yes| ship-it
+    step-2 -- No --> back-order
+    ship-it-->done-1

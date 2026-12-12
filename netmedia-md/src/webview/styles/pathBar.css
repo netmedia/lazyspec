@@ -1,0 +1,12 @@
+/* Single-line breadcrumb in the page header; click copies the full path. */
+.md-pathbar { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; height: 32px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; font: var(--ui-small)/1.4 var(--sans); color: var(--ui-muted); text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.md-pathbar[hidden] { display: none; }
+.md-pathbar:not(:focus-visible) { outline: none; }
+.md-pathbar:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+.md-pathbar:disabled { cursor: default; }
+.md-pathbar-sep { opacity: .6; }
+.md-pathbar-directories, .md-pathbar-middle, .md-pathbar-short { display: flex; align-items: center; gap: 4px; flex: none; }
+.md-pathbar-short, .md-pathbar[data-fit="short"] .md-pathbar-middle, .md-pathbar[data-fit="name"] .md-pathbar-directories { display: none; }
+.md-pathbar[data-fit="short"] .md-pathbar-short { display: flex; }
+.md-pathbar-name { flex: none; color: var(--fg); }
+.md-pathbar[data-fit="name"] .md-pathbar-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

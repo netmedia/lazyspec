@@ -1,0 +1,52 @@
+/* Properties (frontmatter): collapsed one-line summary, expandable inline editor. Quiet chrome, GitHub palette tokens. */
+.md-props { margin: 0 0 32px; padding-bottom: 12px; border-bottom: 1px solid var(--border-muted); font: var(--ui-text)/1.5 var(--sans); color: var(--ui-muted); }
+.md-props[hidden], .md-props [hidden] { display: none; }
+.md-props-head {
+  display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 8px; margin: 0 -8px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.md-props-head:hover { color: var(--fg); background: var(--code-inline); }
+.md-props-head:focus-visible, .md-props .md-pbtn:focus-visible, .md-props .md-pdel:focus-visible, .md-props .md-ptag-x:focus-visible, .md-props .md-pcheck:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px;
+}
+.md-props-chev { flex: none; width: 0; height: 0; border-left: 6px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .12s; align-self: center; }
+.md-props.open .md-props-chev { transform: rotate(90deg); }
+.md-props-label { flex: none; font-weight: 600; color: var(--fg); }
+.md-props-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.md-props-body { margin-top: 8px; }
+.md-prows { display: grid; gap: 2px; }
+.md-prow { display: grid; grid-template-columns: minmax(90px, 150px) 1fr 24px; gap: 8px; align-items: center; min-height: 36px; }
+.md-pinput, .md-pselect {
+  box-sizing: border-box; min-width: 0; padding: 5px 8px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--fg); font: inherit;
+}
+.md-pinput { width: 100%; }
+.md-pkey { color: var(--muted); }
+.md-pinput:hover, .md-pselect:hover { border-color: var(--border); }
+.md-pinput:focus, .md-pselect:focus { outline: none; border-color: var(--vscode-focusBorder, var(--accent)); background: var(--paper); }
+.md-pinput::placeholder { color: var(--ui-muted); }
+.md-pinput[type=date] { width: auto; }
+.md-pinput[type=number] { width: 10em; }
+.md-pcheck { justify-self: start; width: 18px; height: 18px; margin: 0 6px; accent-color: var(--check); }
+.md-pselect { border-color: var(--border); background: var(--paper); }
+.md-pdel, .md-ptag-x {
+  border: 0; background: none; color: var(--muted); font: inherit; line-height: 1; cursor: pointer; border-radius: 6px; padding: 4px 7px;
+}
+.md-pdel { opacity: 0; }
+.md-prow:hover .md-pdel, .md-prow:focus-within .md-pdel { opacity: 1; }
+.md-pdel:hover, .md-ptag-x:hover { color: var(--fg); background: var(--code-inline); }
+.md-ptags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.md-ptag { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 8px; border-radius: 999px; background: var(--code-inline); color: var(--fg); font-size: var(--ui-small); }
+.md-ptag-input { flex: 1; min-width: 80px; width: auto; }
+.md-pcomplex { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 3px 6px; }
+.md-pcomplex-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--ui-small); }
+.md-pbtn {
+  border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--ui-muted); font: inherit; font-size: var(--ui-small); padding: 5px 10px; cursor: pointer;
+}
+.md-pbtn:hover { color: var(--fg); background: var(--code-inline); }
+.md-padd { margin-top: 6px; border-color: transparent; }
+.md-padd-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.md-padd-form .md-pinput { width: 14em; border-color: var(--border); background: var(--paper); }
+@media (max-width: 640px) { .md-prow { grid-template-columns: 1fr 24px; } .md-prow .md-pkey { grid-column: 1; } .md-prow > [data-part=value] { grid-column: 1 / -1; grid-row: 2; } .md-pdel { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .md-props-chev { transition: none; } }

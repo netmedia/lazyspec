@@ -1,0 +1,74 @@
+// ProseMirror-only display decorations and their revision-scoped state.
+import { Extension, type Editor } from '@tiptap/core';
+import { type Node as PMNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { codeInsertMark, historyWidget, inContainer, movedGhost, removedBlock, removedImage, removedWord } from './widgets';
+import type { Change } from './types';
+
+export const changesKey = new PluginKey<DecorationSet>('mdChanges');
+
+export function changeDecorations(doc: PMNode, changes: Change[], currentBody = ''): DecorationSet {
+  const decorations: Decoration[] = [];
+  for (const change of changes) {
+    const { from, to, kind, id } = change;
+    if (from < 0 || to > doc.content.size || from > to) continue;
+    if (change.detail === 'property') continue;
+    if (from === to && kind === 'removed' && change.removedMarkdown !== undefined) {
+      const resolved = doc.resolve(from);
+      const anchor = resolved.parent.type.name === 'tableRow' ? resolved.before(resolved.depth) : from;
+      const parent = doc.resolve(anchor).parent;
+      decorations.push(historyWidget(anchor, () => inContainer(removedBlock(doc.type.schema, change, currentBody), parent)));
+    } else {
+      const node = doc.nodeAt(from);
+      if (node && !node.isText && from + node.nodeSize === to) {
+        decorations.push(Decoration.node(from, to, { class: 'md-change-block', 'data-kind': kind }));
+      } else {
+        doc.nodesBetween(from, to, (node, pos, parent) => {
+          if (parent === doc) decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'md-change-block', 'data-kind': kind }));
+          return false;
+        });
+      }
+      for (const range of change.inserted) {
+        if (range.from < range.to && range.from >= 0 && range.to <= doc.content.size)
+          decorations.push(Decoration.inline(range.from, range.to, { class: change.detail === 'link' ? 'md-change-link' : change.detail === 'code' ? 'md-change-inserted md-change-code-inserted' : 'md-change-inserted', 'data-change-id': String(id) }));
+      }
+      if (change.detail === 'image' && change.previousValue !== undefined)
+        decorations.push(historyWidget(from, () => removedImage(doc.type.schema, change)));
+      // Code history and its '+' glyph precede the caret, in that order,
+      // so the caret at a changed line's start is drawn on the current line.
+      for (const word of change.removed) {
+        if (word.at >= 0 && word.at <= doc.content.size)
+          decorations.push(historyWidget(word.at, () => {
+            const mark = removedWord(word.text, change.detail === 'code', id);
+            mark.dataset.changeId = String(id);
+            return mark;
+          }, change.detail === 'code' ? -2 : -1));
+      }
+      if (change.detail === 'code') for (const range of change.inserted)
+        decorations.push(historyWidget(range.from, codeInsertMark));
+    }
+    if (change.movedFrom !== undefined && change.movedFrom >= 0 && change.movedFrom <= doc.content.size)
+      decorations.push(historyWidget(change.movedFrom, () => movedGhost(doc.resolve(change.movedFrom!).parent)));
+  }
+  return DecorationSet.create(doc, decorations);
+}
+
+export function showChanges(editor: Editor, changes: Change[], _current: number | undefined, _select: (id: number) => void, currentBody = ''): void {
+  const set = changes.length ? changeDecorations(editor.state.doc, changes, currentBody) : DecorationSet.empty;
+  editor.view.dispatch(editor.state.tr.setMeta(changesKey, set).setMeta('addToHistory', false));
+}
+
+export const TrackChanges = Extension.create({
+  name: 'mdChanges',
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      key: changesKey,
+      state: {
+        init: () => DecorationSet.empty,
+        apply: (tr, previous) => tr.getMeta(changesKey) ?? (tr.docChanged ? previous.map(tr.mapping, tr.doc) : previous),
+      },
+      props: { decorations: state => changesKey.getState(state) },
+    })];
+  },
+});

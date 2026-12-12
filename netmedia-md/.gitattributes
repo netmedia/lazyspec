@@ -1,0 +1,2 @@
+# CRLF fixtures must keep CRLF bytes (global core.autocrlf=input would normalize them to LF)
+test/fixtures/*crlf* -text

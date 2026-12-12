@@ -1,0 +1,7 @@
+/* Reading Mode keeps document content and browsing controls available. */
+.md-reading :is(.md-props, .md-handle, .md-tbl-ui, .md-imgbar, .md-img-resize, .md-img-relink,
+  .md-preview-edit, .md-preview-source, .md-wishlist-button, .md-bubble) { display: none !important; }
+.md-page .md-focus-paragraph {
+  background-color: color-mix(in srgb, var(--vscode-editor-foreground, var(--fg)) 20%, var(--paper));
+  border-radius: 2px;
+}

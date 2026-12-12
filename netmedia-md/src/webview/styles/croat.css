@@ -1,0 +1,85 @@
+/* Croatian proofreading (croat): live wavy underlines, inline track-change suggestions (struck original, replacement,
+   ✓ / ✕), the "checking" tint of a running proofread and the review bar. All decorations: display only.
+   One solid colour per kind: corrections use --caution, non-standard forms (Serbian, Bosnian, Montenegrin, ekavian,
+   Cyrillic) use --important. Both are ≥ 4.7:1 on the page in GitHub light and dark (≥ 3:1 needed for a non-text mark).
+   The replacement uses GitHub's diff "inserted" pair (≥ 6:1). High-contrast themes: the theme's error / warning colours,
+   borders and outlines instead of tints. Motion only without prefers-reduced-motion. */
+body { --croat-fix: var(--caution); --croat-variant: var(--important); --croat-ins: var(--syn-ins); --croat-ins-bg: var(--syn-ins-bg); }
+body.vscode-high-contrast, body.vscode-high-contrast-light {
+  --croat-fix: var(--vscode-editorError-foreground, currentColor); --croat-variant: var(--vscode-editorWarning-foreground, currentColor);
+  --croat-ins: var(--vscode-editor-foreground, currentColor); --croat-ins-bg: transparent;
+}
+.md-croat-fix { --croat: var(--croat-fix); }
+.md-croat-variant { --croat: var(--croat-variant); }
+
+/* live: a subtle wavy underline */
+.md-croat-mark { text-decoration-line: underline; text-decoration-style: wavy; text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-skip-ink: none; text-decoration-color: var(--croat); cursor: pointer; }
+
+/* a suggestion shown in full (a review, or the live finding at the caret / under the pointer): the original struck, tinted */
+.md-croat-sug { text-decoration-line: line-through; text-decoration-style: solid; text-decoration-thickness: 2px; text-decoration-color: var(--croat); background: color-mix(in srgb, var(--croat) 13%, transparent); border-radius: 3px; }
+.md-croat-anchor { text-decoration: none; cursor: text; }
+.md-croat-hint { text-decoration-style: dotted; text-decoration-thickness: 2px; }
+.md-croat-current { box-shadow: 0 0 0 2px color-mix(in srgb, var(--croat) 55%, transparent); border-radius: 3px; }
+
+/* the inline widget: replacement + ✓ ✕ (28px hit areas that do not grow the line) */
+.md-croat-w { display: inline; white-space: nowrap; margin-left: 2px; font-size: inherit; text-decoration: none; cursor: default; user-select: none; -webkit-user-select: none; }
+.md-croat-new { text-decoration: none; color: var(--croat-ins); background: var(--croat-ins-bg); border-radius: 3px; padding: 0 3px; white-space: pre; box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--croat-ins) 45%, transparent); }
+.md-croat-alt { color: var(--ui-muted); font-style: italic; padding: 0 2px; }
+.md-croat-act { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -8px -3px -8px -2px; vertical-align: middle; border-radius: 6px; cursor: pointer; color: var(--ui-muted); }
+.md-croat-act svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.md-croat-act:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
+.md-croat-ok:hover { color: var(--croat-ins); }
+.md-croat-no:hover { color: var(--croat); }
+.md-croat-act:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; }
+
+/* a check running: a soft moving tint over the range (static under reduced motion) */
+/* checking: the text being proofread breathes (tint + fade in/out) until croat answers, then settles to still */
+.md-croat-checking { border-radius: 3px; animation: md-croat-pulse 1.2s ease-in-out infinite; }
+@keyframes md-croat-pulse {
+  0%, 100% { background: color-mix(in srgb, var(--accent) 8%, transparent); opacity: 1; }
+  50%      { background: color-mix(in srgb, var(--accent) 26%, transparent); opacity: .45; }
+}
+.md-croat-done { border-radius: 3px; animation: md-croat-settle .9s ease-out forwards; }
+@keyframes md-croat-settle { from { background: color-mix(in srgb, var(--accent) 26%, transparent); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .md-croat-checking { animation: none; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .md-croat-done { animation: none; }
+}
+/* the bar while checking: status only (Accept/Dismiss/‹ › appear once there are suggestions) */
+.md-croat-bar.md-croat-bar-empty :is(.md-croat-all, .md-croat-none, .md-croat-prev, .md-croat-next, .md-sep) { display: none; }
+.md-croat-bar.md-croat-bar-checking .md-croat-count::before {
+  content: ''; display: inline-block; width: .8em; height: .8em; margin-right: .5em; vertical-align: -.05em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: md-croat-spin .8s linear infinite;
+}
+@keyframes md-croat-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .md-croat-bar.md-croat-bar-checking .md-croat-count::before { animation: none; border-right-color: currentColor; } }
+
+/* high contrast: outlines and borders, no tints */
+body.vscode-high-contrast .md-croat-sug, body.vscode-high-contrast-light .md-croat-sug { background: none; outline: 1px dashed var(--croat); outline-offset: 1px; }
+body.vscode-high-contrast .md-croat-new, body.vscode-high-contrast-light .md-croat-new { background: none; box-shadow: none; border: 1px solid var(--vscode-contrastBorder, currentColor); }
+body.vscode-high-contrast .md-croat-current, body.vscode-high-contrast-light .md-croat-current { box-shadow: none; outline: 2px solid var(--croat); }
+body.vscode-high-contrast :is(.md-croat-checking, .md-croat-done), body.vscode-high-contrast-light :is(.md-croat-checking, .md-croat-done) { background: none; animation: none; opacity: 1; text-decoration: underline dotted var(--vscode-contrastActiveBorder, currentColor); }
+
+/* the bubble's Proofread button */
+.md-bubble .md-proof[hidden] { display: none; }
+.md-proof svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the review bar: non-modal, bottom centre; the toast moves above it while it shows */
+.md-croat-bar { position: fixed; left: 50%; bottom: 16px; z-index: var(--z-bar); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 4px 4px 4px 14px; border-radius: 10px; background: var(--vscode-editorWidget-background, var(--vscode-quickInput-background, var(--paper))); color: var(--vscode-editorWidget-foreground, var(--fg)); border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, var(--border))); box-shadow: 0 8px 24px rgb(0 0 0 / .25); font: 500 var(--ui-small)/1.2 var(--vscode-font-family, var(--sans)); white-space: nowrap; }
+.md-croat-bar[hidden] { display: none; }
+.md-croat-title { font-weight: 600; }
+.md-croat-dot { color: var(--ui-muted); }
+.md-croat-count { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.md-croat-bar .md-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--vscode-widget-border, var(--border)); }
+.md-croat-barbtn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 10px; border-radius: 6px; cursor: pointer; }
+.md-croat-barbtn:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
+.md-croat-barbtn:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; }
+.md-croat-barbtn:disabled { opacity: .5; cursor: default; }
+.md-croat-all { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.md-croat-all:hover { background: var(--vscode-button-hoverBackground, var(--vscode-button-background)); }
+.md-croat-prev, .md-croat-next, .md-croat-end { padding: 0; }
+.md-croat-barbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+body.md-croat-reviewing .md-toast { bottom: 72px; }
+body.vscode-high-contrast .md-croat-bar, body.vscode-high-contrast-light .md-croat-bar { box-shadow: none; border-color: var(--vscode-contrastBorder, currentColor); }
+
+@media print { .md-croat-mark, .md-croat-sug { text-decoration: none; background: none; box-shadow: none; } .md-croat-w, .md-croat-bar { display: none; } .md-croat-checking { background: none; } }

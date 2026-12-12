@@ -1,0 +1,32 @@
+/* Quotes, GitHub alert callouts and footnote reference superscripts. */
+/* ── quotes & callouts ────────────────────────────────────────────────── */
+.md-page blockquote { margin: 0; padding: .1em 0 .1em 1.1em; border-left: 3px solid var(--border-strong); color: color-mix(in srgb, var(--fg) 86%, var(--paper)); }
+.md-page blockquote > * + * { margin-top: .6em; }
+.md-page blockquote.md-alert {
+  --a: var(--note); --ab: var(--note-b);
+  color: var(--fg); padding: .8em 1.1em .9em 3em; border-left: 0; border-radius: 10px; position: relative;
+  background: color-mix(in srgb, var(--a) calc(var(--alert-tint) * 2), var(--paper));
+}
+/* the kind's icon, drawn in the kind's colour (mask: one SVG per kind below) */
+.md-page blockquote.md-alert::before {
+  content: ''; position: absolute; left: 1.05em; top: 1.05em; width: 1.25em; height: 1.25em;
+  background: var(--a); -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+.md-page blockquote.md-alert { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5h.01'/%3E%3C/svg%3E"); }
+.md-page blockquote.md-alert-tip { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'/%3E%3C/svg%3E"); }
+.md-page blockquote.md-alert-important { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H9l-5 4z'/%3E%3Cpath d='M12 7v4M12 13.5h.01'/%3E%3C/svg%3E"); }
+.md-page blockquote.md-alert-warning { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 20h20z'/%3E%3Cpath d='M12 10v4M12 17h.01'/%3E%3C/svg%3E"); }
+.md-page blockquote.md-alert-caution { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3h8l5 5v8l-5 5H8l-5-5V8z'/%3E%3Cpath d='M12 8v5M12 16h.01'/%3E%3C/svg%3E"); }
+body.vscode-high-contrast .md-page blockquote.md-alert, body.vscode-high-contrast-light .md-page blockquote.md-alert { border: 1px solid var(--ab); }
+.md-alert-tip       { --a: var(--tip) !important;       --ab: var(--tip-b) !important; }
+.md-alert-important { --a: var(--important) !important; --ab: var(--important-b) !important; }
+.md-alert-warning   { --a: var(--warning) !important;   --ab: var(--warning-b) !important; }
+.md-alert-caution   { --a: var(--caution) !important;   --ab: var(--caution-b) !important; }
+.md-page .md-alert-syntax { display: none; }
+/* `[!NOTE]` → "Note": lower-cased, first letter capitalised (::first-letter needs an inline-block) */
+.md-page .md-alert-label { display: inline-block; margin-bottom: .1em; font: 700 var(--ui-text)/1.6 var(--sans); text-transform: lowercase; color: var(--a); }
+.md-page .md-alert-label::first-letter { text-transform: uppercase; }
+
+/* footnote refs [^1] → superscript label (brackets hidden, still in the text) */
+.md-page .md-fnref { font: 600 .7em/0 var(--sans); vertical-align: super; color: var(--link); padding: 0 .1em; }
+.md-page .md-fnref-mark { font-size: 0; }

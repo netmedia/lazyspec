@@ -1,0 +1,35 @@
+flowchart TD
+    IN["Original text"] --> MODE{"Line breaks or over 8 KiB?"}
+
+    subgraph DOC["Document mode · up to 64 KiB"]
+        V["1 · Validate size and style<br/>RewriteRequest"] --> PR
+        subgraph PR["2 · PROOFREAD · Checker.check · progress 'check'"]
+            T0["Tier 0 · deterministic rules<br/>corrections table, variant guard, spacing"] --> T1["Tier 1 · on-device detector<br/>picks sentences for the model"]
+            T1 --> T2["Tier 2 · Gemma 4 E4B on this Mac<br/>proposes fixes"]
+            T2 --> G0["Gate · lexicon, variants,<br/>edit ratio, evidence"]
+        end
+        PR --> AP["3 · Apply accepted fixes<br/>all or none must match the source"]
+        AP --> SP["4 · Split into passages<br/>blank lines; single breaks unless the sentence continues;<br/>code, links, addresses stay whole"]
+        SP --> RW["5 · REWRITE passage · Gemma with neighbour context<br/>keep or style instructions · progress 'draft'"]
+        RW --> AD["6 · ADMIT · deterministic<br/>literals, vocabulary, names, variant forms, wrappers<br/>warnings: numbers, dates, qualifiers, events, unverified words"]
+        AD --> SEL["7 · SELECT sentence by sentence<br/>keep: shorter by ≥2 words and ≥15 %<br/>styles: ≥50 % anchors, same ja/mi and Vi/ti"]
+        SEL --> OK{"Passed?"}
+        OK -- "no, first time" --> RT["8 · Retry once with a targeted<br/>Croatian reminder"]
+        RT --> RW
+        OK -- "no, after retry" --> BL["Passage blocked<br/>keeps its corrected text"]
+        OK -- yes --> RB
+        BL --> RB["9 · Rebase offsets and statuses<br/>onto the original"]
+    end
+
+    subgraph PAS["Passage mode · one paragraph up to 8 KiB · no proofread step"]
+        PRW["5 · REWRITE · Gemma, passage instructions<br/>corrects and rewrites in one pass"] --> PAD["6 · ADMIT + same ja/mi and Vi/ti"]
+        PAD --> POK{"Passed?"}
+        POK -- "no, first time" --> PRT["8 · Retry once"] --> PRW
+        POK -- "no, after retry" --> PERR["Error shown, text unchanged"]
+    end
+
+    MODE -- yes --> V
+    MODE -- no --> PRW
+    PRW -. "host says too long" .-> V
+    RB --> UI["Chrome: highlights changes and warnings<br/>person applies or copies"]
+    POK -- yes --> UI

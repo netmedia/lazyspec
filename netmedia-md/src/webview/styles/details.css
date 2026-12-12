@@ -1,0 +1,22 @@
+/* Toggles (`<details>`, markdown/nodes/details.ts): chevron, bold summary line, indented body with a guide.
+   Collapsing is view-only: [data-collapsed] hides the body, the document never changes. */
+.md-page .md-details { position: relative; padding-left: 28px; }
+.md-page .md-details-chevron {
+  position: absolute; left: -4px; top: calc(.5lh - 16px); width: 32px; height: 32px;
+  font: inherit; line-height: inherit; /* so `lh` in `top` is the summary line, not the button default */
+  display: grid; place-items: center; padding: 0; margin: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ui-muted); cursor: pointer;
+}
+.md-page .md-details-chevron:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.md-page .md-details-chevron:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.md-page .md-details-chevron svg { width: 20px; height: 20px; transform: rotate(90deg); }
+.md-page .md-details[data-collapsed] > .md-details-chevron svg { transform: none; }
+@media (prefers-reduced-motion: no-preference) { .md-page .md-details-chevron svg { transition: transform .15s ease; } }
+
+.md-page .md-details-summary { font-weight: 600; color: var(--fg); }
+/* body: text at 28px, a quiet guide under the chevron's centre */
+.md-page .md-details-content { margin: .35em 0 0 -16px; padding-left: 15px; border-left: 1px solid var(--border-muted); }
+.md-page .md-details-content > * + * { margin-top: var(--flow); }
+.md-page .md-details-content > :where(.tableWrapper, pre, blockquote) { margin-top: var(--flow-block); }
+.md-page .md-details-content > :first-child { margin-top: 0; }
+.md-page .md-details[data-collapsed] > .md-details-main > .md-details-content { display: none; }

@@ -1,0 +1,28 @@
+{
+  "lexend": { "family": "Lexend", "pkg": "@fontsource-variable/lexend", "faces": [
+    { "file": "lexend-latin-ext-wght-normal.woff2", "style": "normal", "weight": "100 900", "range": "latinExt" },
+    { "file": "lexend-latin-wght-normal.woff2", "style": "normal", "weight": "100 900", "range": "latin" }
+  ] },
+  "inter": { "family": "Inter", "pkg": "@fontsource-variable/inter", "faces": [
+    { "file": "inter-latin-ext-wght-normal.woff2", "style": "normal", "weight": "100 900", "range": "latinExt" },
+    { "file": "inter-latin-wght-normal.woff2", "style": "normal", "weight": "100 900", "range": "latin" },
+    { "file": "inter-latin-ext-wght-italic.woff2", "style": "italic", "weight": "100 900", "range": "latinExt" },
+    { "file": "inter-latin-wght-italic.woff2", "style": "italic", "weight": "100 900", "range": "latin" }
+  ] },
+  "andika": { "family": "Andika", "pkg": "@fontsource/andika", "faces": [
+    { "file": "andika-latin-ext-400-normal.woff2", "style": "normal", "weight": "400", "range": "latinExt" },
+    { "file": "andika-latin-400-normal.woff2", "style": "normal", "weight": "400", "range": "latin" },
+    { "file": "andika-latin-ext-700-normal.woff2", "style": "normal", "weight": "700", "range": "latinExt" },
+    { "file": "andika-latin-700-normal.woff2", "style": "normal", "weight": "700", "range": "latin" },
+    { "file": "andika-latin-ext-400-italic.woff2", "style": "italic", "weight": "400", "range": "latinExt" },
+    { "file": "andika-latin-400-italic.woff2", "style": "italic", "weight": "400", "range": "latin" },
+    { "file": "andika-latin-ext-700-italic.woff2", "style": "italic", "weight": "700", "range": "latinExt" },
+    { "file": "andika-latin-700-italic.woff2", "style": "italic", "weight": "700", "range": "latin" }
+  ] },
+  "atkinsonMono": { "family": "Atkinson Hyperlegible Mono", "pkg": "@fontsource-variable/atkinson-hyperlegible-mono", "faces": [
+    { "file": "atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2", "style": "normal", "weight": "200 800", "range": "latinExt" },
+    { "file": "atkinson-hyperlegible-mono-latin-wght-normal.woff2", "style": "normal", "weight": "200 800", "range": "latin" },
+    { "file": "atkinson-hyperlegible-mono-latin-ext-wght-italic.woff2", "style": "italic", "weight": "200 800", "range": "latinExt" },
+    { "file": "atkinson-hyperlegible-mono-latin-wght-italic.woff2", "style": "italic", "weight": "200 800", "range": "latin" }
+  ] }
+}

@@ -1,0 +1,66 @@
+/* Aligned read-only comparison panes, central change glyphs and two-lane overview. */
+#editor.md-compare { --compare-border: var(--vscode-panel-border, var(--border)); max-width: none; margin: 0; padding: 0; height: 100dvh; display: flex; flex-direction: column; }
+body:is(.vscode-dark, .vscode-high-contrast) .md-compare { color-scheme: dark; }
+.md-compare-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--compare-border); background: var(--vscode-editor-background, var(--paper)); font: var(--ui-text)/1.4 var(--sans); }
+.md-compare-tools > .md-view-settings { position: static; min-height: 32px; }
+.md-compare-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.md-compare-toggle input { accent-color: var(--accent); }
+.md-compare-button { font: inherit; color: inherit; background: none; border: 1px solid var(--compare-border); border-radius: 4px; min-height: 32px; padding: 3px 8px; }
+.md-compare-button:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground, var(--subtle)); }
+.md-compare-button:disabled { opacity: .6; }
+.md-compare-navigation { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.md-compare-navigation > button { display: grid; place-items: center; flex: 0 0 32px; padding: 0; }
+.md-compare-navigation > button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.md-compare-navigation > .md-compare-status { margin-inline-start: 4px; }
+.md-compare :is(button, input, .md-compare-scroll):focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; }
+.md-compare-status { color: var(--ui-muted); font-size: var(--ui-small); }
+.md-compare-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr) 24px; }
+.md-compare-side, .md-compare-gutter { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.md-compare-heading, .md-compare-gutter-heading { box-sizing: border-box; flex: 0 0 44px; min-width: 0; margin: 0; }
+.md-compare-heading { align-self: start; max-width: calc(100% - 16px); display: flex; align-items: center; padding: 0 12px; font: 600 var(--ui-small)/1.3 var(--sans); color: var(--ui-muted); }
+.md-compare-heading::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 6px; }
+.md-compare-heading { border: 1px solid var(--compare-border); border-radius: 20px; flex-basis: 28px; margin: 8px 8px; white-space: nowrap; overflow: hidden; }
+.md-compare-scroll, .md-compare-gutter-scroll { position: relative; overflow: auto; overscroll-behavior: contain; flex: 1; min-width: 0; min-height: 0; padding: 6px 0 20px; scrollbar-gutter: stable; }
+.md-compare-scroll { padding-inline: clamp(4px, 1.4vw, 22px); }
+.md-compare-gutter-scroll { overflow: hidden; scrollbar-gutter: auto; }
+.md-compare-row { box-sizing: border-box; display: flow-root; }
+.md-compare-cell { box-sizing: border-box; display: flow-root; padding: 8px 10px; overflow-wrap: anywhere; }
+.md-compare-cell pre { max-width: 100%; }
+.md-compare-added { --diff-marker: var(--vscode-gitDecoration-addedResourceForeground, var(--tip)); --diff-fill: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--tip) 13%, transparent)); }
+.md-compare-removed { --diff-marker: var(--vscode-gitDecoration-deletedResourceForeground, var(--caution)); --diff-fill: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--caution) 13%, transparent)); }
+.md-compare-changed { --diff-marker: var(--accent); --diff-fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+.md-compare-moved { --diff-marker: var(--important); --diff-fill: color-mix(in srgb, var(--important) 12%, transparent); }
+.md-compare-row:not(.md-compare-gap, .md-compare-equal, .md-compare-changed) { background: var(--diff-fill); border-radius: 4px; }
+.md-compare-gap { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--vscode-diffEditor-diagonalFill, color-mix(in srgb, var(--fg) 9%, transparent)) 5px 6px); border-radius: 4px; }
+.md-compare-gutter-row { box-sizing: border-box; display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; }
+.md-compare-glyph { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--diff-marker); background: color-mix(in srgb, var(--diff-marker) 14%, var(--paper)); font: 600 14px/1 var(--mono); }
+.md-compare-current { outline: 1px solid var(--vscode-contrastActiveBorder, var(--accent)); outline-offset: -1px; }
+.md-compare .md-compare-cell pre:not([data-lang]) { padding: 12px 14px; }
+.md-compare-frontmatter { white-space: pre-wrap; margin-block: 0; }
+.md-compare-overview { display: flex; padding-top: 44px; border-inline-start: 1px solid var(--compare-border); }
+.md-compare-lane { position: relative; flex: 1; min-width: 0; }
+.md-compare-lane + .md-compare-lane { border-inline-start: 1px solid var(--compare-border); }
+.md-compare-marker { inset-inline: 1px; }
+.md-compare-cell mark { color: inherit; border-radius: 2px; }
+.md-compare-cell .md-compare-word-deleted { background: var(--vscode-diffEditor-removedTextBackground, color-mix(in srgb, var(--caution) 18%, transparent)); }
+.md-compare-cell .md-compare-word-added { background: var(--vscode-diffEditor-insertedTextBackground, color-mix(in srgb, var(--tip) 18%, transparent)); }
+.md-compare-cell mark.md-compare-word-deleted { text-decoration: line-through; }
+.md-compare-cell .md-compare-element { outline: 1px solid currentColor; outline-offset: -1px; }
+.md-compare-values { font: var(--ui-small)/1.5 var(--mono); overflow-wrap: anywhere; color: var(--ui-muted); padding: 4px 0; }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-compare-cell mark { background: transparent; outline: 1px solid currentColor; }
+/* Same as the inline view: high contrast has no fill, so added words keep the underline. */
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-compare-cell mark.md-compare-word-added { text-decoration: underline; text-underline-offset: .16em; }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-compare-glyph { outline: 1px solid currentColor; }
+.md-compare-moved-element { background: color-mix(in srgb, var(--important) 12%, transparent); outline: 1px solid var(--important); outline-offset: -1px; }
+.md-compare-cell tr.md-compare-word-deleted > :is(td, th) { background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--caution) 13%, transparent)); }
+.md-compare-cell tr.md-compare-word-added > :is(td, th) { background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--tip) 13%, transparent)); }
+.md-compare-cell .md-compare-table-gap > td { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--vscode-diffEditor-diagonalFill, color-mix(in srgb, var(--fg) 9%, transparent)) 5px 6px); }
+
+/* Compare overlays are body-level, independent of either scroll pane. */
+.md-compare-tooltip {
+  position: fixed; z-index: var(--z-tooltip); box-sizing: border-box; max-width: min(240px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px); overflow: auto; overflow-wrap: anywhere;
+  padding: 6px 10px; color: var(--fg); background: var(--paper);
+  border: 1px solid var(--border); border-radius: 4px; font: var(--ui-small)/1.5 var(--sans);
+}
+.md-compare-card.md-change-card.md-pop { right: 32px; bottom: 8px; width: min(280px, calc(100vw - 40px)); }

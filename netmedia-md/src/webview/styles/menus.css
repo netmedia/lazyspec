@@ -1,0 +1,78 @@
+/* Menus (VS Code quick-pick look): bubble, popup lists for "/", page picker, block menu, Turn into, and the URL input. */
+/* ── menus: VS Code quick-pick look ───────────────────────────────────── */
+.md-pop { position: absolute; z-index: var(--z-popup); font: var(--ui-text)/1.35 var(--vscode-font-family, var(--sans)); color: var(--vscode-quickInput-foreground, var(--vscode-foreground)); background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-contrastBorder, var(--vscode-panel-border))); border-radius: 10px; box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgb(0 0 0 / .22)); }
+.md-bubble { display: flex; padding: 4px; gap: 2px; }
+.md-btn { all: unset; box-sizing: border-box; min-width: 34px; height: 34px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; }
+.md-btn:hover { background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground)); }
+.md-btn:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+.md-btn.on { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.md-btn.b { font-weight: 700; } .md-btn.i { font-style: italic; } .md-btn.s { text-decoration: line-through; } .md-btn.c { font-family: var(--mono); }
+.md-sep { width: 1px; margin: 6px 4px; background: var(--vscode-widget-border, var(--border)); }
+.md-turn { gap: 6px; padding: 0 8px 0 10px; font-weight: 500; white-space: nowrap; }
+.md-caret { font-size: 12px; color: var(--ui-muted); }
+.md-turn-menu { top: calc(100% + 4px); left: 0; }
+
+/* popup lists: "/" menu, page picker, block menu, Turn into */
+.md-list { display: flex; flex-direction: column; overflow: hidden; }
+.md-list-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px; outline: none; }
+.md-input.md-list-input { width: auto; margin: 6px 6px 2px; }
+.md-slash { width: 380px; max-width: calc(100vw - 16px); max-height: 360px; }
+.md-block-menu, .md-turn-menu { width: 280px; max-height: 480px; }
+.md-sec { padding: 10px 10px 6px; font: 600 var(--ui-small)/1.2 var(--vscode-font-family, var(--sans)); color: var(--ui-muted); user-select: none; }
+.md-sec:first-child { padding-top: 6px; }
+.md-row { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 3px 10px; border-radius: 6px; cursor: pointer; }
+.md-row.tall { min-height: 52px; padding: 4px 8px; }
+.md-row.sel { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground)); }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-row.sel {
+  outline: 1px solid var(--vscode-list-focusAndSelectionOutline, var(--vscode-contrastActiveBorder, currentColor));
+  outline-offset: -1px;
+}
+.md-ic {
+  flex: none; box-sizing: border-box; width: 28px; height: 28px; display: grid; place-items: center;
+  border-radius: 6px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg);
+  font: 600 13px/1 var(--sans);
+}
+.md-row.tall .md-ic { width: 40px; height: 40px; border-radius: 8px; font-size: 16px; }
+.md-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.md-row:not(.tall) .md-ic svg { width: 16px; height: 16px; }
+.md-ic-note { color: var(--note); } .md-ic-tip { color: var(--tip); } .md-ic-important { color: var(--important); }
+.md-ic-warning { color: var(--warning); } .md-ic-caution { color: var(--caution); }
+.md-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.md-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-desc { font-size: max(14px, calc(var(--ui-text) - 1px)); color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-current-mark { color: var(--ui-muted); }
+.md-hint { flex: none; color: var(--ui-muted); font: var(--ui-small) var(--mono); }
+.md-row.sel :is(.md-desc, .md-hint, .md-ic, .md-current-mark) { color: inherit; }
+.md-empty { padding: 10px; color: var(--ui-muted); }
+.md-popup-status:empty { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.md-ask { padding: 4px; }
+.md-input { box-sizing: border-box; width: 300px; padding: 7px 10px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); border-radius: 6px; outline: none; }
+.md-input:focus { border-color: var(--vscode-focusBorder); }
+/* toast (toast.ts) */
+.md-toast { position: fixed; left: 50%; bottom: 24px; z-index: var(--z-toast); transform: translate(-50%, 8px); padding: 10px 16px; border-radius: 10px; background: var(--fg); color: var(--paper); font: 500 var(--ui-text)/1.2 var(--vscode-font-family, var(--sans)); box-shadow: 0 8px 24px rgb(0 0 0 / .3); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
+.md-toast.on { opacity: 1; transform: translate(-50%, 0); }
+/* link box suggestions (prompt.ts): name on the first line, project path on the second */
+.md-ask.md-ask-open { width: min(460px, calc(100vw - 16px)); box-sizing: border-box; }
+.md-ask.md-ask-open .md-input { width: 100%; }
+.md-ask-list { max-height: min(340px, 50vh); overflow-y: auto; margin-top: 6px; }
+.md-ask-list[hidden] { display: none; }
+.md-ask-list .md-row { min-height: 48px; }
+/* link box folder tree (linkPrompt.ts): indented rows, a chevron per folder, status badges at the end of a row */
+.md-ask-list .md-tree-row { gap: 8px; padding-left: calc(4px + var(--md-depth, 0) * 22px); }
+.md-twisty { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--ui-muted); }
+.md-twisty svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .12s; }
+.md-tree-row[aria-expanded="true"] .md-twisty svg { transform: rotate(90deg); }
+.md-badges { flex: none; display: flex; gap: 4px; }
+.md-badge { padding: 1px 7px; border: 1px solid var(--vscode-widget-border, var(--border)); border-radius: 999px; font: 500 var(--ui-small)/1.4 var(--vscode-font-family, var(--sans)); color: var(--ui-muted); white-space: nowrap; }
+.md-row.sel :is(.md-badge, .md-twisty) { color: inherit; border-color: currentColor; }
+.md-ask-status:empty { display: none; }
+.md-ask-status { padding: 8px 6px 2px; }
+.md-ask-foot { display: flex; justify-content: flex-end; margin-top: 4px; }
+.md-ask-remove { height: 30px; font-size: var(--ui-small); color: var(--ui-muted); }
+@media (prefers-reduced-motion: reduce) { .md-twisty svg { transition: none; } }
+/* Horizontal tabs inside a vertical menu (text size, line spacing, font). */
+.md-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 6px; }
+.md-chips > .md-row.md-chip { flex: 0 0 auto; min-height: 0; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.md-chips > .md-row.md-chip.on { background: var(--subtle); border-color: var(--fg); }
+.md-chips > .md-row.md-chip.sel { background: var(--subtle); color: var(--fg); border-color: var(--vscode-focusBorder, var(--accent)); }
+.md-chips > .md-row.md-chip.on.sel { border-color: var(--fg); }

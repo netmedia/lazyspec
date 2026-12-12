@@ -1,0 +1,48 @@
+/* Images: node view, selection, resize handle, broken placeholder, toolbar, picker. */
+/* ── images ── node view, selection, resize handle, broken placeholder, toolbar, picker (see images/) */
+.md-page .md-img { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; line-height: 0; border-radius: 6px; }
+.md-page .md-img > img { display: block; cursor: default; }
+.md-page .md-img-block { margin: 0; line-height: 0; }
+.md-page .md-img.md-img-on > img, .md-page .md-img.md-img-on > .md-img-broken { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
+.md-page .ProseMirror:not(.ProseMirror-focused) .md-img.md-img-on > img { outline-color: var(--border-strong); }
+/* resize: 24px hit area on the right edge, a visible 6px grip inside it; only on the selected image */
+.md-page .md-img-resize { position: absolute; top: 50%; right: -12px; width: 24px; height: 48px; max-height: 100%; transform: translateY(-50%); display: none; cursor: ew-resize; touch-action: none; }
+.md-page .md-img-resize::after { content: ''; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 6px; border-radius: 3px; background: var(--vscode-focusBorder, var(--accent)); box-shadow: 0 0 0 2px var(--paper); }
+.md-page .md-img.md-img-on:not(.md-img-is-broken) > .md-img-resize, .md-page .md-img.md-img-resizing > .md-img-resize { display: block; }
+.md-page .md-img-resizing, .md-page .md-img-resizing * { cursor: ew-resize !important; user-select: none; }
+/* broken: compact placeholder with the alt text and path */
+.md-page .md-img-is-broken > img { display: none; }
+.md-page .md-img-broken {
+  display: inline-flex; align-items: center; gap: 10px; max-width: 100%; box-sizing: border-box; padding: 8px 10px;
+  border: 1px dashed var(--caution); border-radius: 6px; background: color-mix(in srgb, var(--caution) 6%, transparent);
+  font: var(--ui-text)/1.35 var(--vscode-font-family, var(--sans)); color: var(--fg); vertical-align: middle;
+}
+.md-img-broken-ic { flex: none; display: grid; color: var(--caution); }
+.md-img-broken-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.md-img-broken-text { display: flex; flex-direction: column; min-width: 0; }
+.md-img-broken-alt { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-img-broken-path { font: var(--ui-small) var(--mono); color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-page .md-btn.md-img-relink { flex: none; border: 1px solid var(--border); color: var(--fg); font-size: var(--ui-small); }
+/* toolbar */
+.md-imgbar { display: flex; align-items: center; gap: 2px; padding: 4px; max-width: calc(100vw - 16px); box-sizing: border-box; }
+.md-imgbar[hidden] { display: none; }
+.md-imgbar .md-btn { white-space: nowrap; }
+.md-imgbar .md-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.md-input.md-imgbar-alt { width: 200px; min-width: 80px; max-width: 280px; flex: 1 1 200px; height: 34px; }
+.md-imgbar:has(.md-imgbar-note:not([hidden])) { max-width: min(560px, calc(100vw - 16px)); }
+.md-imgbar-noalt .md-imgbar-alt:not(:focus) { border-color: var(--warning); border-style: dashed; }
+.md-imgbar-noalt .md-imgbar-alt::placeholder { color: var(--warning); opacity: 1; }
+.md-imgbar-danger:hover { color: var(--caution); }
+/* picker: 40px thumbnails */
+.md-img-picker { width: 420px; max-width: calc(100vw - 16px); max-height: 420px; }
+.md-ic.md-ic-thumb { width: 40px; height: 40px; padding: 0; overflow: hidden; background: repeating-conic-gradient(var(--subtle) 0 25%, var(--paper) 0 50%) 0 0 / 10px 10px; }
+.md-row:not(.tall) .md-ic.md-ic-thumb { width: 40px; height: 40px; }
+.md-row:has(.md-ic-thumb) { min-height: 48px; }
+.md-ic-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.md-ic-thumb img.md-thumb-broken { visibility: hidden; }
+body.vscode-high-contrast .md-img-broken, body.vscode-high-contrast-light .md-img-broken { background: transparent; }
+body.vscode-high-contrast .md-imgbar-noalt .md-imgbar-alt:not(:focus), body.vscode-high-contrast-light .md-imgbar-noalt .md-imgbar-alt:not(:focus) { border-color: var(--vscode-contrastActiveBorder, var(--warning)); }
+.md-page .ProseMirror:not(.ProseMirror-focused) .md-img.md-img-on:not(.md-img-resizing) > .md-img-resize { display: none; }
+.md-imgbar-note { flex-basis: 100%; order: 99; padding: 6px 8px 2px; font-size: var(--ui-small); color: var(--vscode-editorWarning-foreground, var(--warning)); }
+.md-imgbar-note[hidden] { display: none; }
+.md-imgbar:has(.md-imgbar-note:not([hidden])) { flex-wrap: wrap; }

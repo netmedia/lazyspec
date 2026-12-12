@@ -1,0 +1,248 @@
+/* The preview block UX used by mermaid diagrams. */
+
+/* Mermaid previews keep Source available while the drawing loads or needs repair. */
+.md-page .ProseMirror > :where(.md-preview-block) { margin-top: var(--flow-block); }
+.md-page .ProseMirror > :where(.md-preview-block) + * { margin-top: var(--flow-block); }
+.md-page .md-preview-block > pre { display: none; }
+.md-page .md-preview-block.editing > pre { display: block; }
+.md-page .md-preview-render { text-align: center; cursor: text; overflow-x: auto; overflow-y: hidden; }
+.md-page .md-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  min-block-size: 34px;
+  margin-block-end: 4px;
+  margin-inline-start: auto;
+  padding: 1px 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--paper);
+  font: var(--ui-small)/1.4 var(--sans);
+}
+.md-page .md-preview-actions .md-diagram-button { padding: 3px 5px; min-width: 26px; min-height: 30px; }
+.md-page .md-preview-actions .md-preview-edit:not([hidden]) {
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  color: var(--fg);
+}
+.md-page .md-preview-actions .md-preview-edit:hover { background: color-mix(in srgb, var(--accent) 19%, var(--paper)); }
+.md-page .md-preview-actions > .md-diagram-zoom-controls { padding-inline: 2px; border-inline: 1px solid var(--border); }
+.md-page .md-mermaid-block:not(.md-preview-visual-mode) > .md-preview-actions[data-docked] {
+  position: sticky; top: var(--diagram-dock-top); z-index: var(--z-bar);
+  margin-inline-end: calc(-1 * var(--diagram-dock-offset));
+  padding-inline: 1px;
+  justify-content: center;
+}
+.md-preview-actions[data-docked]:has(.md-preview-edit:not([hidden])) > :not(.md-preview-edit),
+.md-preview-actions[data-docked]:not(:has(.md-preview-edit:not([hidden]))):has(.md-preview-zoom:not([hidden])) > :not(.md-preview-zoom),
+.md-preview-actions[data-docked]:not(:has(.md-preview-edit:not([hidden]), .md-preview-zoom:not([hidden]))) > :not(.md-preview-source) {
+  display: none;
+}
+.md-page .md-preview-actions svg, .md-diagram-copy svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 360px) {
+  .md-page .md-preview-actions { gap: 1px; padding-inline: 1px; }
+  .md-page .md-preview-actions .md-diagram-button { padding-inline: 3px; min-width: 24px; }
+  .md-page .md-preview-actions .md-diagram-percent { min-width: 4ch; }
+}
+@media (hover: hover) {
+  .md-preview-block > .md-preview-actions { transition: opacity 150ms ease-out; }
+  .md-preview-block:not(:hover, :focus-within, .editing, :has(> .md-preview-msg:not([hidden]), > .md-preview-surface > .md-preview-msg:not([hidden]))) > .md-preview-actions { opacity: 0; }
+  .md-preview-block:focus-within > .md-preview-actions { transition-duration: 0s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .md-preview-block > .md-preview-actions { transition: none; }
+}
+body:is([data-md-page-scrolling], :has(.md-outline:not(.md-outline-hidden)))
+  .md-page .md-mermaid-block:not(.md-preview-visual-mode, .editing, :has(> .md-preview-msg:not([hidden])))
+  > .md-preview-actions:not(:focus-within, :has(:popover-open)) {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+.md-page .md-preview-msg:not([hidden]) {
+  margin-block-start: .4em;
+  padding: 8px 12px;
+  border-inline-start: 2px solid var(--caution);
+  font: var(--ui-small)/1.4 var(--sans);
+  color: var(--caution);
+}
+.md-page .md-preview-stale-label:not([hidden]) { display: block; margin-block-start: 4px; color: var(--ui-muted); }
+.md-page .md-preview-diagnostics { margin-block-start: 4px; color: var(--ui-muted); }
+.md-page .md-preview-diagnostics > summary { cursor: pointer; }
+.md-page .md-preview-raw-error {
+  max-block-size: 9em;
+  overflow: auto;
+  margin-block-start: 4px;
+  font: .9em/1.4 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Reserve the edge lane used by the compact action before sizing the drawing. */
+.md-page .md-mermaid-block {
+  --diagram-action-rail: 36px;
+  --diagram-rail-shortfall: max(0px, calc(var(--diagram-action-rail) - var(--page-gutter, 36px)));
+}
+/* Share the document palette with the visual editing toolbar and its canvas. */
+.md-mermaid-block .md-dg-editor,
+.md-mermaid-block.md-preview-visual-mode > .md-preview-surface {
+  --dg-bg: var(--paper);
+  --dg-fg: var(--fg);
+  --dg-muted: var(--ui-muted);
+  --dg-panel: var(--subtle);
+  --dg-line: var(--border);
+  --dg-focus: var(--accent);
+}
+.md-mermaid-block .md-dg-editor { font-family: var(--sans); }
+.md-page .md-mermaid-block > .md-preview-actions { background: var(--subtle); }
+.md-page .md-mermaid-block > .md-preview-surface { margin-inline: var(--diagram-rail-shortfall); }
+body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-block {
+  container-type: inline-size;
+  --diagram-frame-bleed: max(0px, calc(50vw - var(--md-minimap-room, 0px) / 2 - 50cqw - var(--page-gutter)));
+  --diagram-preview-bleed: 0px;
+}
+body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-landscape {
+  --diagram-preview-bleed: max(0px, calc(50vw - var(--md-minimap-room, 0px) / 2 - 50cqw - max(var(--page-gutter), var(--outline-end-inset, 0px), var(--diagram-action-rail))));
+}
+body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-block > .md-preview-surface {
+  margin-inline: calc(var(--diagram-rail-shortfall) - var(--diagram-preview-bleed));
+}
+/* Use the pane's spare right margin for controls even when the diagram fits in the text column. */
+body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-block > .md-preview-actions:not([data-docked]) {
+  margin-inline-end: min(0px, calc(max(var(--page-gutter), var(--outline-end-inset, 0px)) - (50vw - var(--md-minimap-room, 0px) / 2 - 50cqw)));
+}
+body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-block.md-preview-visual-mode > .md-preview-surface {
+  margin-inline: calc(-1 * var(--diagram-frame-bleed));
+  --diagram-extra-room: max(0px, calc(var(--diagram-frame-bleed) - var(--diagram-preview-bleed) + var(--diagram-rail-shortfall)));
+}
+.md-preview-stage {
+  position: relative;
+  box-sizing: border-box;
+  /* Expand the viewport around the original artwork and its scroll coordinates. */
+  padding-inline: var(--diagram-extra-room, 0px);
+  width: max(100%, calc(var(--diagram-scaled-width, 0px) + 2 * var(--diagram-extra-room, 0px)));
+}
+.md-page .md-mermaid-render.md-diagram-scaled {
+  max-block-size: min(70vh, 760px);
+  overflow: auto;
+}
+.md-page .md-dg-canvas.md-diagram-scaled, .md-diagram-viewport { overscroll-behavior: contain; }
+.md-diagram-grab, .md-diagram-grab * { cursor: grab !important; }
+.md-diagram-panning, .md-diagram-panning * { cursor: grabbing !important; }
+.md-page .md-mermaid-render.md-diagram-scaled .md-preview-artwork > svg { max-width: none; }
+.md-page .md-mermaid-render .md-preview-artwork > svg { display: block; margin-inline: auto; max-width: 100%; height: auto; }
+.md-page .katex-display { margin: 0; overflow-x: auto; overflow-y: hidden; padding: .2em 0; }
+
+.md-diagram-viewer {
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: var(--ui-small)/1.4 var(--sans);
+}
+.md-diagram-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.md-diagram-viewer::backdrop { background: rgb(0 0 0 / .45); }
+.md-diagram-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--subtle);
+}
+.md-diagram-button {
+  padding: 4px 10px;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.md-diagram-button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.md-diagram-button:hover:not([aria-disabled="true"]) { background: var(--paper); border-color: var(--border); }
+.md-diagram-zoom-controls { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.md-diagram-zoom-controls[hidden] { display: none; }
+.md-diagram-zoom-controls .md-diagram-button { padding-inline: 5px; }
+.md-diagram-controls > button:last-of-type { margin-inline-start: auto; }
+.md-diagram-actions-popover {
+  position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: 8px;
+  width: min(320px, calc(100vw - 16px)); max-height: min(360px, calc(100vh - 16px)); overflow: auto;
+  border: 1px solid var(--border-strong); border-radius: 8px; background: var(--paper); color: var(--fg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .18); font: inherit;
+}
+.md-diagram-actions-popover:popover-open { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.md-diagram-actions-popover .md-diagram-find { flex: 1 1 100%; min-width: 0; }
+.md-diagram-actions-popover .md-diagram-palettes { flex-wrap: wrap; }
+.md-diagram-more[aria-expanded="true"] { background: var(--subtle); }
+.md-diagram-percent { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+.md-diagram-viewport { overflow: auto; }
+.md-diagram-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: max-content;
+  height: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+.md-diagram-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Next viewer (mdEditor.diagramViewer = next) and the Zoom viewer's minimap, find and colour preview. */
+.md-diagram-next .md-page .md-mermaid-render.md-diagram-scaled { cursor: grab; }
+.md-diagram-next .md-page .md-mermaid-render.md-diagram-scaled.md-diagram-panning { cursor: grabbing; }
+.md-diagram-minimap {
+  position: absolute; right: 10px; bottom: 10px; z-index: var(--z-diagram-minimap);
+  box-sizing: border-box; padding: 4px; overflow: hidden;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / .12);
+  cursor: crosshair; touch-action: none;
+}
+.md-diagram-minimap[hidden] { display: none; }
+.md-preview-visual-mode .md-diagram-minimap { z-index: var(--z-diagram-minimap-visual); }
+.md-super-edit .md-preview-surface:has(.md-dg-editor:not(.md-dg-quiet) .md-dg-inspector:not([hidden])) > .md-diagram-minimap {
+  right: calc(var(--dg-inspector-width) + 24px);
+  max-width: calc(100vw - var(--dg-inspector-width) - 36px);
+}
+.md-diagram-minimap-art { position: absolute; inset: 4px; opacity: .85; pointer-events: none; }
+.md-diagram-minimap-frame {
+  position: absolute; box-sizing: border-box; pointer-events: none;
+  border: 1.5px solid var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.md-diagram-frame { position: relative; display: grid; min-height: 0; }
+.md-diagram-frame > .md-diagram-viewport { min-height: 0; }
+.md-diagram-find {
+  min-width: 12rem; min-height: 30px; box-sizing: border-box; padding: 2px 8px;
+  border: 1px solid var(--border); border-radius: 4px; background: var(--paper); color: inherit; font: inherit;
+}
+.md-diagram-find:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.md-diagram-find-count { min-width: 6ch; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.md-diagram-palettes { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; }
+.md-diagram-palettes .md-diagram-button[aria-pressed="true"] { background: var(--paper); border-color: var(--border-strong); font-weight: 600; }
+
+/* Motion: animated links stay still when the setting is off, for reduced motion, and in print. */
+.md-diagram-still .md-mermaid-render svg *, .md-diagram-still .md-dg-canvas svg * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .md-mermaid-render svg *, .md-dg-canvas svg * { animation: none !important; } }
+@media print { .md-mermaid-render svg * { animation: none !important; } }
