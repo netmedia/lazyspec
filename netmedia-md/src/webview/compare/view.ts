@@ -1,5 +1,6 @@
 // Read-only comparison chrome, aligned scrolling, navigation and shared change cards.
 import { onHostMessage, post } from '../bridge';
+import { anchorSlug, slugs } from '../../shared/slug';
 import { el, svg } from '../menus/popup';
 import { applySettings, mountViewSettings } from '../settings';
 import { authorFor, authorLabel, mountChangeCard, type ChangeAuthors } from '../changes/card';
@@ -35,7 +36,13 @@ function pane(side: Side, name: string) {
   scroll.setAttribute('aria-label', name);
   scroll.addEventListener('click', event => {
     const href = (event.target as Element).closest('a')?.getAttribute('href');
-    if (href) { event.preventDefault(); post({ type: 'compareOpenLink', side, href }); }
+    if (href == null) return;
+    event.preventDefault();
+    if (href.startsWith('#')) {
+      const headings = [...scroll.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(heading => heading.textContent?.trim());
+      const index = slugs(headings.map(heading => heading.textContent ?? '')).indexOf(anchorSlug(href));
+      headings[index]?.scrollIntoView({ block: 'start' });
+    } else if (href) post({ type: 'compareOpenLink', side, href });
   });
   shell.append(heading, scroll);
   return { shell, heading, scroll };

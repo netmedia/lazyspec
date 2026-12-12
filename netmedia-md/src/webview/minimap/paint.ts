@@ -65,9 +65,20 @@ export function paintTile(canvas: HTMLCanvasElement, index: number, tileHeight: 
   };
   const tallest = (boxes: Box[]) => boxes.reduce((m, b) => Math.max(m, b.height), 0);
 
-  const areas = boxesIn(layout.boxes, tallest(layout.boxes)).map(b => boxRun(b, s));
+  const inView = boxesIn(layout.boxes, tallest(layout.boxes));
+  const loaded = (b: Box) => !!b.image?.complete && b.image.naturalWidth > 0 && b.image.naturalHeight > 0;
+  const areas = inView.filter(b => !loaded(b)).map(b => boxRun(b, s));
   fill(areas.filter(r => r.kind === 'codeBand'), p.codeBand, 1);
   fill(areas.filter(r => r.kind === 'box'), p.box, p.boxAlpha);
+  // Images: the picture itself, scaled like a diagram (fitted to its slot); a grey box until it has loaded.
+  for (const box of inView) {
+    const image = box.image;
+    if (!image || !loaded(box)) continue;
+    const r = diagramRun(box, s, canvas.width / dpr, image.naturalWidth / image.naturalHeight);
+    if (r.w <= 0 || r.h <= 0) continue;
+    ctx.globalAlpha = p.alpha;
+    try { ctx.drawImage(image, r.x, r.y, r.w, r.h); } catch { fill([r], p.box, p.boxAlpha); }
+  }
 
   for (const box of boxesIn(layout.diagrams, tallest(layout.diagrams))) {
     const diagram = box;

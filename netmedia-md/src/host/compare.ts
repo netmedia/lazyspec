@@ -4,7 +4,7 @@ import { MAX_BYTES, VIEW_TYPE, type HostMessage } from '../protocol';
 import { html } from './html';
 import { remoteImagesAllowed } from './trust';
 import { webviewMessage } from './webviewMessage';
-import { openLink } from './links';
+import type { OpenLink } from './links';
 import { applyReadingMessage } from './viewPrefs';
 import { gitChangesOpenIn, readViewSettings, rememberGitComparison, setUserViewPreference } from './settings';
 import { gitApi, gitFile, currentBlame, blame, validCommit } from './changesGit';
@@ -90,7 +90,7 @@ export async function simulateCompareMessage(message: unknown) {
   await activeCompareMessage(message);
 }
 
-export function registerComparison(context: vscode.ExtensionContext) {
+export function registerComparison(context: vscode.ExtensionContext, openLink: OpenLink) {
   const handle = (tab = activeTab()) => {
     if (!tab?.isActive || automaticallyOpened.has(tab)) return;
     const input = markdownDiff(tab);
@@ -101,16 +101,16 @@ export function registerComparison(context: vscode.ExtensionContext) {
     if (preference === 'source') return;
     const route = async () => {
       if (preference === 'document' && await openDocument(input, tab, tab.group.viewColumn, () => activeTab() === tab && tabOpen(tab))) return;
-      if (activeTab() === tab && tabOpen(tab)) await openComparison(context, tab, true);
+      if (activeTab() === tab && tabOpen(tab)) await openComparison(context, openLink, tab, true);
     };
     void route().catch(() => { void vscode.window.showWarningMessage('netmedia.md could not open the Git change.'); });
   };
   const tabs = vscode.window.tabGroups.onDidChangeTabs(() => handle());
   const groups = vscode.window.tabGroups.onDidChangeTabGroups(() => handle());
-  return vscode.Disposable.from(tabs, groups, vscode.commands.registerCommand('mdEditor.compare', () => openComparison(context, activeTab())));
+  return vscode.Disposable.from(tabs, groups, vscode.commands.registerCommand('mdEditor.compare', () => openComparison(context, openLink, activeTab())));
 }
 
-async function openComparison(context: vscode.ExtensionContext, tab?: vscode.Tab, automatic = false) {
+async function openComparison(context: vscode.ExtensionContext, openLink: OpenLink, tab?: vscode.Tab, automatic = false) {
   const input = markdownDiff(tab);
   if (!tab || !input) {
     void vscode.window.showInformationMessage('Open a Markdown diff in VS Code, then choose Compare in netmedia.md.');
@@ -230,8 +230,8 @@ async function openComparison(context: vscode.ExtensionContext, tab?: vscode.Tab
       if (api && gitFile(api, uri)) await openRenderedDiff(api.toGitUri(uri, message.commit + '~1'),
         api.toGitUri(uri, message.commit), undefined, panel.viewColumn);
     } else if (message.type === 'compareOpenLink' && typeof message.href === 'string') {
-      const dir = dirs[message.side === 'original' ? 0 : 1];
-      if (dir) void openLink(message.href, dir);
+      const isOriginal = message.side === 'original';
+      await openLink(message.href, (isOriginal ? original : modified).uri, dirs[isOriginal ? 0 : 1]);
     }
   };
   const listener = panel.webview.onDidReceiveMessage((message: unknown) => {

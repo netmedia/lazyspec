@@ -14,6 +14,7 @@ import { CodeBlock, lowlight } from './nodes/code';
 import { Details, DetailsContent, DetailsKeys, DetailsSummary } from './nodes/details';
 import { ImageLinked } from './nodes/images';
 import { LinkAll } from './nodes/links';
+import { knownExternalSchemes, linkDestination } from '../../shared/linkDestination';
 import { ManagedToc } from './nodes/managedToc';
 import { OrderedListSplit } from './nodes/lists';
 import { RawBlock, RawHtml, RawInline } from './nodes/raw';
@@ -49,7 +50,10 @@ export function extensions(opts: { placeholder?: boolean } = {}): AnyExtension[]
     OrderedListSplit,
     // markdown allows `code` inside **bold**/*italic*/~~strike~~; Tiptap's default code mark excludes all other marks
     Code.extend({ excludes: '' }),
-    LinkAll.configure({ openOnClick: false, autolink: false }),
+    LinkAll.configure({
+      openOnClick: false, autolink: false, protocols: [...knownExternalSchemes, 'file'],
+      isAllowedUri: href => !href || !!linkDestination(href),
+    }),
     CodeBlock.configure({ lowlight }),
     TableKit.configure({ table: false }),
     Table.extend({

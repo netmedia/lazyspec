@@ -1,5 +1,5 @@
 // Extension entry: registers the Word view provider, the commands and the document/config listeners,
-// and returns the test-only `_test` API used by the integration suite.
+// and exposes the Markdown preview plugin and test hooks.
 import * as vscode from 'vscode';
 import { imageRefs } from '../shared/imageRefs';
 import { VIEW_TYPE, type HostMessage, type WebviewMessage } from '../protocol';
@@ -18,6 +18,8 @@ import { openRecoveredDraft, setupDrafts } from './drafts';
 import { resolveAiChat, sendSelectionToAi } from './claudeRef';
 import { webviewMessage } from './webviewMessage';
 import { insertClaudeMention } from './claudeMention';
+import { createLinkOpener } from './links';
+import { extendMarkdownIt } from './markdownPreviewLinks';
 
 async function copyRelativeMarkdownPath(resource: unknown): Promise<void> {
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
@@ -90,7 +92,8 @@ async function requestAiSelection(): Promise<void> {
 export function activate(context: vscode.ExtensionContext) {
   initDiagramTabs(context);
   setupDrafts(context.workspaceState);
-  const provider = new WordViewProvider(context);
+  const { openLink, handleUri } = createLinkOpener(context.globalState);
+  const provider = new WordViewProvider(context, openLink);
   let routing = Promise.resolve();
   const configureDiffRouting = (updateDefault: boolean) => {
     routing = routing.then(async () => {
@@ -105,8 +108,9 @@ export function activate(context: vscode.ExtensionContext) {
     return vscode.commands.executeCommand(command);
   };
   context.subscriptions.push(
+    vscode.window.registerUriHandler({ handleUri }),
     vscode.window.registerCustomEditorProvider(VIEW_TYPE, withAiSelection(provider, executeMention), { webviewOptions: { retainContextWhenHidden: true } }),
-    registerComparison(context),
+    registerComparison(context, openLink),
     registerChanges(),
     registerAlwaysOpen(),
     vscode.commands.registerCommand('mdEditor.revealGhostSelection', revealGhostSelection),
@@ -169,11 +173,17 @@ export function activate(context: vscode.ExtensionContext) {
     return type ? postedOfType(uri, type).at(-1) : entriesFor(uri).at(-1)?.posted?.at(-1);
   }
 
-  if (context.extensionMode !== vscode.ExtensionMode.Test) return;
+  const markdownPreview = {
+    extendMarkdownIt: <T extends Parameters<typeof extendMarkdownIt>[0]>(md: T) =>
+      extendMarkdownIt(md, vscode.env.uriScheme),
+  };
+  if (context.extensionMode !== vscode.ExtensionMode.Test) return markdownPreview;
 
   // TEST-ONLY hook for the integration suite (the webview DOM cannot be driven from the extension host).
   return {
+    ...markdownPreview,
     _test: {
+      handleUri,
       /** Tests delete into a temp folder, not the user's Trash. */
       setUseTrash: (v: boolean) => { useTrash.value = v; },
       observeClaudeMention: (observer?: (command: string) => void) => { observeMention = observer; },

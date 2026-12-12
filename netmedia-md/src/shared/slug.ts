@@ -9,6 +9,11 @@ export function slugify(text: string): string {
     .replace(/ /g, '-');
 }
 
+export function anchorSlug(href: string): string {
+  const fragment = href.slice(1);
+  try { return decodeURIComponent(fragment).toLowerCase(); } catch { return fragment.toLowerCase(); }
+}
+
 /** Slugs for headings in document order; repeats get `-1`, `-2`, … like GitHub (github-slugger's occurrence counting). */
 export function slugs(texts: string[]): string[] {
   const seen = new Map<string, number>();

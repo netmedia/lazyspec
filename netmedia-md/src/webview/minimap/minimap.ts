@@ -133,6 +133,8 @@ export function mountMinimap(editor: Editor): () => void {
     if (records.some(r => r.type !== 'attributes' || (r.target instanceof SVGElement && r.target.closest('.md-preview-artwork')))) schedule();
   });
   mutations.observe(view, { childList: true, subtree: true, characterData: true, attributes: true });
+  const imageLoaded = (e: Event) => { if (e.target instanceof HTMLImageElement) schedule(); };
+  view.addEventListener('load', imageLoaded, true);
   // Theme switches change body classes and VS Code's variables on <html>; settings change data-minimap.
   const theme = new MutationObserver(() => { thumbnails.invalidateTheme(); schedule(); });
   theme.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-minimap', 'data-vscode-theme-kind'] });
@@ -145,6 +147,7 @@ export function mountMinimap(editor: Editor): () => void {
     cancelAnimationFrame(frame);
     resize.disconnect();
     mutations.disconnect();
+    view.removeEventListener('load', imageLoaded, true);
     theme.disconnect();
     window.removeEventListener('scroll', schedulePlace);
     window.removeEventListener('md-settings', schedule);

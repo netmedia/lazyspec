@@ -100,6 +100,52 @@ describe('Word view links', () => {
     }
   });
 
+  it('focuses document links in the configured editor group and follows a Markdown heading', async () => {
+    write('My Page.txt', 'A document\n');
+    write('Another Page.md', '# Contents\n\n## Target Heading\n\nBody\n');
+    const config = vscode.workspace.getConfiguration('markdown', uri);
+    const global = vscode.ConfigurationTarget.Global;
+    const previous = config.inspect('links.openLocation')?.globalValue;
+    const open = (href: string) => api._test.simulateWebviewMessage(uri, { type: 'openLink', href });
+    const current = vscode.window.tabGroups.activeTabGroup.viewColumn;
+    const document = vscode.Uri.file(path.join(tmp, 'My Page.txt'));
+    try {
+      await config.update('links.openLocation', 'currentGroup', global);
+      await open(document.toString());
+      assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), document.toString());
+      assert.equal(vscode.window.activeTextEditor?.viewColumn, current);
+      await config.update('links.openLocation', 'beside', global);
+      const request = `${vscode.env.uriScheme}://netmedia.md/open?u=${encodeURIComponent('Another%20Page.md#target-heading')}#${encodeURIComponent(uri.toString())}`;
+      await api._test.handleUri(vscode.Uri.parse(request));
+      assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath, path.join(tmp, 'Another Page.md'));
+      assert.notEqual(vscode.window.activeTextEditor?.viewColumn, current);
+      assert.equal(vscode.window.activeTextEditor?.selection.start.line, 2);
+    } finally {
+      await config.update('links.openLocation', previous, global);
+    }
+  });
+
+  it('passes HTTPS and Weblens clicks to vscode.env.openExternal and revalidates preview requests', async () => {
+    const https = 'https://example.test/notes%2Fweekly?item=work%26log#today';
+    const weblens = 'weblens://repro?run=sample&finding=f-0123456789abcdef0123&engine=chrome';
+    const open = (href: string) => api._test.simulateWebviewMessage(uri, { type: 'openLink', href });
+    const preview = (href: string) => api._test.handleUri(vscode.Uri.parse(`${vscode.env.uriScheme}://netmedia.md/open?u=${encodeURIComponent(href)}`));
+    const opened: string[] = [];
+    const original = vscode.env.openExternal;
+    vscode.env.openExternal = async target => { opened.push(target.toString()); return true; };
+    try {
+      await open(https);
+      await open(weblens);
+      await preview(weblens);
+      await preview(weblens + '&fix=2');
+      await preview('command:example');
+      await preview('vscode://netmedia.md/open?u=example-notes%3Aopen');
+      assert.deepEqual(opened, [https, weblens, weblens]);
+    } finally {
+      vscode.env.openExternal = original;
+    }
+  });
+
   it('missing page: exists=false with the closest names as suggestions', async () => {
     const { info } = await ask({ type: 'getLinkInfo', href: 'notes/billing-svc.md' }, 'linkInfo');
     assert.strictEqual(info.exists, false);

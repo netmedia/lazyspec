@@ -4,26 +4,31 @@ import * as vscode from 'vscode';
 import { posix } from 'node:path';
 import type { LinkInfo, PageRef } from '../protocol';
 import { firstHeading, firstSnippet, suggest } from '../shared/linkText';
-import { listPages, localTarget } from './links';
+import { linkDestination } from '../shared/linkDestination';
+import { listPages } from './links';
+import { resolveLinkFile } from './linkFiles';
 import { exists, inWorkspace, inside } from './workspace';
 import { readPrefix } from './resourcePaths';
 import { fileRoots, scopedTarget } from './trust';
 
 const MAX_CHECK = 500;
 const MAX_READ = 16384;
-const hasScheme = (h: string) => /^[a-z][a-z0-9+.-]*:/i.test(h) || h.startsWith('//');
+function linkFile(href: string, dir: vscode.Uri) {
+  const destination = linkDestination(href);
+  if (destination?.kind === 'path' || destination?.kind === 'file') return resolveLinkFile(destination, dir);
+}
 
 export async function linkInfo(href: string, document: vscode.TextDocument): Promise<LinkInfo> {
   if (typeof href !== 'string') return { kind: 'file', href: '', exists: false };
-  if (/^https?:/i.test(href)) {
+  if (/^mailto:/i.test(href)) return { kind: 'mail', href, exists: true, title: href.replace(/^mailto:/i, '').split('?')[0] };
+  if (href.startsWith('#')) return { kind: 'anchor', href, exists: true, title: href.slice(1) };
+  if (linkDestination(href)?.kind === 'external') {
     let host = href;
     try { host = new URL(href).host || href; } catch { /* keep the raw text */ }
     return { kind: 'web', href, exists: true, title: host, detail: href };
   }
-  if (/^mailto:/i.test(href)) return { kind: 'mail', href, exists: true, title: href.replace(/^mailto:/i, '').split('?')[0] };
-  if (href.startsWith('#')) return { kind: 'anchor', href, exists: true, title: href.slice(1) };
   const docDir = vscode.Uri.joinPath(document.uri, '..');
-  const target = hasScheme(href) ? undefined : localTarget(href, docDir);
+  const target = linkFile(href, docDir);
   if (!target) return { kind: 'file', href, exists: true, detail: href };
   const detail = vscode.workspace.asRelativePath(target, (vscode.workspace.workspaceFolders?.length ?? 0) > 1);
   const isPage = /\.(md|markdown)$/i.test(target.path);
@@ -55,8 +60,7 @@ export async function checkLinks(hrefs: string[], document: vscode.TextDocument)
   const docDir = vscode.Uri.joinPath(document.uri, '..');
   const list = (Array.isArray(hrefs) ? hrefs : []).filter((h) => typeof h === 'string').slice(0, MAX_CHECK);
   const missing = await Promise.all(list.map(async (h) => {
-    if (hasScheme(h) || h.startsWith('#')) return undefined;
-    const t = localTarget(h, docDir);
+    const t = linkFile(h, docDir);
     return t && !(await exists(t)) ? h : undefined;
   }));
   return missing.filter((h): h is string => h !== undefined);

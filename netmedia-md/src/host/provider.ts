@@ -10,7 +10,7 @@ import { remoteImagesAllowed } from './trust';
 import { webviewMessage } from './webviewMessage';
 import { openDiagramTab } from './diagramTab';
 import { imageAction, listImages, saveImage } from './images';
-import { listLinkTargets, listPages, openLink } from './links';
+import { listLinkTargets, listPages, type OpenLink } from './links';
 import { checkLinks, linkInfo } from './linkInfo';
 import { copyHeadingLink } from './headingLink';
 import { copyDocPath, relativePathFor } from './docPath';
@@ -171,7 +171,7 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
   private readonly wishlist: WishlistController;
   private readonly positions: ReturnType<typeof readingPositions>;
 
-  constructor(private readonly context: vscode.ExtensionContext) {
+  constructor(private readonly context: vscode.ExtensionContext, private readonly openLink: OpenLink) {
     this.positions = readingPositions(context.workspaceState);
     this.wishlist = new WishlistController(context, (message) => {
       for (const en of entries) if (en.ready) post(en, message);
@@ -216,7 +216,8 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
     }
 
     const ghost = ghostNotes(document, panel, (message) => post(en, message));
-    const en: Entry = { document, panel, ghost, posted: this.context.extensionMode === vscode.ExtensionMode.Test ? [] : undefined, externalVersion: document.version, applying: false, writes: Promise.resolve(), positions: this.positions, handle: (m) => enqueue(en, m, docDir, this.wishlist) };
+    const en: Entry = { document, panel, ghost, posted: this.context.extensionMode === vscode.ExtensionMode.Test ? [] : undefined, externalVersion: document.version, applying: false, writes: Promise.resolve(), positions: this.positions,
+      handle: m => m.type === 'openLink' ? en.writes.then(() => this.openLink(m.href, document.uri, docDir)) : enqueue(en, m, docDir, this.wishlist) };
     entries.add(en);
     if (panel.active) activeEntry = en;
     panel.onDidChangeViewState(() => {
@@ -349,8 +350,6 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
       }
       return;
     }
-    case 'openLink':
-      return openLink(m.href, docDir);
     case 'listLinkTargets':
       post(en, { type: 'linkTargets', requestId: m.requestId, targets: await listLinkTargets(document.uri, docDir) });
       return;

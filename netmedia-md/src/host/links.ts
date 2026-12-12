@@ -1,9 +1,12 @@
-// Links from the webview: resolve a markdown link target to a local file, open links (http(s)/mailto/local only),
+// Links from the webview: resolve local targets and open supported external links,
 // and list the workspace's markdown files for "Link to page".
 import * as vscode from 'vscode';
 import { posix } from 'node:path';
 import { isUnsafeLocalPath } from '../shared/localPath';
-import { scopedTarget } from './trust';
+import { linkDestination } from '../shared/linkDestination';
+import { linkAuthority, openRoute } from './markdownPreviewLinks';
+import { schemePermission } from './linkPermission';
+import { openLinkFile } from './linkFiles';
 import type { LinkTarget, PageRef } from '../protocol';
 import { EXCLUDE, IMAGE_EXTS, key, markdownFiles, scanRoots } from './workspace';
 
@@ -49,16 +52,52 @@ export async function listLinkTargets(current: vscode.Uri, docDir: vscode.Uri): 
     .sort((a, b) => rank[a.kind] - rank[b.kind] || a.detail.localeCompare(b.detail));
 }
 
-export async function openLink(href: string, docDir: vscode.Uri) {
-  if (typeof href !== 'string' || !href) return;
-  if (/^(https?|mailto):/i.test(href)) {
-    await vscode.env.openExternal(vscode.Uri.parse(href));
-    return;
+export function createLinkOpener(state: vscode.Memento) {
+  const permitScheme = schemePermission(state, async scheme => {
+    const allow = vscode.l10n.t('Allow');
+    const always = vscode.l10n.t('Always');
+    const answer = await vscode.window.showWarningMessage(vscode.l10n.t('Open {0} links?', scheme), { modal: true }, allow, always);
+    // VS Code supplies the modal's Cancel button and returns undefined when dismissed.
+    return answer === always ? 'always' : answer === allow ? 'allow' : undefined;
+  });
+
+  async function openLink(href: unknown, document?: vscode.Uri, docDir?: vscode.Uri): Promise<void> {
+    const destination = linkDestination(href);
+    if (!destination || destination.kind === 'anchor') return;
+    if (destination.kind === 'external') {
+      let target: vscode.Uri;
+      try { target = vscode.Uri.parse(destination.href, true); } catch { return; }
+      if ((target.scheme === 'vscode' || target.scheme === 'vscode-insiders') && target.authority.toLowerCase() === linkAuthority) return;
+      if (!destination.needsPermission || await permitScheme(destination.scheme)) {
+        // The desktop extension host accepts strings and preserves their escapes, including %2F and %26.
+        // The public typings only declare Uri, which decodes these when parsed.
+        await (vscode.env.openExternal as (href: string | vscode.Uri) => Thenable<boolean>)(destination.href);
+      }
+      return;
+    }
+
+    await openLinkFile(destination, document, docDir);
   }
-  const target = localTarget(href, docDir);
-  if (!target || !vscode.workspace.isTrusted && !await scopedTarget(target, docDir)) return;
-  await vscode.commands.executeCommand('vscode.open', target);
+
+  function handleUri(uri: vscode.Uri): Promise<void> | undefined {
+    if (uri.scheme !== vscode.env.uriScheme || uri.authority !== linkAuthority || !uri.query.startsWith('u=')) return;
+    // VS Code has already decoded the outer query. Keep the inner URL intact.
+    const href = uri.query.slice(2);
+    if (!uri.fragment) {
+      if (uri.path === openRoute || (uri.path === '/weblens' && /^weblens:/i.test(href))) return openLink(href);
+      return;
+    }
+    if (uri.path !== openRoute) return;
+    const destination = linkDestination(href);
+    if (destination?.kind !== 'path' && destination?.kind !== 'file') return;
+    const source = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri.fragment)?.uri;
+    if (source) return openLink(href, source, vscode.Uri.joinPath(source, '..'));
+  }
+
+  return { openLink, handleUri };
 }
+
+export type OpenLink = ReturnType<typeof createLinkOpener>['openLink'];
 
 /** A local link target as written in markdown → file URI (relative to `dir`). Any scheme (command:, vscode:, file:, …) → undefined. */
 export function localTarget(href: string, dir: vscode.Uri): vscode.Uri | undefined {

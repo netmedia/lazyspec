@@ -23,6 +23,10 @@ Write specs, runbooks, and project notes as formatted documents in VS Code. Edit
 
 Your Markdown file remains the source of truth. Opening it leaves the file untouched. Saving rewrites the blocks you edit and preserves the original text of untouched blocks.
 
+Click a link in Visual Markdown or VS Code’s built-in Markdown preview to open it. Heading links scroll to the heading. Markdown, text and code follow `markdown.links.openLocation`. Images, PDFs, Office files and CSVs open in their default apps, and folders open in the system file manager. Executables and installers are revealed in the file manager. Missing targets show the resolved path.
+
+Web links open in the browser, and app links open their registered handlers. Weblens links open Weblens when installed. Other app schemes ask for permission. **Allow** applies to the current VS Code window and **Always** remembers the choice.
+
 ## Workspace trust and recovery
 
 - Restricted Mode allows visual Markdown editing. Image file changes and unused-image cleanup require a trusted workspace. Embedded remote images are off by default. To enable HTTPS images in a trusted workspace, turn on **netmedia.md: Remote Images** and reopen the document.

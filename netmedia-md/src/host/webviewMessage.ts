@@ -2,6 +2,7 @@
 import { Buffer } from 'node:buffer';
 import { MAX_BYTES, PAGE_WIDTH_PRESETS, type WebviewMessage } from '../protocol';
 import { isReadingPosition } from '../shared/readingPosition';
+import { MAX_LINK_LENGTH } from '../shared/linkDestination';
 
 const simple = new Set(['ready', 'goToGhostSelection', 'saveDocument', 'closeDiagramTab', 'compareSource', 'compareOpenDocument', 'changesSwitchCompare', 'listWishes', 'addWish', 'openWishlistFolder']);
 const requested = new Set(['listPages', 'listImages', 'listLinkTargets', 'listBacklinks', 'listTemplates', 'copyPath']);
@@ -48,8 +49,8 @@ export function webviewMessage(input: unknown): input is WebviewMessage {
     case 'scroll': return integer(m.line);
     case 'readingPosition': return isReadingPosition(m.position);
     case 'showSource': return m.line === undefined || integer(m.line);
-    case 'openLink': return str(m.href, 8192);
-    case 'compareOpenLink': return (m.side === 'original' || m.side === 'modified') && str(m.href, 8192);
+    case 'openLink': return str(m.href, MAX_LINK_LENGTH);
+    case 'compareOpenLink': return (m.side === 'original' || m.side === 'modified') && str(m.href, MAX_LINK_LENGTH);
     case 'copyClaudeReference':
     case 'sendSelectionToAi': return (m.type === 'sendSelectionToAi' || integer(m.requestId)) && integer(m.from) && integer(m.to) &&
       Number(m.from) > 0 && Number(m.to) >= Number(m.from) && integer(m.hash) && Number(m.hash) <= 0xffffffff;

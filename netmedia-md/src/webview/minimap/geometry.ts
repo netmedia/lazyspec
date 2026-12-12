@@ -13,12 +13,14 @@ export interface Leaf {
   charPx: number;
   lineHeight: number;
   padTop: number;
+  /** Left padding before the text (code: the line-number gutter), px. */
+  padLeft?: number;
   /** Code keeps its own line breaks and does not wrap. */
   pre?: boolean;
 }
 
 /** A non-text area (image, diagram, code background, change), in page px; `left` relative to the column. */
-export interface Box { top: number; left: number; width: number; height: number; kind: BoxKind }
+export interface Box { top: number; left: number; width: number; height: number; kind: BoxKind; image?: HTMLImageElement }
 
 /** Fit the complete drawing inside its measured slot, including diagrams wider than the text column. */
 export function diagramRun(box: Box, s: MiniScale, canvasWidth: number, aspect: number): Run {
@@ -91,7 +93,7 @@ export function leafRuns(leaf: Leaf, s: MiniScale): Run[] {
   const runs: Run[] = [];
   leafLines(leaf).forEach((line, i) => {
     const y = (leaf.top + leaf.padTop + i * leaf.lineHeight) * s.y + (slot - h) / 2;
-    for (const [col, len] of line) runs.push({ x: s.inset + leaf.left * s.x + col * glyph, y, w: Math.max(0.5, len * glyph), h, kind: leaf.kind });
+    for (const [col, len] of line) runs.push({ x: s.inset + (leaf.left + (leaf.padLeft ?? 0)) * s.x + col * glyph, y, w: Math.max(0.5, len * glyph), h, kind: leaf.kind });
   });
   return runs;
 }

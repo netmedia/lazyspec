@@ -12,7 +12,7 @@ Extension architecture, TypeScript conventions, and safety and performance follo
 - **Saving rewrites only changed blocks.** `markdown.ts` `sourceMap`/`composeBody` keep the original bytes of untouched top-level blocks (test/minimalDiff.test.ts). Don't route saves around it.
 - **Keys the editor handles stop in the webview** (`sync.ts`): VS Code's webview shell forwards every keydown to the workbench, so an unhandled stop means double undo or VS Code shortcuts firing. Shortcuts must not shadow VS Code chords when they do nothing (e.g. `⌘K` only with a selection or link).
 - Minimal UI: no toolbar. Add a feature only if it fits the bubble menu, the `/` menu or a keybinding.
-- Security: strict CSP with a nonce, no `innerHTML` of document content, `openLink` allows only http(s)/mailto and local files, and `saveImage` rejects path separators and `..`.
+- Security: strict CSP with a nonce, no `innerHTML` of document content, one link policy for the editor and Markdown preview, consent for unknown app schemes, and `saveImage` rejects path separators and `..`.
 
 ## Layout
 One concern per file, each ≤ 500 lines with a header comment saying what it owns (generated data files like `emojiData.ts` excepted). camelCase file names, named exports only.

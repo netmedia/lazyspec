@@ -8,7 +8,9 @@ import type { LinkInfo } from '../../protocol';
 import { getLinkInfo, listLinkTargets, listPages, post } from '../bridge';
 import { askUrl, openLinkPrompt } from '../menus/prompt';
 import { el, svg } from '../menus/popup';
-import { collectHeadings, goToHeading } from '../outline/headings';
+import { collectHeadings } from '../outline/headings';
+import { goToAnchor } from '../outline/anchors';
+import { anchorSlug } from '../../shared/slug';
 import { toast } from '../toast';
 
 export const OPEN_DELAY = 300;
@@ -27,8 +29,7 @@ const ICONS = {
 const icon = (k: keyof typeof ICONS) => ICONS[k].cloneNode(true) as SVGElement;
 
 /** Opt-in for embedding hosts (mount option `linkClick: 'follow'`, i.e. data-md-link-click="follow" on the mount root):
- * a plain click or tap follows a link like on a published page, ⌘/Ctrl-click or a long press edits it. VS Code keeps
- * its rule (sync.ts: ⌘/Ctrl-click follows, a plain click places the caret). */
+ * ⌘/Ctrl-click or a long press edits the link. */
 export const followsLinks = () => document.body?.dataset.mdLinkClick === 'follow';
 export const LONG_PRESS = 500;
 
@@ -130,13 +131,7 @@ export function attachLinkCard(editor: Editor): { close(): void; destroy(): void
 
   const follow = (href: string) => {
     close();
-    if (href.startsWith('#')) { // same page: scroll, as anchors.ts does
-      let slug = href.slice(1);
-      try { slug = decodeURIComponent(slug); } catch { /* keep raw */ }
-      const h = collectHeadings(editor.state.doc).find((x) => x.slug === slug.toLowerCase());
-      if (h) goToHeading(editor.view, h);
-      return;
-    }
+    if (href.startsWith('#')) return goToAnchor(editor.view, href);
     window.dispatchEvent(new Event('md-flush')); // the host sees every edit before it decides whether to leave
     post({ type: 'openLink', href, sameTab: true });
   };
@@ -193,7 +188,7 @@ export function attachLinkCard(editor: Editor): { close(): void; destroy(): void
       body.append(el('div', 'md-lc-title', info.title ?? t.href), el('div', 'md-lc-detail', info.detail ?? t.href));
     } else if (info.kind === 'anchor') {
       const slug = t.href.replace(/^#/, '');
-      const found = collectHeadings(editor.state.doc).some((h) => h.slug === slug);
+      const found = collectHeadings(editor.state.doc).some(h => h.slug === anchorSlug(t.href));
       body.append(el('div', 'md-lc-title', `#${slug}`), el('div', found ? 'md-lc-detail' : 'md-lc-missing', found ? 'Heading in this page' : 'Heading not found'));
     } else {
       body.append(el('div', 'md-lc-title', info.title ?? t.href.replace(/^mailto:/i, '')), el('div', 'md-lc-detail', 'Email address'));
@@ -202,9 +197,8 @@ export function attachLinkCard(editor: Editor): { close(): void; destroy(): void
     actions.append(
       button('Open', 'open', () => {
         if (info.kind === 'anchor') {
-          const h = collectHeadings(editor.state.doc).find((x) => x.slug === t.href.replace(/^#/, ''));
           close();
-          if (h) goToHeading(editor.view, h);
+          goToAnchor(editor.view, t.href);
         } else {
           close();
           post({ type: 'openLink', href: t.href });

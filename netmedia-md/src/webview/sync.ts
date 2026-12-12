@@ -277,16 +277,15 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
     }
   });
 
-  // Links: Cmd/Ctrl+click, or plain click while the editor is not focused.
-  let wasFocused = false;
-  page.addEventListener('mousedown', () => { wasFocused = editor.isFocused; }, true);
+  // The host opens links so the webview cannot navigate or launch an app on its own.
   page.addEventListener('click', (e) => {
-    const a = (e.target as HTMLElement).closest('a');
-    if (!a || !(e.metaKey || e.ctrlKey || !wasFocused || reader?.isReading())) return;
-    const href = a.getAttribute('href');
-    if (!href) return;
+    const href = (e.target as Element).closest('a')?.getAttribute('href');
+    if (href == null || e.defaultPrevented) return;
     e.preventDefault();
-    post({ type: 'openLink', href });
+    if (href && e.button === 0 && !e.shiftKey && !e.altKey && (e.metaKey || e.ctrlKey || editor.state.selection.empty)) {
+      flush();
+      post({ type: 'openLink', href });
+    }
   });
 
   // VS Code's webview shell forwards every keydown that reaches `window` to the workbench keybindings. A key the editor

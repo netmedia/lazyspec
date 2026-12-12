@@ -20,6 +20,7 @@ const LEAF = 'h1, h2, h3, h4, h5, h6, p, pre, td, th, li';
 const LOOSE = 'span.md-change-removed.ProseMirror-widget';
 /** Text a leaf shows itself: an `li` counts only its own inline text (items without a paragraph, as in removed-change widgets). */
 function leafText(el: Element): string | null {
+  if (el.tagName === 'PRE') return codeText(el);
   if (el.tagName === 'SPAN') return el.parentElement?.closest(LEAF + ', .md-change-removed') ? null : (el.textContent ?? '');
   if (el.tagName !== 'LI') return el.textContent ?? '';
   if (el.querySelector(':scope > p, :scope > pre, :scope > table, :scope > div')) return null;
@@ -27,6 +28,14 @@ function leafText(el: Element): string | null {
   for (const n of el.childNodes) if (!(n instanceof Element && /^(UL|OL)$/.test(n.tagName))) text += n.textContent ?? '';
   return text.trim() ? text : null;
 }
+/** Code a block shows, without its widgets (line-number gutter, Copy button), which sit inside the code element. */
+function codeText(pre: Element): string {
+  let text = '';
+  const walker = document.createTreeWalker(pre.querySelector('code') ?? pre, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest(CODE_WIDGETS)) text += n.nodeValue ?? '';
+  return text;
+}
+const CODE_WIDGETS = '.md-lines, .md-copy';
 export interface DiagramBox extends Box { svg: SVGSVGElement | null }
 const BOX = 'img, hr, .md-preview-surface';
 const BLOCK_CHANGE: Record<string, BoxKind> = { added: 'added', removed: 'removed', changed: 'changed', moved: 'moved' };
@@ -50,7 +59,7 @@ function charPx(fontSize: number, family: string, weight: string): number {
   return fontSize * ratio;
 }
 
-interface Metrics { charPx: number; lineHeight: number; padTop: number }
+interface Metrics { charPx: number; lineHeight: number; padTop: number; padLeft: number }
 function metricsOf(el: Element): Metrics {
   const s = getComputedStyle(el);
   const fontSize = parseFloat(s.fontSize) || 16;
@@ -59,7 +68,13 @@ function metricsOf(el: Element): Metrics {
     charPx: charPx(fontSize, s.fontFamily, s.fontWeight),
     lineHeight: Number.isFinite(line) && line > 0 ? line : fontSize * 1.2,
     padTop: (parseFloat(s.paddingTop) || 0) + (parseFloat(s.borderTopWidth) || 0),
+    padLeft: (parseFloat(s.paddingLeft) || 0) + (parseFloat(s.borderLeftWidth) || 0),
   };
+}
+
+function codeMetrics(pre: Element): Metrics {
+  const own = metricsOf(pre);
+  return { ...metricsOf(pre.querySelector('code') ?? pre), padTop: own.padTop, padLeft: own.padLeft };
 }
 
 function kindOf(el: Element): LeafKind {
@@ -92,17 +107,18 @@ export function measureDocument(root: HTMLElement): DocLayout {
     const kind = kindOf(el);
     const key = el.tagName + kind;
     let m = metrics.get(key);
-    if (!m) { m = metricsOf(el.tagName === 'PRE' ? (el.querySelector('code') ?? el) : el); metrics.set(key, m); }
+    // Code: font and line height from the code element, padding (language bar, line-number gutter) from the pre box.
+    if (!m) { m = el.tagName === 'PRE' ? codeMetrics(el) : metricsOf(el); metrics.set(key, m); }
     const box = page(r);
     if (kind === 'code') boxes.push({ ...box, kind: 'codeBand' });
     const pre = kind === 'code' && !document.body.classList.contains('md-code-wrap');
-    leaves.push({ ...box, text, kind, charPx: m.charPx, lineHeight: m.lineHeight, padTop: m.padTop, pre });
+    leaves.push({ ...box, text, kind, charPx: m.charPx, lineHeight: m.lineHeight, padTop: m.padTop, padLeft: el.tagName === 'PRE' ? m.padLeft : 0, pre });
     maxLeafHeight = Math.max(maxLeafHeight, r.height);
   }
   for (const el of root.querySelectorAll(BOX)) {
     if (el.parentElement?.closest(BOX) || el.closest('.md-mermaid-block')) continue;
     const r = el.getBoundingClientRect();
-    if (inColumn(r)) boxes.push({ ...page(r), kind: 'box' });
+    if (inColumn(r)) boxes.push({ ...page(r), kind: 'box', image: el instanceof HTMLImageElement ? el : undefined });
   }
   for (const block of root.querySelectorAll('.md-mermaid-block')) {
     const surface = block.querySelector(':scope > .md-preview-surface');
