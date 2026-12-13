@@ -19,6 +19,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { toast } from '../toast';
 import { turnIntoItems } from './turnInto';
 import { bubbleMoreItems } from '../pageActions';
+import { toggleBookmark } from '../bookmarks/bookmarks';
 
 const BUBBLE: { label: string; title: string; cls: string; active: (e: Editor) => boolean; run: (e: Editor) => void }[] = [
   { label: 'B', title: 'Bold (⌘B)', cls: 'b', active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
@@ -77,7 +78,10 @@ export function bubbleExtensions(): Extension[] {
   turn.append(turnLabel, el('span', 'md-caret', '▾'));
   turn.addEventListener('mousedown', (e) => e.preventDefault());
   root.append(turn, el('span', 'md-sep'));
-  const items = BUBBLE.map((b) => {
+  const wordView = document.getElementById('editor')?.dataset.mode === 'edit';
+  const bookmark = { label: 'Bookmark', title: 'Toggle bookmark', cls: 'md-bubble-bookmark', active: () => false,
+    run: (editor: Editor) => toggleBookmark(editor, liveSelection(editor).head) };
+  const items = (wordView ? [...BUBBLE, bookmark] : BUBBLE).map((b) => {
     const btn = el('button', `md-btn ${b.cls}`, b.label);
     btn.type = 'button';
     btn.title = b.title;
@@ -98,7 +102,6 @@ export function bubbleExtensions(): Extension[] {
   const aiLabel = (label: string) => { ai.title = label; ai.setAttribute('aria-label', label); };
   aiLabel('Send to Claude Code');
   ai.addEventListener('mousedown', e => e.preventDefault());
-  const wordView = document.getElementById('editor')?.dataset.mode === 'edit';
   if (wordView) root.append(el('span', 'md-sep'), ai);
   const more = el('button', 'md-btn md-more', '⋯');
   more.type = 'button';

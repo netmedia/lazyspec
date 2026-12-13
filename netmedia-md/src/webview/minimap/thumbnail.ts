@@ -1,6 +1,8 @@
 // Decode a small, still copy of the rendered SVG, never Mermaid source or live editor controls.
 interface Thumbnail { aspect: number; image?: HTMLImageElement }
 export type ThumbnailLookup = (svg: SVGSVGElement, sizeKey?: string) => Thumbnail | undefined;
+export type CachedThumbnail = Required<Thumbnail>;
+export type CachedThumbnailLookup = (source: string) => CachedThumbnail | undefined;
 
 interface Cached {
   observer: MutationObserver;
@@ -28,6 +30,31 @@ function tooLarge(svg: SVGSVGElement): boolean {
     if (chars > MAX_CHARS) return true;
   }
   return false;
+}
+
+function thumbnailSource(svg: SVGSVGElement, width: number, height: number): string {
+  for (const key of ['width', 'height', 'max-width', 'max-height']) svg.style.removeProperty(key);
+  const scale = Math.min(1, 512 / Math.max(width, height));
+  svg.setAttribute('width', String(Math.max(1, Math.round(width * scale))));
+  svg.setAttribute('height', String(Math.max(1, Math.round(height * scale))));
+  for (const overlay of svg.querySelectorAll('.md-dg-hit, .md-dg-wire-preview')) overlay.remove();
+  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  style.textContent = '* { animation: none !important; transition: none !important; }';
+  svg.append(style);
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+}
+
+/** Cached markup comes from the preview's SVG cache. Keep it detached and use it only as an image. */
+export async function decodeCachedThumbnail(markup: string): Promise<CachedThumbnail | undefined> {
+  if (markup.length > MAX_CHARS) return;
+  const svg = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement;
+  if (!(svg instanceof SVGSVGElement) || tooLarge(svg)) return;
+  const [x, y, width, height] = svg.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number) ?? [];
+  if (![x, y, width, height].every(Number.isFinite) || !(width > 0 && height > 0)) return;
+  const image = new Image();
+  image.src = thumbnailSource(svg, width, height);
+  try { await image.decode(); } catch { return; }
+  return { image, aspect: width / height };
 }
 
 export function createThumbnails(onReady: () => void) {
@@ -66,14 +93,6 @@ export function createThumbnails(onReady: () => void) {
     const copy = svg.cloneNode(true) as SVGSVGElement;
     copy.style.color = computed.color;
     copy.style.fontFamily = computed.fontFamily;
-    for (const key of ['width', 'height', 'max-width', 'max-height']) copy.style.removeProperty(key);
-    const scale = Math.min(1, 512 / Math.max(bounds.width, bounds.height));
-    copy.setAttribute('width', String(Math.max(1, Math.round(bounds.width * scale))));
-    copy.setAttribute('height', String(Math.max(1, Math.round(bounds.height * scale))));
-    for (const overlay of copy.querySelectorAll('.md-dg-hit, .md-dg-wire-preview')) overlay.remove();
-    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-    style.textContent = '* { animation: none !important; transition: none !important; }';
-    copy.append(style);
     const image = new Image();
     const state = cached;
     const renderTheme = theme;
@@ -83,7 +102,7 @@ export function createThumbnails(onReady: () => void) {
       else entry.image = image;
       onReady();
     };
-    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+    image.src = thumbnailSource(copy, bounds.width, bounds.height);
     return entry;
   };
   return Object.assign(lookup, {

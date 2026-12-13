@@ -19,6 +19,7 @@ import { insertToggle } from '../markdown/nodes/details';
 import { pickTemplate } from './template';
 import { STARTER, TEMPLATES, insertDiagram } from '../diagram/index';
 import type { MenuTemplate } from '../diagram/panels/templates';
+import { toggleBookmark } from '../bookmarks/bookmarks';
 
 interface SlashHost {
   /** Save an image file through the host (sync.ts `sendImage`). */
@@ -47,8 +48,12 @@ const diagram = (t: MenuTemplate): Cmd => ({
   run: (e, at) => { insertDiagram(e, at, t); },
 });
 
+const bookmark: Cmd = { section: 'Navigation', title: 'Bookmark', desc: 'Toggle a bookmark at this block.',
+  hint: '/bookmark', keys: 'bookmark pointer mark', icon: '▮', run: toggleBookmark };
+
 export function commands(host: SlashHost, file: HTMLInputElement): Cmd[] {
   return [
+    ...(document.getElementById('editor')?.dataset.mode === 'edit' ? [bookmark] : []),
     { section: 'Basic blocks', title: 'Text', desc: 'Plain paragraph.', hint: '', keys: 'paragraph plain p normal', icon: KIND_ICON.text, run: (e) => turnInto(e, 'text') },
     { section: 'Basic blocks', title: 'Heading 1', desc: 'Big section heading.', hint: '#', keys: 'h1 title', icon: KIND_ICON.h1, run: (e) => turnInto(e, 'h1') },
     { section: 'Basic blocks', title: 'Heading 2', desc: 'Medium section heading.', hint: '##', keys: 'h2 subtitle', icon: KIND_ICON.h2, run: (e) => turnInto(e, 'h2') },

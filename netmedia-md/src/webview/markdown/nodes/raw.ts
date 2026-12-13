@@ -24,7 +24,10 @@ export const RawBlock = Node.create({
     name: 'rawBlock',
     level: 'block',
     start: (src: string) => {
-      const m = /(^|\n)(\[\^[^\]\s]+\]:|\$\$| {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*\S)/.exec(src);
+      // A raw block can interrupt this paragraph only before its first blank line.
+      const end = src.indexOf('\n\n');
+      const paragraph = end < 0 ? src : src.slice(0, end);
+      const m = /(^|\n)(\[\^[^\]\s]+\]:|\$\$| {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*\S)/.exec(paragraph);
       return m ? m.index + (m[1] ? 1 : 0) : -1;
     },
     tokenize(src: string) {

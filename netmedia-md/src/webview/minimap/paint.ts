@@ -1,33 +1,72 @@
 // Minimap painting: theme colours resolved from VS Code's CSS variables, and one tile of the minimap drawn on a canvas
-// (code and image areas, character-block runs, track-changes tint and gutter). devicePixelRatio aware; display only.
-import { boxRun, diagramRun, firstFrom, leafRuns, type Box, type MiniScale, type Run, type RunKind } from './geometry';
+// (code and image areas, structure marks, character-block runs, change bands and gutter), or any region of it for
+// the hover lens. devicePixelRatio aware; display only.
+import { artworkSlot, boxRun, diagramRun, FITTED_HEADING_HEIGHT, firstFrom, leafBand, leafRuns, textDetail, type MiniScale, type Run, type RunKind } from './geometry';
+import { layoutHeadingLabels, paintHeadingLabels, type LensHeadingStyle } from './lensHeadings';
+import { fitHeading, type MeasureLensText } from './lensText';
+import { diagramSketch, markShapes, type Shape, type ShapeColour } from './marks';
+import type { MarkerPalette } from './markerPaint';
+import type { ChangeKind } from '../changes/types';
 import type { DocLayout } from './measure';
-import type { ThumbnailLookup } from './thumbnail';
+import type { CachedThumbnailLookup, ThumbnailLookup } from './thumbnail';
 
-export type Palette = Record<RunKind, string> & { alpha: number; textAlpha: number; boxAlpha: number };
+/** A one-pixel-wide mask, stretched and faded by CSS independently of the minimap tiles. */
+export function paintExternalPulse(canvas: HTMLCanvasElement, height: number, bands: { top: number; height: number }[], dpr: number, accent: string) {
+  canvas.width = 1;
+  canvas.height = Math.max(1, Math.ceil(height * dpr));
+  canvas.style.height = `${height}px`;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = accent;
+  for (const band of bands) ctx.fillRect(0, Math.round(band.top * dpr), 1, Math.max(1, Math.round(band.height * dpr)));
+}
 
-const VARS: Record<RunKind, string> = {
+type PaletteColours = Record<RunKind | ShapeColour | ChangeKind, string> & MarkerPalette;
+export type Palette = PaletteColours & { alpha: number; textAlpha: number; boxAlpha: number; changeAlpha: number };
+
+const VARS: PaletteColours = {
   text: 'var(--vscode-editor-foreground, var(--fg))',
   heading: 'var(--vscode-textLink-foreground, var(--accent))',
   code: 'var(--vscode-textPreformat-foreground, var(--vscode-charts-orange, #d18616))',
   table: 'var(--vscode-charts-purple, var(--important))',
   quote: 'var(--vscode-descriptionForeground, var(--muted))',
+  muted: 'var(--muted, var(--vscode-descriptionForeground))',
   box: 'var(--vscode-descriptionForeground, var(--muted))',
+  raw: 'var(--vscode-descriptionForeground, var(--muted))',
+  note: 'var(--note, var(--vscode-charts-blue))',
+  tip: 'var(--tip, var(--vscode-charts-green))',
+  important: 'var(--important, var(--vscode-charts-purple))',
+  warning: 'var(--warning, var(--vscode-charts-yellow))',
+  caution: 'var(--caution, var(--vscode-charts-red))',
+  check: 'var(--check, var(--tip))',
   codeBand: 'var(--vscode-textCodeBlock-background, var(--code-bg, var(--subtle)))',
   added: 'var(--vscode-minimapGutter-addedBackground, var(--vscode-gitDecoration-addedResourceForeground, var(--tip)))',
   removed: 'var(--vscode-minimapGutter-deletedBackground, var(--vscode-gitDecoration-deletedResourceForeground, var(--caution)))',
   changed: 'var(--vscode-minimapGutter-modifiedBackground, var(--vscode-editorGutter-modifiedBackground, var(--accent)))',
   moved: 'var(--important)',
+  selection: 'var(--vscode-editor-selectionBackground, #4488db70)',
+  caret: 'var(--vscode-editorCursor-foreground, var(--fg))',
+  find: 'var(--vscode-editor-findMatchHighlightBackground, #ea5c0052)',
+  current: 'var(--vscode-editor-findMatchBackground, #ea5c0077)',
+  findEdge: 'var(--vscode-editor-findMatchHighlightBorder, var(--warning-b))',
+  currentEdge: 'var(--vscode-editor-findMatchBorder, var(--warning-b))',
+  // Keep the theme's match hues legible on the strip even when its editor fills are translucent.
+  findTick: 'rgb(from var(--vscode-minimap-findMatchHighlight, var(--vscode-editor-findMatchHighlightBackground, #ea5c00)) r g b)',
+  currentTick: 'rgb(from var(--vscode-editor-findMatchBackground, #ea5c00) r g b)',
+  ghost: 'var(--vscode-editorInfo-foreground, var(--note-b))',
+  broken: 'var(--vscode-editorError-foreground, var(--caution-b))',
+  bookmark: 'var(--vscode-focusBorder, var(--accent))',
+  paper: 'var(--paper)',
 };
 
 /** Resolve the palette through a probe element inside the minimap (so var() fallbacks and theme classes apply). */
 export function readPalette(probe: HTMLElement): Palette {
   const resolve = (value: string) => { probe.style.color = value; return getComputedStyle(probe).color; };
-  const colours = Object.fromEntries(Object.entries(VARS).map(([k, v]) => [k, resolve(v)])) as Record<RunKind, string>;
+  const colours = Object.fromEntries(Object.entries(VARS).map(([k, v]) => [k, resolve(v)])) as PaletteColours;
   // minimap.foregroundOpacity is a colour whose alpha scales the drawn text (VS Code default: opaque).
   const alpha = colourAlpha(resolve('var(--vscode-minimap-foregroundOpacity, #000000ff)'));
   const hc = document.body.classList.contains('vscode-high-contrast') || document.body.classList.contains('vscode-high-contrast-light');
-  return { ...colours, alpha, textAlpha: hc ? 1 : 0.6, boxAlpha: hc ? 0.5 : 0.22 };
+  return { ...colours, alpha, textAlpha: hc ? 1 : 0.6, boxAlpha: hc ? 0.5 : 0.22, changeAlpha: hc ? 0.56 : 0.46 };
 }
 
 /** Alpha of a computed CSS colour (`rgb(…)` is opaque; `rgba(r, g, b, a)` or `rgb(r g b / a)`). */
@@ -38,77 +77,190 @@ export function colourAlpha(colour: string): number {
   return Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1;
 }
 
-const GUTTER = 2;
+const CHANGE_GUTTER = 3;
+const MIN_CHANGE_HEIGHT = 2;
+const CHANGE_KINDS = ['changed', 'moved', 'added', 'removed'] as const;
+
+interface LensText { family: string; measure: MeasureLensText; heading: LensHeadingStyle }
 
 /** Draw tile `index` (minimap content px [index·h, (index+1)·h)) into `canvas`, already sized to width × h × dpr. */
-export function paintTile(canvas: HTMLCanvasElement, index: number, tileHeight: number, layout: DocLayout, s: MiniScale, p: Palette, dpr: number, thumbnail?: ThumbnailLookup) {
+export function paintTile(canvas: HTMLCanvasElement, index: number, tileHeight: number, layout: DocLayout, s: MiniScale, p: Palette, dpr: number, thumbnail?: ThumbnailLookup, cached?: CachedThumbnailLookup) {
+  paintRegion(canvas, index * tileHeight, tileHeight, layout, s, p, dpr, thumbnail, cached);
+}
+
+/** Draw minimap content px [top, top + tileHeight) at scale `s` into `canvas`, already sized to width × tileHeight × dpr. */
+export function paintRegion(canvas: HTMLCanvasElement, top: number, tileHeight: number, layout: DocLayout, s: MiniScale, p: Palette, dpr: number, thumbnail?: ThumbnailLookup, cached?: CachedThumbnailLookup, lensText?: LensText) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const top = index * tileHeight;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, -top * dpr);
   const from = top / s.y, to = (top + tileHeight) / s.y;
   const snap = (v: number) => Math.round(v * dpr) / dpr;
-  const fill = (runs: Run[], colour: string, alpha: number) => {
+  const fill = (runs: { x: number; y: number; w: number; h: number }[], colour: string, alpha: number) => {
     if (!runs.length) return;
-    ctx.globalAlpha = alpha * p.alpha;
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = colour;
     ctx.beginPath();
     for (const r of runs) ctx.rect(snap(r.x), snap(r.y), Math.max(1, Math.round(r.w * dpr)) / dpr, Math.max(1, Math.round(r.h * dpr)) / dpr);
     ctx.fill();
   };
-  const boxesIn = <T extends Box>(boxes: T[], maxHeight: number) => {
+  const boxesIn = <T extends { top: number; height: number }>(boxes: T[], maxHeight: number) => {
     const out: T[] = [];
     for (let i = firstFrom(boxes, from - maxHeight); i < boxes.length && boxes[i].top < to; i++) if (boxes[i].top + boxes[i].height > from) out.push(boxes[i]);
     return out;
   };
-  const tallest = (boxes: Box[]) => boxes.reduce((m, b) => Math.max(m, b.height), 0);
+  const tallest = (boxes: { height: number }[]) => boxes.reduce((m, b) => Math.max(m, b.height), 0);
 
+  const width = canvas.width / dpr;
+  const columnRight = Math.min(width, snap(s.inset + layout.columnWidth * s.x));
+  const clipColumn = () => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, columnRight, tileHeight);
+    ctx.clip();
+  };
   const inView = boxesIn(layout.boxes, tallest(layout.boxes));
-  const loaded = (b: Box) => !!b.image?.complete && b.image.naturalWidth > 0 && b.image.naturalHeight > 0;
-  const areas = inView.filter(b => !loaded(b)).map(b => boxRun(b, s));
-  fill(areas.filter(r => r.kind === 'codeBand'), p.codeBand, 1);
-  fill(areas.filter(r => r.kind === 'box'), p.box, p.boxAlpha);
-  // Images: the picture itself, scaled like a diagram (fitted to its slot); a grey box until it has loaded.
+  const diagrams = boxesIn(layout.diagrams, tallest(layout.diagrams));
+  clipColumn();
+  fill(inView.filter(b => b.kind === 'codeBand').map(b => boxRun(b, s)), p.codeBand, p.alpha);
+  ctx.restore();
+
+  const changeRuns: Record<ChangeKind, Run[]> = { changed: [], moved: [], added: [], removed: [] };
+  // Query past the crop by the minimum height so an expanded band survives a tile or lens edge.
+  const bleed = (MIN_CHANGE_HEIGHT + 1 / dpr) / s.y;
+  for (let i = firstFrom(layout.changes, from - layout.maxChangeHeight - bleed); i < layout.changes.length; i++) {
+    const change = layout.changes[i];
+    if (change.top >= to + bleed) break;
+    if (change.top + change.height <= from - bleed) continue;
+    const scaledHeight = change.height * s.y;
+    const h = Math.max(MIN_CHANGE_HEIGHT, scaledHeight);
+    const y = Math.max(0, Math.min(change.top * s.y - (h - scaledHeight) / 2, layout.scrollHeight * s.y - h));
+    const x = change.block ? 0 : Math.max(CHANGE_GUTTER, s.inset + change.left * s.x);
+    const right = change.block ? width : Math.min(columnRight, s.inset + (change.left + change.width) * s.x);
+    changeRuns[change.kind].push({ kind: 'box', x, y, w: Math.max(0, right - x), h });
+  }
+  for (const kind of CHANGE_KINDS) fill(changeRuns[kind].filter(r => r.w > 0), p[kind], p.changeAlpha);
+
+  clipColumn();
+  const artworkWidth = Math.min(width, columnRight + s.inset);
+  fill(diagrams.map(b => artworkSlot(b, s, artworkWidth)).filter(r => r.w > 0), p.box, p.boxAlpha * p.alpha);
+  // Structure marks: bands under the text, rules, grids and markers over it; images still loading get a dashed box.
+  const shapes = boxesIn(layout.marks, tallest(layout.marks)).flatMap(m => lensText && m.kind === 'heading' ? [] : markShapes(m, s));
+  const draw = (list: Shape[]) => {
+    for (const sh of list) {
+      const colour = p[sh.colour];
+      if (sh.style === 'fill') { fill([sh], colour, sh.alpha * p.alpha); continue; }
+      ctx.globalAlpha = sh.alpha * p.alpha;
+      if (sh.style === 'tri') {
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.x + sh.w, sh.y + sh.h / 2); ctx.lineTo(sh.x, sh.y + sh.h);
+        ctx.closePath();
+        ctx.fill();
+        continue;
+      }
+      const line = 1 / dpr;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = line;
+      ctx.setLineDash?.(sh.style === 'dash' ? [2, 1.5] : []);
+      ctx.strokeRect(snap(sh.x) + line / 2, snap(sh.y) + line / 2, Math.max(line, snap(sh.w) - line), Math.max(line, snap(sh.h) - line));
+      ctx.setLineDash?.([]);
+    }
+  };
+  draw(shapes.filter(sh => sh.under));
+  // Keep the entire slot visible even when the image is transparent, clipped or still loading.
   for (const box of inView) {
     const image = box.image;
-    if (!image || !loaded(box)) continue;
-    const r = diagramRun(box, s, canvas.width / dpr, image.naturalWidth / image.naturalHeight);
+    if (box.kind !== 'box' || box.placeholder) continue;
+    if (image && !(image.complete && image.naturalWidth > 0 && image.naturalHeight > 0)) {
+      draw(markShapes({ ...box, kind: 'pending' }, s));
+      continue;
+    }
+    const slot = artworkSlot(box, s, artworkWidth);
+    if (slot.w <= 0) continue;
+    fill([slot], p.box, p.boxAlpha * p.alpha);
+    if (!image) continue;
+    const r = diagramRun(box, s, artworkWidth, image.naturalWidth / image.naturalHeight);
     if (r.w <= 0 || r.h <= 0) continue;
     ctx.globalAlpha = p.alpha;
-    try { ctx.drawImage(image, r.x, r.y, r.w, r.h); } catch { fill([r], p.box, p.boxAlpha); }
+    try { ctx.drawImage(image, r.x, r.y, r.w, r.h); } catch { /* The slot stays visible if decoding fails. */ }
   }
 
-  for (const box of boxesIn(layout.diagrams, tallest(layout.diagrams))) {
-    const diagram = box;
-    const art = diagram.svg ? thumbnail?.(diagram.svg, `${box.width}:${box.height}:${canvas.width}:${dpr}`) : undefined;
-    const r = diagramRun(box, s, canvas.width / dpr, art?.aspect ?? box.width / box.height);
-    if (r.w <= 0 || r.h <= 0) continue;
+  for (const box of diagrams) {
+    const surface = box.surface ?? box;
+    const art = box.svg ? thumbnail?.(box.svg) : box.source ? cached?.(box.source) : undefined;
     if (art?.image) {
-      ctx.globalAlpha = p.alpha;
-      ctx.drawImage(art.image, r.x, r.y, r.w, r.h);
-    } else {
-      fill([r], p.box, p.boxAlpha);
+      const r = diagramRun(surface, s, artworkWidth, art.aspect);
+      if (r.w > 0 && r.h > 0) {
+        ctx.globalAlpha = p.alpha;
+        ctx.drawImage(art.image, r.x, r.y, r.w, r.h);
+        continue;
+      }
+    }
+    const slot = artworkSlot(surface, s, artworkWidth);
+    if (slot.w > 0) draw(diagramSketch(slot));
+  }
+
+  const normal = new Map<string, Run[]>();
+  const strong = new Map<string, Run[]>();
+  const faded = new Map<string, Run[]>();
+  const compact = new Map<string, Run[]>();
+  const compactStrong = new Map<string, Run[]>();
+  const compactFaded = new Map<string, Run[]>();
+  const labels = lensText && layoutHeadingLabels(layout, s, top, tileHeight, columnRight, dpr, lensText.heading, lensText.measure);
+  const detail = textDetail(s, layout.bodyLineHeight);
+  const headingBleed = detail < 1 || lensText ? (FITTED_HEADING_HEIGHT + 1 / dpr) / s.y : 0;
+  for (let i = firstFrom(layout.leaves, from - layout.maxLeafHeight - headingBleed); i < layout.leaves.length && layout.leaves[i].top < to + headingBleed; i++) {
+    const leaf = layout.leaves[i];
+    const heading = leaf.kind === 'heading' && (detail < 1 || (!!lensText && !!leaf.heading));
+    const bleed = heading ? headingBleed : 0;
+    if (leaf.top + leaf.height <= from - bleed || leaf.top >= to + bleed) continue;
+    if (labels?.has(leaf)) continue;
+    const fade = detail < 1 && (leaf.kind === 'text' || leaf.kind === 'table' || leaf.kind === 'quote');
+    const runs = heading ? [leafBand(leaf, s, FITTED_HEADING_HEIGHT)]
+      : fade && detail <= 0.5 ? [leafBand(leaf, s)] : leafRuns(leaf, s);
+    for (const run of runs) {
+      const { kind } = run;
+      const bold = kind === 'heading' || kind === 'code' || kind === 'table';
+      const batch = fade ? (leaf.faded ? compactFaded : bold ? compactStrong : compact)
+        : (leaf.faded ? faded : bold ? strong : normal);
+      const colour = run.colour ?? p[leaf.faded && kind === leaf.kind ? 'quote' : kind];
+      const list = batch.get(colour);
+      if (list) list.push(run);
+      else batch.set(colour, [run]);
     }
   }
+  for (const [colour, runs] of compact) fill(runs, colour, p.textAlpha * p.alpha * detail);
+  for (const [colour, runs] of compactStrong) fill(runs, colour, Math.min(1, p.textAlpha + 0.3) * p.alpha * detail);
+  for (const [colour, runs] of compactFaded) fill(runs, colour, p.textAlpha * 0.6 * p.alpha * detail);
+  for (const [colour, runs] of normal) fill(runs, colour, p.textAlpha * p.alpha);
+  for (const [colour, runs] of strong) fill(runs, colour, Math.min(1, p.textAlpha + 0.3) * p.alpha);
+  for (const [colour, runs] of faded) fill(runs, colour, p.textAlpha * 0.6 * p.alpha);
+  draw(shapes.filter(sh => !sh.under));
+  if (labels?.size && lensText) paintHeadingLabels(ctx, labels, lensText.heading.colours);
+  ctx.restore();
 
-  const byKind = new Map<RunKind, Run[]>();
-  for (let i = firstFrom(layout.leaves, from - layout.maxLeafHeight); i < layout.leaves.length && layout.leaves[i].top < to; i++) {
-    const leaf = layout.leaves[i];
-    if (leaf.top + leaf.height <= from) continue;
-    const list = byKind.get(leaf.kind) ?? [];
-    for (const run of leafRuns(leaf, s)) list.push(run);
-    byKind.set(leaf.kind, list);
+  if (lensText) {
+    const font = `10px ${lensText.family}`;
+    for (const box of [...inView, ...diagrams]) {
+      if (!box.label) continue;
+      const slot = artworkSlot(box, s, artworkWidth);
+      const beside = width - slot.x - slot.w > 72;
+      const x = snap(beside ? slot.x + slot.w + 5 : slot.x + (box.placeholder ? 8 : 3));
+      const y = snap(slot.y + Math.min(slot.h / 2, 7));
+      const label = fitHeading(box.label, width - x - 4, value => lensText.measure(font, value).width);
+      if (!label) continue;
+      ctx.font = font;
+      ctx.textBaseline = 'middle';
+      ctx.globalAlpha = 0.94;
+      ctx.fillStyle = p.paper;
+      ctx.fillRect(x - 2, y - 6, lensText.measure(font, label).width + 4, 12);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = p.quote;
+      ctx.fillText(label, x, y);
+    }
   }
-  for (const [kind, runs] of byKind) fill(runs, p[kind], kind === 'heading' || kind === 'code' || kind === 'table' ? Math.min(1, p.textAlpha + 0.3) : p.textAlpha);
-
-  // Changed words take the change colour where text was drawn (source-atop), then every change marks the left gutter.
-  const inline = boxesIn(layout.inlineChanges, tallest(layout.inlineChanges)).map(b => boxRun(b, s));
-  ctx.globalCompositeOperation = 'source-atop';
-  for (const kind of ['added', 'removed'] as const) fill(inline.filter(r => r.kind === kind), p[kind], 1);
-  ctx.globalCompositeOperation = 'source-over';
-  const gutter = boxesIn(layout.changes, tallest(layout.changes)).map(b => ({ ...boxRun(b, s), x: 0, w: GUTTER, h: Math.max(2, b.height * s.y) }));
-  for (const kind of ['changed', 'moved', 'added', 'removed'] as const) fill(gutter.filter(r => r.kind === kind), p[kind], 1);
+  for (const kind of CHANGE_KINDS) fill(changeRuns[kind].map(r => ({ ...r, x: 0, w: CHANGE_GUTTER })), p[kind], 1);
   ctx.globalAlpha = 1;
 }

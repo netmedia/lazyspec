@@ -1,65 +1,87 @@
-// Mark a paragraph at the viewport's reading position or the editing caret.
+// Paint viewport or caret focus on the rendered paragraph without an editor transaction on scroll.
 import { Extension, type Editor } from '@tiptap/core';
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { DOMSerializer } from '@tiptap/pm/model';
+import { Plugin, TextSelection } from '@tiptap/pm/state';
 
-interface FocusState { enabled: boolean; viewportAt?: number | null }
-const focus = new PluginKey<FocusState>('mdParagraphFocus');
+const highlight = 'md-focus-paragraph';
+const contentClasses = (classes: string | null) => classes?.split(/\s+/).filter(name => name && name !== highlight).join(' ') ?? '';
+
+interface Paragraphs {
+  enabled: boolean;
+  nodes: WeakSet<HTMLElement>;
+  viewport: HTMLElement | null | undefined; // undefined follows the caret; null clears the highlight.
+  marked: HTMLElement | null;
+}
+const views = new WeakMap<Editor, Paragraphs>();
+
+function paint(editor: Editor, state: Paragraphs) {
+  let target = state.enabled ? state.viewport : null;
+  if (target === undefined) {
+    const s = editor.state.selection;
+    const node = s instanceof TextSelection && s.empty && s.$head.parent.type.name === 'paragraph'
+      ? editor.view.nodeDOM(s.$head.before()) : null;
+    target = node instanceof HTMLElement ? node : null;
+  }
+  if (target === state.marked) return;
+  state.marked?.classList.remove(highlight);
+  target?.classList.add(highlight);
+  state.marked = target;
+}
 
 export function paragraphFocusEnabled(editor: Editor): boolean {
-  return focus.getState(editor.state)?.enabled ?? false;
+  return views.get(editor)?.enabled ?? false;
 }
 
 export function setParagraphFocus(editor: Editor, enabled: boolean): void {
-  const state = focus.getState(editor.state);
+  const state = views.get(editor);
   if (!state || state.enabled === enabled) return;
-  editor.view.dispatch(editor.state.tr.setMeta(focus, { ...state, enabled }).setMeta('addToHistory', false));
+  state.enabled = enabled;
+  paint(editor, state);
 }
 
-export function viewportParagraph(editor: Editor): Node | null {
-  const pos = focus.getState(editor.state)?.viewportAt;
-  return typeof pos === 'number' ? editor.view.nodeDOM(pos) : null;
+export function viewportParagraph(editor: Editor): HTMLElement | null {
+  return views.get(editor)?.viewport ?? null;
 }
 
 export function setViewportParagraph(editor: Editor, paragraph: HTMLElement | null | undefined): void {
-  const state = focus.getState(editor.state);
+  const state = views.get(editor);
   if (!state) return;
-  const resolved = paragraph && editor.state.doc.resolve(editor.view.posAtDOM(paragraph, 0));
-  const viewportAt = resolved && resolved.parent.type.name === 'paragraph' ? resolved.before() : paragraph === undefined ? undefined : null;
-  if (state.viewportAt === viewportAt) return;
-  editor.view.dispatch(editor.state.tr.setMeta(focus, { ...state, viewportAt }).setMeta('addToHistory', false));
+  const target = paragraph && !state.nodes.has(paragraph) ? null : paragraph;
+  if (state.viewport === target) return;
+  state.viewport = target;
+  paint(editor, state);
 }
 
 export const ParagraphFocus = Extension.create({
   name: 'mdParagraphFocus',
   addProseMirrorPlugins() {
-    return [new Plugin<FocusState>({
-      key: focus,
-      state: {
-        init: () => ({ enabled: true, viewportAt: null }),
-        apply: (tr, old) => {
-          const next = tr.getMeta(focus) as FocusState | undefined;
-          if (next) return next;
-          if (!tr.docChanged || typeof old.viewportAt !== 'number') return old;
-          const mapped = tr.mapping.mapResult(old.viewportAt);
-          return { ...old, viewportAt: mapped.deleted ? null : mapped.pos };
-        },
-      },
+    const editor = this.editor;
+    const state: Paragraphs = { enabled: true, nodes: new WeakSet(), viewport: null, marked: null };
+    views.set(editor, state);
+    return [new Plugin({
       props: {
-        decorations(state) {
-          const setting = focus.getState(state);
-          if (!setting?.enabled || setting.viewportAt === null) return null;
-          const { selection } = state;
-          const caret = selection instanceof TextSelection && selection.empty && selection.$head.parent.type.name === 'paragraph'
-            ? selection.$head.before() : undefined;
-          const pos = setting.viewportAt ?? caret;
-          if (pos === undefined) return null;
-          const paragraph = state.doc.nodeAt(pos);
-          return paragraph?.type.name === 'paragraph'
-            ? DecorationSet.create(state.doc, [Decoration.node(pos, pos + paragraph.nodeSize, { class: 'md-focus-paragraph' })])
-            : null;
+        nodeViews: {
+          paragraph(node, view) {
+            const rendered = DOMSerializer.renderSpec(view.dom.ownerDocument, node.type.spec.toDOM!(node));
+            const { dom } = rendered;
+            state.nodes.add(dom);
+            return {
+              ...rendered,
+              // The focus class is view-only. Text, children and selection mutations still reach the editor.
+              ignoreMutation: mutation => mutation.target === dom && mutation.type === 'attributes' && mutation.attributeName === 'class'
+                && contentClasses(mutation.oldValue) === contentClasses(dom.className),
+              destroy() {
+                state.nodes.delete(dom);
+                if (state.viewport === dom) state.viewport = null;
+                if (state.marked === dom) state.marked = null;
+              },
+            };
+          },
         },
       },
+      view: () => ({
+        update: () => paint(editor, state),
+      }),
     })];
   },
 });

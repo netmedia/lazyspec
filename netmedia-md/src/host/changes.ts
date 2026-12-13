@@ -1,19 +1,20 @@
 // Per-panel track-changes and blame lifecycle: source selection, refreshes, commands and status.
 import { createHash } from 'node:crypto';
 import * as vscode from 'vscode';
-import { MAX_BYTES, type ChangesSource, type ChangesSourceOption, type HostMessage, VIEW_TYPE, type LineAuthor, type WebviewMessage } from '../protocol';
-import { blame, currentBlame, commits, discoverGitRepository, gitApi, gitFile, validCommit, type GitApi } from './changesGit';
+import { MAX_BYTES, type ChangesReview, type ChangesSource, type ChangesSourceOption, type HostMessage, VIEW_TYPE, type LineAuthor, type ReviewAction, type WebviewMessage } from '../protocol';
+import { ghostSourceHash } from '../shared/ghostSource';
+import { acceptedText, isChangesReview, lf, rejectedEdits, reviewRanges } from '../webview/changes/reviewText';
+import { assertNoConflicts, blame, currentBlame, commits, discoverGitRepository, gitApi, gitFile, readChangesBase, readHistoricalBase, readReviewIndex, readSavedText, stageReview, validCommit, watchGitApi, watchGitRepository, type GitApi } from './changesGit';
+import { blameSetting, config, enabled, registerChangesUi, sourceSetting, updateChangesStatus } from './changesStatus';
 import { gitComparisonBase, openRenderedDiff, switchToRenderedComparison } from './compare';
+import { entriesFor } from './provider';
+
 type Base = Extract<HostMessage, { type: 'changesBase' }>;
-const enabledSetting = 'mdEditor.trackChanges.enabled';
-const blameSetting = 'mdEditor.blame.enabled';
-const sourceSetting = 'mdEditor.trackChanges.source';
-const config = (document: vscode.TextDocument) => vscode.workspace.getConfiguration(undefined, document.uri);
-const enabled = (document: vscode.TextDocument) => config(document).get(enabledSetting, true);
 const panels = new Map<vscode.WebviewPanel, Changes>();
+const reviewTargets = new WeakMap<vscode.TextDocument, string>();
+export const isReviewUpdate = (document: vscode.TextDocument, text: string) => reviewTargets.get(document) === text;
 const savedSnapshots = new Map<string, string>();
 let snapshotId = 0;
-let status: vscode.StatusBarItem | undefined;
 type GitBase = 'head' | 'staged' | 'commit';
 const pending = new Map<string, { source: GitBase; commit?: string; expires: number }>();
 const targetKey = (uri: vscode.Uri, column?: vscode.ViewColumn) => JSON.stringify([uri.toString(), column]);
@@ -22,7 +23,9 @@ export async function openTrackedDocument(uri: vscode.Uri, original: vscode.Uri,
   const api = await gitApi(uri);
   const file = gitFile(api, uri);
   if (!file || !current()) return false;
-  const { source, commit } = gitComparisonBase(original, uri, file.repo.state);
+  let { source, commit } = gitComparisonBase(original, uri, file.repo.state);
+  // SCM's "~" is a working-tree comparison, including when HEAD and index initially match.
+  try { if (JSON.parse(original.query).ref === '~') source = 'staged'; } catch { /* Other diff providers. */ }
   const key = targetKey(uri, column);
   const request = { source, commit, expires: Date.now() + 30_000 } as const;
   pending.set(key, request);
@@ -37,63 +40,15 @@ export async function openTrackedDocument(uri: vscode.Uri, original: vscode.Uri,
 }
 
 const active = () => [...panels.values()].find(c => c.panel.active);
-function updateStatus() {
-  const c = active();
-  const hasChanges = !!(c?.enabled && c.base && c.count?.total);
-  void vscode.commands.executeCommand('setContext', 'mdEditor.hasChanges', hasChanges);
-  void vscode.commands.executeCommand('setContext', 'mdEditor.changesEnabled', !!c?.enabled);
-  if (!c?.enabled || !c.base || !c.count?.total) { status?.hide(); return; }
-  status ??= vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
-  status.command = 'mdEditor.changes.pickSource';
-  status.text = 'Changes ' + c.count.current + '/' + c.count.total + ' · vs ' + (c.base.source === 'head' ? 'HEAD' : c.base.label);
-  status.show();
-}
-
+const updateStatus = () => updateChangesStatus(active());
 export function registerChanges(): vscode.Disposable {
-  const toggle = async () => {
-    const c = active();
-    if (c) {
-      if (c.forceEnabled) {
-        c.forceEnabled = false;
-        c.configure();
-        if (!c.enabled) return;
-      }
-      const settings = config(c.document);
-      const scope = settings.inspect<boolean>(enabledSetting);
-      const target = scope?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder
-        : scope?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-      await settings.update(enabledSetting, !enabled(c.document), target);
-    }
-  };
-  const subscriptions = [
-    vscode.commands.registerCommand('mdEditor.changes.pickSource', () => active()?.pick()),
-    vscode.commands.registerCommand('mdEditor.changes.previous', () => active()?.navigate(-1)),
-    vscode.commands.registerCommand('mdEditor.changes.next', () => active()?.navigate(1)),
-    vscode.commands.registerCommand('mdEditor.changes.sideBySide', () => active()?.compare()),
-    vscode.commands.registerCommand('mdEditor.changes.toggle', toggle),
-    vscode.commands.registerCommand('mdEditor.changes.hide', toggle),
-    vscode.commands.registerCommand('mdEditor.changes.show', toggle),
-    vscode.workspace.onDidChangeConfiguration(e => {
-      for (const c of panels.values()) {
-        if (e.affectsConfiguration(enabledSetting, c.document.uri)) c.forceEnabled = false;
-        if (e.affectsConfiguration(enabledSetting, c.document.uri) || e.affectsConfiguration(blameSetting, c.document.uri)) c.configure();
-        if (e.affectsConfiguration(sourceSetting, c.document.uri)) c.resetSource();
-        if (e.affectsConfiguration('git.enabled', c.document.uri)) c.retryDiscovery();
-      }
-    }),
-    vscode.workspace.onDidChangeTextDocument(e => {
-      if (e.contentChanges.length) for (const c of panels.values()) if (c.document === e.document) c.scheduleEdit();
-    }),
-    vscode.workspace.onDidSaveTextDocument(doc => {
-      for (const c of panels.values()) if (c.document === doc) void c.refresh();
-    }),
-    vscode.workspace.onDidGrantWorkspaceTrust(() => { for (const c of panels.values()) c.retryDiscovery(); }),
-    vscode.extensions.onDidChange(() => { for (const c of panels.values()) c.retryDiscovery(); }),
+  return vscode.Disposable.from(
+    registerChangesUi(active, () => panels.values()),
     vscode.workspace.registerTextDocumentContentProvider('md-saved', {
       provideTextDocumentContent: uri => savedSnapshots.get(uri.toString()),
     }),
-  ];
-  return vscode.Disposable.from(...subscriptions, { dispose: () => { status?.dispose(); status = undefined; savedSnapshots.clear(); pending.clear(); } });
+    { dispose: () => { savedSnapshots.clear(); pending.clear(); } },
+  );
 }
 
 /** Last actual webview report from the newest open view (test API). */
@@ -106,19 +61,20 @@ export function changesFor(document: vscode.TextDocument, panel: vscode.WebviewP
   if (!c) {
     c = new Changes(document, panel, post);
     panels.set(panel, c);
+    // This review channel validates its own range-bearing payload before dispatch.
+    panel.webview.onDidReceiveMessage((input: unknown) => { if (isChangesReview(input)) void c?.handle(input); });
     panel.onDidDispose(() => { c?.dispose(); panels.delete(panel); updateStatus(); });
     panel.onDidChangeViewState(() => { updateStatus(); c?.visibilityChanged(); });
   }
   return c;
 }
 
-class Changes {
+export class Changes {
   enabled = false;
   forceEnabled = false;
   private blameEnabled = false;
   private blameCache?: { key: string; lines: LineAuthor[] };
   private editTimer?: ReturnType<typeof setTimeout>;
-  private get watching() { return this.enabled || this.blameEnabled; }
   base?: Base;
   count?: { current: number; total: number };
   private switching = false;
@@ -126,6 +82,8 @@ class Changes {
   private commit?: string;
   private timer?: ReturnType<typeof setTimeout>;
   private revision = 0;
+  private nextBaseId = 0;
+  private reviewing = false;
   private cachedBases = new Map<string, string>();
   private api?: GitApi;
   private discoveryAttempted = false;
@@ -133,8 +91,10 @@ class Changes {
   private repoWatch?: vscode.Disposable;
   private apiWatch?: vscode.Disposable;
   constructor(readonly document: vscode.TextDocument, readonly panel: vscode.WebviewPanel, private readonly post: (m: HostMessage) => void) {}
+  private get watching() { return this.enabled || this.blameEnabled; }
   showGitChanges(source: GitBase, commit?: string) {
     this.forceEnabled = true;
+    this.base = undefined;
     this.source = source;
     this.commit = commit;
     this.configure();
@@ -177,6 +137,7 @@ class Changes {
   }
 
   resetSource() {
+    this.base = undefined;
     this.source = undefined;
     this.commit = undefined;
     if (this.enabled) void this.refresh();
@@ -197,7 +158,6 @@ class Changes {
     if (!this.panel.visible) clearTimeout(this.editTimer);
     else if (this.blameEnabled) this.schedule(0);
   }
-
   schedule(ms: number) {
     if (!this.watching) return;
     clearTimeout(this.timer);
@@ -210,12 +170,9 @@ class Changes {
     if (api !== this.api) {
       this.apiWatch?.dispose();
       this.api = api;
-      this.apiWatch = api && vscode.Disposable.from(
-        api.onDidChangeState(() => this.schedule(0)),
-        api.onDidOpenRepository(() => this.schedule(300)), api.onDidCloseRepository(() => {
-          this.repoWatch?.dispose(); this.repoRoot = undefined; this.schedule(300);
-        }),
-      );
+      this.apiWatch = api && watchGitApi(api, ms => this.schedule(ms), () => {
+        this.repoWatch?.dispose(); this.repoRoot = undefined;
+      });
     }
     const file = gitFile(api, this.document.uri);
     const root = file?.repo.rootUri.toString();
@@ -224,15 +181,7 @@ class Changes {
       this.blameCache = undefined;
       this.repoWatch?.dispose();
       this.repoRoot = root;
-      if (file) {
-        const refresh = () => { this.blameCache = undefined; this.schedule(300); };
-        // Git's API may not report an external commit promptly for a custom
-        // editor outside the workspace. Watch only the local Git refs as well.
-        const refs = vscode.workspace.createFileSystemWatcher(
-          new vscode.RelativePattern(file.repo.rootUri, '.git/{HEAD,refs/heads/**,packed-refs}'));
-        this.repoWatch = vscode.Disposable.from(file.repo.state.onDidChange(refresh), refs,
-          refs.onDidCreate(refresh), refs.onDidChange(refresh), refs.onDidDelete(refresh));
-      }
+      if (file) this.repoWatch = watchGitRepository(file, () => { this.blameCache = undefined; this.schedule(300); });
     }
     return file;
   }
@@ -282,26 +231,15 @@ class Changes {
       { source: 'head', label: head ? 'HEAD · ' + head.slice(0, 7) : 'HEAD', detail: 'Everything since the last commit' },
       { source: 'commit', label: this.commit ? this.commit.slice(0, 7) : 'Earlier commit…', detail: 'Changes since an earlier commit', commit: this.commit },
     );
-    let source = this.source ?? config(this.document).get<ChangesSource>(sourceSetting, 'head');
+    let source = this.source ?? config(this.document).get<ChangesSource>(sourceSetting, 'staged');
     if (!file || !sources.some(s => s.source === source) || (source === 'commit' && !this.commit)) source = 'save';
     const option = sources.find(s => s.source === source)!;
-    const message: Base = { type: 'changesBase', source, label: option.label, text: null, sources };
     const ref = source === 'staged' ? '' : source === 'commit' ? this.commit! : head ?? 'HEAD';
     const cacheKey = source === 'head' || source === 'commit' ? JSON.stringify([file?.repo.rootUri.toString(), ref, head]) : undefined;
-    if (cacheKey && this.cachedBases.has(cacheKey)) {
-      message.text = this.cachedBases.get(cacheKey)!;
-    } else try {
-      // VS Code Git's repository.buffer constructs `ref:path`; empty ref is the index.
-      if (source === 'save' && (await vscode.workspace.fs.stat(this.document.uri)).size > MAX_BYTES) {
-        message.error = 'Base exceeds 1 MB.';
-      } else {
-        const text = source === 'save'
-          ? Buffer.from(await vscode.workspace.fs.readFile(this.document.uri)).toString('utf8')
-          : await file!.repo.show(ref, this.document.uri.fsPath);
-        if (Buffer.byteLength(text) > MAX_BYTES) message.error = 'Base exceeds 1 MB.';
-        else message.text = text;
-      }
-    } catch { message.error = 'Could not read the selected base.'; }
+    const cached = cacheKey ? this.cachedBases.get(cacheKey) : undefined;
+    const content = await readChangesBase(file, this.document.uri, { source, ref, cached, gitAvailable: !!api });
+    const message: Base = { type: 'changesBase', source, label: option.label, sources, ...content };
+    if (file?.repo.state.mergeChanges?.length) message.blocked = 'Resolve the Git merge conflicts before reviewing changes.';
     if (revision !== this.revision || !this.enabled) return;
     if (cacheKey && message.text !== null) {
       this.cachedBases.set(cacheKey, message.text);
@@ -310,6 +248,12 @@ class Changes {
         if (oldest !== undefined) this.cachedBases.delete(oldest);
       }
     }
+    if (message.blocked && this.base?.blocked !== message.blocked)
+      void vscode.window.showInformationMessage(message.blocked);
+    const sameBase = this.base && this.base.source === source && this.base.label === message.label &&
+      this.base.text === message.text && this.base.blocked === message.blocked &&
+      this.base.unavailable?.label === message.unavailable?.label;
+    message.baseId = sameBase ? this.base!.baseId : ++this.nextBaseId;
     this.base = message;
     this.post(message);
     updateStatus();
@@ -326,7 +270,78 @@ class Changes {
   }
 
   navigate(dir: 1 | -1) {
-    if (this.enabled) this.post({ type: 'changesNavigate', dir });
+    if (!this.enabled) return;
+    if (this.base?.unavailable) void vscode.window.showInformationMessage('No changes to review.');
+    else this.post({ type: 'changesNavigate', dir });
+  }
+
+  reviewAll(action: ReviewAction) {
+    if (this.base?.blocked) { void vscode.window.showInformationMessage(this.base.blocked); return; }
+    if (this.enabled && this.base?.text != null && (action === 'reject' || this.base.source !== 'save'))
+      this.post({ type: 'changesReviewAll', action });
+  }
+
+  private async review(request: ChangesReview) {
+    if (!this.enabled || !this.panel.active) return;
+    if (this.reviewing) { void vscode.window.showInformationMessage('A review action is still running.'); return; }
+    this.reviewing = true;
+    const stale = 'The document or comparison base changed. Review the refreshed change and try again.';
+    try {
+      // The card flushes pending typing through the normal editor channel first.
+      await entriesFor(this.document.uri).find(entry => entry.panel === this.panel)?.writes;
+      const base = this.base;
+      if (!base || base.text === null || base.baseId !== request.baseId) throw new Error(base?.blocked ?? stale);
+      if (base.blocked) throw new Error(base.blocked);
+      const { document } = this;
+      const version = document.version;
+      const current = () => this.enabled && this.panel.active && this.base?.baseId === request.baseId && document.version === version;
+      const source = document.getText(), text = lf(source), before = lf(base.text);
+      if (ghostSourceHash(text) !== request.sourceHash) throw new Error(stale);
+      const ranges = reviewRanges(request.ranges, before, text);
+      const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+      const file = gitFile(await gitApi(document.uri), document.uri);
+      if (!file && base.source !== 'save') throw new Error('Review requires an available Git repository.');
+      if (file && base.source === 'head') {
+        const head = await readHistoricalBase(file, document.uri, 'HEAD');
+        if (head === undefined || lf(head) !== before) throw new Error(stale);
+      }
+      if (request.action === 'accept') {
+        if (!file || base.source === 'save') throw new Error('Accept requires a Git comparison base.');
+        await stageReview(file, before, acceptedText(before, text, ranges), current, eol, base.source === 'staged', document.encoding === 'utf8bom');
+        if (this.base?.baseId === request.baseId) { this.source = 'staged'; this.commit = undefined; }
+      } else {
+        if (base.source === 'staged' && file) {
+          const index = await readReviewIndex(file);
+          if (!index.oid || lf(index.text) !== before) throw new Error(stale);
+        } else {
+          if (file) await assertNoConflicts(file);
+          if (base.source === 'save' && lf(await readSavedText(document.uri)) !== before)
+            throw new Error(stale);
+        }
+        if (!current()) throw new Error(stale);
+        const edit = new vscode.WorkspaceEdit();
+        const edits = rejectedEdits(before, source, ranges, eol);
+        const expected: string[] = [];
+        let offset = 0;
+        for (const r of edits) {
+          edit.replace(document.uri, new vscode.Range(document.positionAt(r.from), document.positionAt(r.to)), r.text);
+          expected.push(source.slice(offset, r.from), r.text);
+          offset = r.to;
+        }
+        expected.push(source.slice(offset));
+        reviewTargets.set(document, expected.join(''));
+        try {
+          if (!await vscode.workspace.applyEdit(edit)) throw new Error('VS Code could not apply the rejection. Select the change again.');
+        } finally {
+          reviewTargets.delete(document);
+        }
+      }
+    } catch (error) {
+      void vscode.window.showWarningMessage(error instanceof Error ? error.message : 'Could not review this change.');
+    } finally {
+      this.reviewing = false;
+      await this.refresh();
+    }
   }
 
   async pick() {
@@ -351,6 +366,7 @@ class Changes {
     if (!this.enabled) return;
     if (source === 'commit' && !commit) return this.pickCommit();
     if (source === 'commit' && !validCommit(commit!)) return;
+    this.base = undefined;
     this.source = source;
     this.commit = source === 'commit' ? commit : undefined;
     await this.refresh();
@@ -378,17 +394,17 @@ class Changes {
       } else await openRenderedDiff(original, uri, label, this.panel.viewColumn);
     } finally { savedSnapshots.delete(original.toString()); }
   }
-
   async handle(m: WebviewMessage) {
+    if (isChangesReview(m)) return this.review(m);
     if (m.type === 'changesStatus') {
-      if (m.current <= m.total && (this.enabled || m.total === 0)) {
+      if (m.current <= m.total && (m.total === 0 || (this.enabled && this.base?.text != null))) {
         this.count = { current: m.current, total: m.total };
         updateStatus();
       }
       return;
     }
     if (m.type === 'changesSwitchCompare' && this.panel.active && this.enabled && !this.switching &&
-      this.base?.source !== 'save' && this.count?.total) {
+      this.base?.text != null && this.base.source !== 'save' && this.count?.total) {
       this.switching = true;
       try { await this.compare(undefined, true); } finally { this.switching = false; }
       return;

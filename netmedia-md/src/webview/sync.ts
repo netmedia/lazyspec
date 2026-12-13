@@ -4,22 +4,29 @@
 import type { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Slice } from '@tiptap/pm/model';
+import { isReadingPosition } from '../shared/readingPosition';
 import { DEBOUNCE_MS, MAX_BYTES } from '../protocol';
 import { canCheckpoint, checkpoint, loadCheckpoint, onHostMessage, post } from './bridge';
-import { composeBody, detectEol, parse, sourceMap, splitFrontmatter, withEol } from './markdown/markdown';
+import { composeBody, detectEol, parse, prepareSourceMap, sourceMap, splitFrontmatter, withEol } from './markdown/markdown';
 import type { SourceMap } from './markdown/markdown';
 import { setImageBase } from './markdown/nodes/images';
 import { applyPaneLayout, applySettings } from './settings';
 import { runPageAction } from './pageActions';
 import { showDocPath } from './pathBar';
 import type { Reader } from './reading/reader';
+import { revealReadingPosition, visibleBlockIndex } from './reading/anchors';
 import { toast } from './toast';
+import { diskChangeBanner } from './merge/banner';
+import { conflictCard } from './merge/card';
+import { preserveMergeSelection } from './merge/selection';
 import { navigateChanges } from './changes/types';
+import { mountExternalFlash } from './external/flash';
 export { setChangesNavigator } from './changes/types';
 
 let editor: Editor;
 let showProps: (frontmatter: string) => void;
 let frontmatter = '';
+let loadedBody = ''; // original line endings, including mixed-EOL files
 let source: SourceMap | undefined; // the body the editor was loaded from: untouched blocks keep its bytes
 let eol: '\n' | '\r\n' = '\n';
 let lastSent: string | undefined;
@@ -72,7 +79,10 @@ let blockLines: number[] | undefined; // cached start line of every top-level bl
 
 /** Full document text as the host should see it: only changed top-level blocks are re-serialized. */
 function currentMarkdown(): string {
-  return frontmatter + withEol(composeBody(editor.state.doc, source).text, eol);
+  if (source?.doc === editor.state.doc) return frontmatter + loadedBody;
+  const body = composeBody(editor.state.doc, source);
+  blockLines ??= indexLines(body);
+  return frontmatter + withEol(body.text, eol);
 }
 
 /** Current source with visual block starts. Reviewing an unchanged page never posts an edit. */
@@ -118,8 +128,10 @@ function applyMarkdown(md: string) {
   } finally {
     applying = false;
   }
+  loadedBody = parts.body;
   source = sourceMap(body, editor.state.doc); // after setContent's appended transactions (e.g. the trailing paragraph)
   blockLines = undefined;
+  prepareScrollIndex(source);
   const max = editor.state.doc.content.size;
   try {
     editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) });
@@ -142,6 +154,7 @@ export function setFrontmatter(text: string) {
   if (eol === '\r\n' && !text.includes('\r')) text = withEol(text, eol); // a new block written as LF in a CRLF doc
   if (text === frontmatter) return;
   frontmatter = text;
+  blockLines = undefined;
   clearTimeout(timer);
   flush();
 }
@@ -212,41 +225,78 @@ let lastSourceReveal: number | undefined;
 
 function reportScroll() {
   scrollTimer = undefined;
+  // An edit's pending serialization also rebuilds the line index.
+  if (!blockLines && timer !== undefined) {
+    scrollTimer = setTimeout(reportScroll, 120);
+    return;
+  }
   if (window.scrollY === lastSourceReveal) return;
   lastSourceReveal = undefined;
   const line = visibleSourceLine();
   if (line !== undefined) post({ type: 'scroll', line });
 }
 
-function visibleBlock(blocks: Element[]): number {
-  return blocks.findIndex((block) => block.getBoundingClientRect().bottom > 4);
+function indexLines({ text, starts }: ReturnType<typeof composeBody>): number[] {
+  let line = frontmatter.match(/\n/g)?.length ?? 0;
+  let at = 0;
+  return starts.map((start) => {
+    for (; at < start; at++) if (text.charCodeAt(at) === 10) line++;
+    return line;
+  });
+}
+
+// Scroll reports share the exact save projection. Warm it after paint, with bounded
+// idle slices; a source jump or edit can finish the same map synchronously.
+function prepareScrollIndex(map: SourceMap) {
+  if (typeof requestIdleCallback !== 'function') return;
+  const prepare = (deadline: IdleDeadline) => {
+    if (editor.isDestroyed || source !== map || editor.state.doc !== map.doc || blockLines) return;
+    const until = performance.now() + 4;
+    if (deadline.timeRemaining() > 4 && prepareSourceMap(map, () => performance.now() < until)) {
+      blockLines = indexLines(composeBody(map.doc, map));
+    } else requestIdleCallback(prepare);
+  };
+  requestIdleCallback(prepare);
 }
 
 function sourceLines(): number[] {
-  if (!blockLines) {
-    const { text, starts } = composeBody(editor.state.doc, source);
-    let line = frontmatter.match(/\n/g)?.length ?? 0;
-    let at = 0;
-    blockLines = starts.map((s) => { for (; at < s; at++) if (text.charCodeAt(at) === 10) line++; return line; });
-  }
-  return blockLines;
+  return blockLines ??= indexLines(composeBody(editor.state.doc, source));
 }
 
 function visibleSourceLine(): number | undefined {
-  const idx = visibleBlock(Array.from(editor.view.dom.children));
-  if (idx < 0) return undefined;
+  const blocks = editor.view.dom.children;
+  const idx = visibleBlockIndex(blocks);
+  if (idx === blocks.length) return undefined;
   const lines = sourceLines();
   return lines[Math.min(idx, lines.length - 1)] ?? 0;
 }
 
 export function revealSourceLine(line: number) {
-  const blocks = Array.from(editor.view.dom.children);
+  const blocks = editor.view.dom.children;
   const lines = sourceLines();
-  let i = lines.length - 1;
-  while (i >= 0 && lines[i] > line) i--;
+  let low = 0, high = lines.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (lines[mid] <= line) low = mid + 1;
+    else high = mid;
+  }
+  const i = low - 1;
   if (i < 0) window.scrollTo({ top: 0, behavior: 'instant' });
-  else if (i !== visibleBlock(blocks)) blocks[i]?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  else if (i !== visibleBlockIndex(blocks)) blocks[i]?.scrollIntoView({ block: 'start', behavior: 'instant' });
   lastSourceReveal = window.scrollY;
+}
+
+// A saved offset can lie far below the provisional height of a tall diagram.
+// Use the reader's own fingerprint relocation, including after an external edit,
+// and give its target enough space before the reader performs the final scroll.
+export function reserveReadingOffset(view: EditorView, position: unknown) {
+  if (!isReadingPosition(position) || position.offset <= 0) return;
+  const selector = '.md-preview-msg[data-pending]';
+  const provisional = view.dom.querySelector<HTMLElement>(`:scope > .md-preview-block > ${selector}`);
+  if (!provisional || position.offset < provisional.clientHeight) return;
+  const target = revealReadingPosition(view, position);
+  const message = target?.querySelector<HTMLElement>(`:scope > ${selector}`);
+  if (message) message.style.minBlockSize = `max(${message.style.minBlockSize || '0px'}, ${position.offset + 1}px)`;
 }
 
 /** Wire the editor to the host and announce `ready` (the host answers with `resources` + the first `update`). */
@@ -265,6 +315,7 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
   window.addEventListener('md-copy', (e) => post({ type: 'copyText', text: String((e as CustomEvent).detail ?? '') }));
   editor = ed;
   showProps = props;
+  const flashExternal = mountExternalFlash(ed);
   editor.on('transaction', ({ transaction }) => {
     if (!transaction.docChanged) return;
     for (const batch of batches) {
@@ -325,10 +376,35 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
 
   window.addEventListener('scroll', () => { scrollTimer ??= setTimeout(reportScroll, 120); }, { passive: true });
 
+  let mergeVersion = 0;
+  const showDiskChange = diskChangeBanner(page, (action, notice) => {
+    if (action === 'merge' || action === 'compare') {
+      commitProperties();
+      flush();
+    }
+    post({ type: 'respondToDiskChange', action, notice, baseVersion });
+  });
+  const showConflicts = conflictCard(line => {
+    const starts = sourceLines();
+    const next = starts.findIndex(start => start > line);
+    return editor.view.dom.children[Math.max(0, (next < 0 ? starts.length : next) - 1)] as HTMLElement ?? page;
+  }, (id, choice) => {
+    commitProperties();
+    flush();
+    post({ type: 'resolveMerge', version: mergeVersion, id, choice });
+  });
   onHostMessage((m) => {
-    if (m.type === 'update') {
+    if (m.type === 'diskChange') showDiskChange(m);
+    else if (m.type === 'diskMerge') {
+      if (m.version < baseVersion) return;
+      mergeVersion = m.version;
+      showConflicts(m.cards);
+      if (m.merged) toast('Merged changes from disk');
+    } else if (m.type === 'update') {
       // The host only posts changes this view did not cause (or a resync after rejecting a stale edit).
       if (m.version < baseVersion) return;
+      const before = m.external === true && m.version > baseVersion && lastSent !== undefined && lastSent !== m.markdown
+        ? { doc: editor.state.doc, frontmatter } : undefined;
       baseVersion = m.version;
       const pending = timer !== undefined || acknowledged < revision;
       if (lastSent === undefined && pendingCheckpoint !== undefined) {
@@ -344,10 +420,15 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
       timer = undefined;
       acknowledged = revision;
       if (!pending && m.markdown === lastSent) return;
+      const opening = lastSent === undefined;
       lastSent = m.markdown;
-      if (reader) reader.preservePosition(() => applyMarkdown(m.markdown));
-      else applyMarkdown(m.markdown);
+      const apply = () => applyMarkdown(m.markdown);
+      const update = m.diskMerge ? () => preserveMergeSelection(editor, apply) : apply;
+      if (reader) reader.preservePosition(update);
+      else update();
+      if (reader && opening) reserveReadingOffset(editor.view, m.readingPosition);
       reader?.load(m.readingPosition);
+      if (before && source) flashExternal(before, { source, frontmatter });
     } else if (m.type === 'revealSourceLine') {
       reader?.cancelRestore();
       revealSourceLine(m.line);

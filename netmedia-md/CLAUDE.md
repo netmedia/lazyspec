@@ -70,7 +70,8 @@ src/webview/
                  plugin.ts (decorations), widgets.ts (old content), controller.ts (session/navigation), card.ts (author/restore), ruler.ts (overview) + tests
   styles/        tokens/document/lists/callouts/code/tables/blocks/menus/preview/images/outline/props/changes .css, index.ts joins them in cascade order
   minimap/       VS Code-style document minimap (display only): geometry.ts (blocks → character-block runs, +test), scroll.ts (VS Code
-                 slider ↔ scroll mapping, +test), measure.ts (one-pass DOM read), paint.ts (theme palette, tile painting), minimap.ts (mount, drag/click)
+                 slider ↔ scroll mapping, +test), measure.ts (one-pass DOM read), marks.ts (structure marks → shapes, +test),
+                 paint.ts (theme palette, tile/region painting), minimap.ts (mount, fit to height, hover lens, drag/click)
   settings.ts    ViewSettings → CSS custom properties / body classes (display only, never touches the document)
   links/         card.ts (hover card: Open/Edit/Copy/Remove, Fix link…), broken.ts (wavy underline on missing local targets)
   backlinks/     backlinks.ts ("Linked from N pages" footer);  pageActions.ts  copy rich/markdown, export;  toast.ts  shared toast

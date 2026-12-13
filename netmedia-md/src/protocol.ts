@@ -1,11 +1,54 @@
 // CONTRACT between extension host and webview. Both sides import only from here.
 // The VS Code TextDocument is the single source of truth; the webview never holds state the host can't rebuild.
 
+export type ReviewAction = 'accept' | 'reject';
+/** Half-open UTF-16 offsets in the LF-normalized base and current TextDocument. */
+export interface ReviewRange { baseFrom: number; baseTo: number; from: number; to: number }
+export interface ChangesReview {
+  type: 'changesReview';
+  action: ReviewAction;
+  baseId: number;
+  sourceHash: number;
+  ranges: ReviewRange[] | 'all';
+}
+
+export type MergeChoice = 'mine' | 'external' | 'both';
+export interface MergeCard { id: number; line: number; mine: string; external: string }
+export interface ResolveMerge { type: 'resolveMerge'; version: number; id: number; choice: MergeChoice }
+export type DiskChangeAction = 'merge' | 'compare' | 'keepMine' | 'close';
+export interface RespondToDiskChange {
+  type: 'respondToDiskChange';
+  action: DiskChangeAction;
+  notice: number;
+  baseVersion: number;
+}
+
+export function isDiskChangeResponse(input: unknown): input is RespondToDiskChange {
+  if (!input || typeof input !== 'object') return false;
+  const m = input as Partial<RespondToDiskChange>;
+  return m.type === 'respondToDiskChange' && Number.isSafeInteger(m.notice) && Number.isSafeInteger(m.baseVersion) &&
+    (m.action === 'merge' || m.action === 'compare' || m.action === 'keepMine' || m.action === 'close');
+}
+
+export function isResolveMerge(input: unknown): input is ResolveMerge {
+  if (!input || typeof input !== 'object') return false;
+  const m = input as Partial<ResolveMerge>;
+  return m.type === 'resolveMerge' && Number.isSafeInteger(m.version) && Number.isSafeInteger(m.id) &&
+    (m.choice === 'mine' || m.choice === 'external' || m.choice === 'both');
+}
+
 /** Host → webview */
 export type HostMessage =
+  | { type: 'bookmarksState'; revision: number; anchors: BookmarkAnchor[] }
+  | { type: 'bookmarkCommand'; action: BookmarkCommand }
+  | { type: 'bookmarkJump'; id: string }
+  | { type: 'bookmarkDocumentVersion'; version: number }
+  | { type: 'diskChange'; notice: number; count: number }
+  | { type: 'diskMerge'; version: number; cards: MergeCard[]; merged?: boolean }
+  | { type: 'changesReviewAll'; action: ReviewAction }
   | { type: 'compareDocument'; original: string; modified: string; originalBase: string; modifiedBase: string; syncScroll: boolean; autoJump: boolean; canOpenDocument: boolean; originalLabel?: string; modifiedLabel?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] } }
   | { type: 'compareError'; message: string }
-  | { type: 'changesBase'; source: ChangesSource; label: string; text: string | null; error?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] }; sources: ChangesSourceOption[] }
+  | { type: 'changesBase'; source: ChangesSource; label: string; text: string | null; unavailable?: ChangesBaseUnavailable; error?: string; baseId?: number; blocked?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] }; sources: ChangesSourceOption[] }
   /** Source snapshot is needed when the visual projection normalizes the original Markdown. */
   | { type: 'blame'; source: string; lines: LineAuthor[] }
   | { type: 'changesState'; enabled: boolean }
@@ -17,7 +60,7 @@ export type HostMessage =
   /** Test-only host hook for exercising real Word View selections. */
   | { type: 'testSelectText'; from: number; to: number; viaShortcut?: boolean }
   /** Full document text. Sent on load and whenever the document changes from outside the webview. */
-  | { type: 'update'; markdown: string; version: number; readingPosition?: ReadingPosition }
+  | { type: 'update'; markdown: string; version: number; external?: true; diskMerge?: true; readingPosition?: ReadingPosition }
   | { type: 'editAccepted'; revision: number }
   | { type: 'draftStored'; requestId: number }
   | { type: 'revealSourceLine'; line: number }
@@ -73,6 +116,9 @@ export type HostMessage =
 export type AiChat = 'claude-code' | 'copilot' | 'clipboard';
 
 export type ChangesSource = 'save' | 'staged' | 'head' | 'commit';
+
+/** Display state when there is no usable baseline, distinct from an empty baseline. */
+export interface ChangesBaseUnavailable { label: string; detail: string }
 
 export interface LineAuthor {
   /** 1-based line in the text described by this author. */
@@ -139,6 +185,39 @@ export type PageAction = 'copyPath' | 'copyRich' | 'copyMarkdown' | 'exportPdf' 
 
 /** A rendered block, with a fingerprint for relocations and an offset within the viewport. */
 export interface ReadingPosition { block: number; fingerprint: number; offset: number }
+
+export const MAX_BOOKMARKS = 200;
+export interface BookmarkAnchor {
+  id: string;
+  index: number;
+  offset: number;
+  fingerprint: { block: number; before: number | null; after: number | null };
+  preview: string;
+}
+export type BookmarkCommand = 'toggle' | 'next' | 'previous' | 'list';
+export interface BookmarkItem {
+  id: string;
+  index: number;
+  offset: number;
+  path: string;
+  preview: string;
+}
+export type BookmarkMessage =
+  | { type: 'bookmarkPut'; anchor: BookmarkAnchor }
+  | { type: 'bookmarkRemove'; id: string }
+  | { type: 'bookmarkRelocate'; revision: number; documentVersion: number; anchors: BookmarkAnchor[] }
+  | { type: 'bookmarkItems'; items: BookmarkItem[] };
+
+export function isBookmarkAnchor(input: unknown): input is BookmarkAnchor {
+  if (!input || typeof input !== 'object') return false;
+  const { id, index, offset, preview, fingerprint } = input as Partial<BookmarkAnchor>;
+  const uint = (value: unknown, max: number) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max;
+  const neighbour = (value: unknown) => value === null || uint(value, 0xffffffff);
+  return typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id) &&
+    uint(index, MAX_BYTES) && uint(offset, MAX_BYTES) && typeof preview === 'string' && preview.length <= 160 &&
+    !!fingerprint && typeof fingerprint === 'object' && uint(fingerprint.block, 0xffffffff) &&
+    neighbour(fingerprint.before) && neighbour(fingerprint.after);
+}
 export type ExportWarnings = { omittedImages?: number; diagramsAsSource?: number; reducedGraphics?: number };
 
 /** What a link points at. `kind` decides the card: page/file (local), web (http/https), anchor (#slug), mail. */
@@ -283,6 +362,10 @@ export type GhostOperation =
   | { type: 'actOnGhostNote'; requestId: number; id: string; action: GhostAction };
 
 export type WebviewMessage =
+  | BookmarkMessage
+  | ResolveMerge
+  | RespondToDiskChange
+  | ChangesReview
   | WishlistAction
   | GhostOperation
   | { type: 'goToGhostSelection' }

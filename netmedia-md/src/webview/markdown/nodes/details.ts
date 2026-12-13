@@ -17,7 +17,6 @@ import { insertPoint } from '@tiptap/pm/transform';
 const HEAD = /^ {0,3}<details([ \t]+open)?[ \t]*>[ \t]*(?:\n[ \t]*)?<summary>([^\n]*?)<\/summary>[ \t]*(?:\n|$)/i;
 const CLOSE = /^ {0,3}<\/details>[ \t]*(?:\n|$)/i;
 const OPEN_LINE = /^ {0,3}<details(?:[\s>]|$)/i;
-const START = /(^|\n) {0,3}<details(?:[ \t]+open)?[ \t]*>/i;
 
 interface DetailsToken { type: 'details'; raw: string; open: boolean; summary: string; tokens: Tok[] }
 
@@ -113,10 +112,7 @@ export const Details = Node.create({
   markdownTokenizer: {
     name: 'details',
     level: 'block',
-    start: (src: string) => {
-      const m = START.exec(src);
-      return m ? m.index + (m[1] ? 1 : 0) : -1;
-    },
+    start: () => -1, // details is a CommonMark HTML block tag
     tokenize: (src: string, _tokens: unknown, h: any) => tokenizeDetails(src, h.blockTokens) as any,
   },
   parseMarkdown: (token: any, h: any) => {

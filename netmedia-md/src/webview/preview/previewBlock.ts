@@ -1,12 +1,5 @@
-// One "rendered block" UX for mermaid diagrams (kept generic: a spec picks the node type and renderer) (editor-only; display never touches the source):
-//   only the rendered view is shown; the block's markdown is never opened inside the page (user, 2026-11-25): a click
-//   only focuses the drawing, arrow keys move past the block, a caret that lands inside is moved out, and Source opens the
-//   whole document's markdown beside at this block (`spec.showSource`). A render error stays visible under the last drawing.
-// Optional visual mode (`spec.visual`, mermaid flowcharts): an "Edit …" action beside Zoom opens an editor inside the block;
-//   each visual edit replaces the block's text in ONE transaction (history gives ⌘Z/⇧⌘Z); Done/Escape returns to the rendered view.
-//   Preview and visual editing share one viewport and one rendered drawing.
-// `render` fills a fresh detached element with the sanitized Mermaid SVG
-// and returns the error message, or null on success. It may be async; stale results are dropped.
+// Rendered block node view. Preview and visual editing share the last successful drawing.
+// Source opens the native editor beside it. Only a visual edit changes the block text.
 import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import { GapCursor } from '@tiptap/pm/gapcursor';
 import { closeHistory, redo, undo } from '@tiptap/pm/history';
@@ -34,13 +27,6 @@ function iconAction(button: HTMLButtonElement, label: string, icon: SVGElement) 
   button.setAttribute('aria-label', label);
   button.replaceChildren(icon);
 }
-
-/** Source: the document's markdown beside the netmedia.md editor, at this block. */
-function sourceAction(button: HTMLButtonElement) {
-  iconAction(button, 'Source', svg('m8 6-6 6 6 6', 'm16 6 6 6-6 6', 'm14 4-4 16'));
-  button.title = 'Show the markdown of this document beside, at this diagram';
-}
-
 
 function diagnosticSummary(error: string, source: string): string {
   const line = /\b(?:parse|lexical) error on line (\d+)/i.exec(error)?.[1];
@@ -80,15 +66,11 @@ export interface VisualControl {
   onText(text: string): void;
   undo(): void;
   redo(): void;
-  /** Back to the rendered view. */
   done(): void;
-  /** Back to the source at its remembered caret. */
   source(): void;
 }
 interface VisualSpec {
-  /** Button text and accessible name, e.g. "Edit diagram". */
   label: string;
-  /** Only blocks this accepts get the button (and can be opened by `event`). */
   available(node: PMNode): boolean;
   open(text: string, ctl: VisualControl, viewport: HTMLDivElement, select?: string | null): VisualEditor;
   /** DOM event on the block that opens visual mode (`detail.select`), e.g. after the "/" menu inserted it. */
@@ -99,11 +81,10 @@ interface VisualSpec {
 interface PreviewSpec {
   /** Plugin key and CSS prefix, e.g. `mermaid` → `.md-mermaid-block`. */
   name: string;
-  /** Node type the view replaces (`rawBlock`, `codeBlock`). */
   type: string;
   matches(node: PMNode): boolean;
+  watchArrival?(element: HTMLElement, reveal: () => void): (() => void) | undefined;
   render(el: HTMLElement, node: PMNode, previous?: Artwork): Promise<Result> | Result;
-  /** Decorate the source `<pre>`/`<code>` (data-raw, data-lang…). */
   source?(pre: HTMLElement, code: HTMLElement, node: PMNode): void;
   /** Delay re-renders while typing (ms); the first render is immediate. */
   debounce?: number;
@@ -160,6 +141,7 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
     private tools?: ReturnType<typeof responsiveDiagramActions>;
     private stale = document.createElement('span');
     private seq = 0;
+    private stopWatching = () => lazy.forget(this);
     private timer: ReturnType<typeof setTimeout> | undefined;
     private artworkText: string | null = null;
     private editBtn: HTMLButtonElement | null = null;
@@ -185,6 +167,7 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
       this.surface.append(this.out, this.minimap.dom);
       this.msg.className = 'md-preview-msg';
       this.msg.dataset.pending = '';
+      if (!inDiagramTab()) this.msg.style.minBlockSize = 'min(35vh, 20rem)';
       const status = document.createElement('div');
       status.setAttribute('role', 'status');
       status.append(this.detail, this.stale);
@@ -224,7 +207,8 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
       });
       this.sourceBtn.type = 'button';
       this.sourceBtn.className = 'md-diagram-button md-preview-source';
-      sourceAction(this.sourceBtn);
+      iconAction(this.sourceBtn, 'Source', svg('m8 6-6 6 6 6', 'm16 6 6 6-6 6', 'm14 4-4 16'));
+      this.sourceBtn.title = 'Show the markdown of this document beside, at this diagram';
       this.sourceBtn.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
       });
@@ -262,14 +246,16 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
       this.dom.append(this.actions, pre, this.surface);
       (inDiagramTab() ? this.surface : this.dom).append(this.msg);
       views.add(this);
-      lazy.watch(this);
+      const stop = lazy.on && spec.watchArrival?.(this.dom, () => this.reveal());
+      if (stop) this.stopWatching = stop;
+      else lazy.watch(this);
       if (this.revealed) this.show();
     }
     revealed = !lazy.on;
     reveal() {
       if (this.revealed) return;
       this.revealed = true;
-      lazy.forget(this);
+      this.stopWatching();
       this.show();
     }
     show(delay = 0) {
@@ -293,6 +279,7 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
       this.error = err;
       this.msg.hidden = !err;
       delete this.msg.dataset.pending;
+      this.msg.style.removeProperty('min-block-size');
       this.diagnostics.hidden = !err;
       this.detail.textContent = err ? diagnosticSummary(err, node.textContent) : '';
       this.rawError.textContent = err ?? '';
@@ -304,12 +291,15 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
       } else this.visual?.setArtworkPending?.();
       const svg = renderedDiagram(this.dom);
       const box = svg?.viewBox.baseVal;
-      this.dom.classList.toggle('md-mermaid-landscape', !!box && box.width >= box.height * 1.25 && box.width > this.dom.clientWidth);
       this.zoom.hidden = this.previewZoom.hidden = this.copyImage.hidden = !svg;
-      this.tools?.refresh();
-      this.updateDock();
-      this.zoomView.refresh();
-      this.minimap.update();
+      // Paint the mounted SVG before control measurements can force a second layout in the same frame.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!this.dom.isConnected || renderedDiagram(this.dom) !== svg) return;
+        this.dom.classList.toggle('md-mermaid-landscape', !!box && box.width >= box.height * 1.25 && box.width > this.dom.clientWidth);
+        this.tools?.refresh();
+        this.updateDock();
+        this.zoomView.refresh(); // schedules the diagram minimap after zoom sizing
+      }));
       if (svg && !this.visual) this.enablePreviewFocus();
       this.visual?.artworkChanged(err);
     }
@@ -414,9 +404,6 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
       const tr = this.view.state.tr.insertText(text, pos + 1, pos + this.node.nodeSize - 1);
       this.view.dispatch(closeHistory(tr));
     }
-    sync(_state: EditorState) {
-      this.dom.classList.remove('editing');
-    }
     update(node: PMNode) {
       if (node.type !== this.node.type || !spec.matches(node)) return false;
       const changed = node.textContent !== this.node.textContent;
@@ -439,14 +426,13 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
       return this.out.contains(t) || this.actions.contains(t) || this.msg.contains(t) ||
         this.minimap.dom.contains(t) || !!this.visualBox?.contains(t);
     }
-    refresh() { this.show(); }
     destroy() {
       clearTimeout(this.timer);
       this.seq++;
       this.closeVisual(false);
       this.zoomView.destroy();
       this.events.abort();
-      lazy.forget(this);
+      this.stopWatching();
       views.delete(this);
     }
   }
@@ -503,14 +489,10 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
       handleKeyDown: arrowIntoBlock,
     },
     view: (v) => {
-      for (const b of views) b.sync(v.state);
       const finish = () => active.get(v)?.closeVisual();
       v.dom.addEventListener('md-end-diagram-edit', finish);
-      return {
-        update: (view) => { for (const b of views) b.sync(view.state); },
-        destroy: () => v.dom.removeEventListener('md-end-diagram-edit', finish),
-      };
+      return { destroy: () => v.dom.removeEventListener('md-end-diagram-edit', finish) };
     },
   });
-  return { plugin, refresh: () => { for (const b of views) b.refresh(); } };
+  return { plugin, refresh: () => { for (const b of views) b.show(); } };
 }

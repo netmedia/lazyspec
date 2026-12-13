@@ -25,12 +25,12 @@
 #editor { --page-gutter: clamp(20px, 5vw, 48px); --page-max-width: calc(var(--measure) + 2 * var(--page-gutter)); box-sizing: border-box; max-width: min(100%, var(--page-max-width)); margin: 0 auto; padding: 56px var(--page-gutter) 40vh; }
 /* Resolve ch with the same font metrics as the document text. */
 #editor, .md-page { font-family: var(--read); font-size: var(--text-size); }
-body[data-page-width="narrow"] { --measure: 40ch; }
-body[data-page-width="full"] { --measure: 100%; }
-body[data-page-width="full"] #editor:not([data-mode="compare"]) { max-width: 100%; }
-body[data-page-width="wide"] #editor:not([data-mode="compare"]) { max-width: min(100%, calc((100% + var(--page-max-width)) / 2)); }
+#editor[data-page-width="narrow"] { --measure: 40ch; }
+#editor[data-page-width="full"] { --measure: 100%; }
+#editor[data-page-width="full"]:not([data-mode="compare"]) { max-width: 100%; }
+#editor[data-page-width="wide"]:not([data-mode="compare"]) { max-width: min(100%, calc((100% + var(--page-max-width)) / 2)); }
 #editor[data-mode="edit"] { --page-gutter: clamp(40px, 5vw, 48px); }
-body.md-fit-pane #editor[data-mode="edit"] { --page-gutter: 40px; }
+#editor[data-mode="edit"].md-fit-pane { --page-gutter: 40px; }
 @media (max-width: 640px) { #editor:not([data-mode="edit"]) { padding-top: 28px; } }
 .md-view-settings { position: fixed; z-index: var(--z-bar); top: 10px; left: 12px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid var(--vscode-widget-border, var(--border)); border-radius: 6px; background: var(--paper); color: var(--fg); font: var(--ui-small)/1 var(--sans); cursor: pointer; }
 /* Keep the icon in the reserved gutter even when the page fills a split pane. */

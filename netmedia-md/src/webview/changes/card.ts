@@ -1,11 +1,7 @@
-// Current-change card, author lookup, and explicit undoable restore operation.
+// Current-change card with author details and explicitly requested host review actions.
 import type { Editor } from '@tiptap/core';
-import { Fragment, Slice } from '@tiptap/pm/model';
-import { ReplaceStep } from '@tiptap/pm/transform';
 import type { LineAuthor } from '../../protocol';
 import { post } from '../bridge';
-import { setRefDefs } from '../markdown/nodes/links';
-import { parse } from '../markdown/markdown';
 import { el, svg } from '../menus/popup';
 import type { Change } from './types';
 
@@ -28,55 +24,10 @@ export function authorLabel(author?: LineAuthor): string {
   return author?.commit ? author.author + ' · ' + author.commit.slice(0, 7) : author ? 'Not committed yet · you' : 'Author unavailable';
 }
 
-/** Build an exact replacement, never let fitting silently drop or relocate old content. */
-function restoreTransaction(editor: Editor, change: Change, currentBody: string) {
-  if (change.detail === 'property' || change.from < 0 || change.from > change.to || change.to > editor.state.doc.content.size) return;
-  const tr = editor.state.tr;
-  let { from, to } = change;
-  const doc = tr.doc;
-  if (change.detail === 'link' || change.detail === 'image') {
-    const at = doc.resolve(from);
-    if (!at.depth) return;
-    from = at.before(at.depth);
-    to = at.after(at.depth);
-  }
-  let content = Fragment.empty;
-  if (change.kind !== 'added') {
-    if (change.removedMarkdown === undefined) return;
-    try {
-      content = change.removedNodes && change.detail !== 'image'
-        ? Fragment.fromArray(change.removedNodes.map(node => editor.schema.nodeFromJSON(node)))
-        : editor.schema.nodeFromJSON(parse(change.removedMarkdown)).content;
-      const parent = doc.resolve(from).parent;
-      // The diff represents list items as single-item lists in markdown.
-      if (parent.type.name.endsWith('List') && content.firstChild?.type === parent.type)
-        content = content.firstChild.content;
-      // A cell/row's flattened text cannot reliably reconstruct its structure.
-      if ((parent.type.name === 'table' || parent.type.name === 'tableRow') && change.kind === 'removed') return;
-      if (parent.isTextblock && content.childCount === 1 && content.firstChild?.isTextblock)
-        content = content.firstChild.content;
-    } catch { return; } finally { setRefDefs(currentBody); }
-  }
-  if (change.kind === 'moved' && change.movedFrom !== undefined) {
-    const original = doc.slice(from, to).content;
-    if (tr.maybeStep(new ReplaceStep(from, to, Slice.empty)).failed) return;
-    const anchor = tr.mapping.map(change.movedFrom);
-    if (tr.maybeStep(new ReplaceStep(anchor, anchor, new Slice(original, 0, 0))).failed) return;
-  } else if (tr.maybeStep(new ReplaceStep(from, to, new Slice(content, 0, 0))).failed) {
-    // Removing the very last top-level paragraph must leave the schema's required empty block.
-    if (change.kind !== 'added' || from !== 0 || to !== doc.content.size) return;
-    const empty = editor.schema.topNodeType.createAndFill();
-    if (!empty || tr.maybeStep(new ReplaceStep(from, to, new Slice(empty.content, 0, 0))).failed) return;
-  }
-  return tr.docChanged ? tr : undefined;
-}
-
-export function restoreChange(editor: Editor, change: Change, currentBody = ''): boolean {
-  const tr = restoreTransaction(editor, change, currentBody);
-  if (!tr) return false;
-  editor.view.dispatch(tr.scrollIntoView());
-  editor.view.focus();
-  return true;
+interface ReviewActions {
+  acceptReason?: string;
+  rejectReason?: string;
+  run: (action: 'accept' | 'reject') => void;
 }
 
 export function closeButton(close: () => void): HTMLButtonElement {
@@ -87,7 +38,7 @@ export function closeButton(close: () => void): HTMLButtonElement {
   return button;
 }
 
-export function mountChangeCard(editor: Editor | undefined, change: Change, index: number, total: number, author: LineAuthor | undefined, source: string, close: () => void, currentBody: string): HTMLElement {
+export function mountChangeCard(editor: Editor | undefined, change: Change, index: number, total: number, author: LineAuthor | undefined, source: string, close: () => void, review?: ReviewActions | ''): HTMLElement {
   const card = el('div', 'md-pop md-change-card');
   card.setAttribute('role', 'region');
   card.setAttribute('aria-label', 'Current change');
@@ -133,11 +84,24 @@ export function mountChangeCard(editor: Editor | undefined, change: Change, inde
     actions.append(b);
   };
   if (author?.commit) button('Open commit', ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M3 12h5', 'M16 12h5'], () => post({ type: 'changesOpenCommit', commit: author.commit! }));
-  if (editor) button('Restore', ['M9 14 4 9l5-5', 'M4 9h10a6 6 0 0 1 0 12h-3'], () => { if (restoreChange(editor, change, currentBody)) close(); }, !restoreTransaction(editor, change, currentBody));
   const oldText = change.removedMarkdown ?? change.removed.map(word => word.text).join(' ');
   button('Copy old text', ['M8 8h11v12H8z', 'M5 16V4h11'], () => post({ type: 'copyText', text: oldText }), !oldText);
-  card.append(closeButton(close));
-  card.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ' || event.key === 'Tab') event.stopPropagation(); });
+  const decisions = el('div', 'md-change-actions');
+  for (const action of ['accept', 'reject'] as const) {
+    const label = action === 'accept' ? 'Accept' : 'Reject';
+    const reason = review ? (action === 'accept' ? review.acceptReason : review.rejectReason)
+      : 'Open the document in Word View to review this change.';
+    const control = el('button', 'md-change-button', label);
+    control.type = 'button';
+    control.disabled = !!reason;
+    control.title = reason ?? (action === 'accept' ? 'Stage this change in Git' : 'Restore this change from the comparison base');
+    control.addEventListener('click', () => { if (review && !reason) review.run(action); });
+    decisions.append(control);
+  }
+  card.append(decisions, closeButton(close));
+  card.addEventListener('keydown', event => {
+    if (!event.metaKey && !event.ctrlKey && !event.altKey && ['Enter', ' ', 'Tab'].includes(event.key)) event.stopPropagation();
+  });
   document.body.append(card);
   return card;
 }

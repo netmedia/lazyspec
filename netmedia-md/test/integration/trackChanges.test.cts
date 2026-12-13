@@ -1,4 +1,4 @@
-// Integration coverage for automatic Git changes in a real Word View, without editing the document.
+// Real Word View coverage for index comparisons, unsaved staging and an undoable bulk rejection.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -14,9 +14,11 @@ async function waitFor(predicate: () => boolean, message: () => string) {
 }
 
 describe('Word view track changes', () => {
-  it('automatically displays changes since HEAD and clears them when hidden', async function () {
+  it('reviews against the index, stages unsaved text, and rejects all changes in one document edit', async function () {
     this.timeout(40_000);
-    const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'netmedia-md-changes-')));
+    const parent = process.env.NETMEDIA_REVIEW_TMP || os.tmpdir();
+    fs.mkdirSync(parent, { recursive: true });
+    const tmp = fs.realpathSync(fs.mkdtempSync(path.join(parent, 'netmedia-md-changes-')));
     const uri = vscode.Uri.file(path.join(tmp, 'tracked.md'));
     const before = 'The original paragraph has some words.\n\n## Removed heading\n\n- First item\n- Second item\n';
     const current = 'The revised paragraph has some words.\n\n- First item\n- Second item\n\nA new paragraph at the end.\n';
@@ -29,7 +31,6 @@ describe('Word view track changes', () => {
       git('init', '-q');
       fs.writeFileSync(uri.fsPath, before);
       git('add', '--', 'tracked.md');
-      git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Initial');
       fs.writeFileSync(uri.fsPath, current);
       const api = await vscode.extensions.getExtension<TestApi>('netmedia.md')!.activate();
       await settings.update('source', undefined, target);
@@ -42,7 +43,7 @@ describe('Word view track changes', () => {
         () => 'Expected at least three changes; received ' + JSON.stringify(api._test.lastChangesStatus(uri)) +
           '; base: ' + JSON.stringify(api._test.lastChangesBase(uri)));
       const base = api._test.lastChangesBase(uri);
-      assert.equal(base?.source, 'head');
+      assert.equal(base?.source, 'staged');
       assert.equal(base?.text, before);
       const verifyUnedited = () => {
         assert.equal(doc.isDirty, false);
@@ -61,7 +62,33 @@ describe('Word view track changes', () => {
       await waitFor(() => (api._test.lastChangesStatus(uri)?.total ?? 0) >= 3,
         () => 'Expected changes to reappear; received ' + JSON.stringify(api._test.lastChangesStatus(uri)));
       verifyUnedited();
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(uri, doc.positionAt(current.length), 'Unsaved addition.');
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      const unsaved = doc.getText(), unsavedVersion = doc.version;
+      await waitFor(() => api._test.lastPosted(uri, 'update')?.markdown === unsaved, () => 'Unsaved document was not sent to Word View');
+      await vscode.commands.executeCommand('mdEditor.changes.acceptAll');
+      await waitFor(() => api._test.lastChangesBase(uri)?.text === unsaved &&
+        api._test.lastChangesStatus(uri)?.total === 0, () => 'Accept All result ' + JSON.stringify({
+          base: api._test.lastChangesBase(uri)?.text, status: api._test.lastChangesStatus(uri), index: git('show', ':tracked.md').toString('utf8'),
+          last: api._test.postedTypes(uri).slice(-8),
+        }));
+      assert.equal(git('show', ':tracked.md').toString('utf8'), unsaved);
+      assert.equal(doc.version, unsavedVersion);
+      assert.equal(fs.readFileSync(uri.fsPath, 'utf8'), current);
+
+      const next = new vscode.WorkspaceEdit();
+      next.insert(uri, doc.positionAt(0), 'First edit.\n\n');
+      next.insert(uri, doc.positionAt(unsaved.length), '\n\nLast edit.');
+      assert.ok(await vscode.workspace.applyEdit(next));
+      await waitFor(() => (api._test.lastChangesStatus(uri)?.total ?? 0) >= 2, () => 'Both new changes should be visible');
+      const changedVersion = doc.version;
+      await vscode.commands.executeCommand('mdEditor.changes.rejectAll');
+      await waitFor(() => doc.getText() === unsaved, () => 'Reject All did not restore the accepted index text');
+      assert.equal(doc.version, changedVersion + 1);
+      assert.equal(fs.readFileSync(uri.fsPath, 'utf8'), current);
     } finally {
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       await settings.update('enabled', previousEnabled, target);
       await settings.update('source', previousSource, target);

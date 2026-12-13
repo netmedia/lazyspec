@@ -27,55 +27,78 @@ export function tableGrips(editor: Editor) {
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let raf = 0;
 
-  const hide = () => { clearTimeout(hideTimer); hideTimer = undefined; cell = null; layer.replaceChildren(); };
+  const colGrip = button('md-tbl-grip col', 'Column actions', '⋯');
+  const rowGrip = button('md-tbl-grip', 'Row actions', '⋮');
+  const addCol = button('md-tbl-add col', 'Add column', '+');
+  const addRow = button('md-tbl-add row', 'Add row', '+');
+  const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
 
-  function place(el: HTMLElement, x: number, y: number) {
-    const maxX = document.documentElement.clientWidth - HIT;
-    el.style.left = `${Math.max(0, Math.min(x, maxX)) + window.scrollX}px`;
-    el.style.top = `${y + window.scrollY}px`;
-    layer.append(el);
+  function schedule() { if (cell && !raf) raf = requestAnimationFrame(render); }
+
+  function hide() {
+    clearTimeout(hideTimer);
+    hideTimer = undefined;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    cell = null;
+    observer?.disconnect();
+    if (!layer.hidden) layer.hidden = true;
+  }
+
+  function labelGrip(grip: HTMLButtonElement, label: string) {
+    const title = `${label} actions`;
+    if (grip.title === title) return;
+    grip.title = title;
+    grip.setAttribute('aria-label', title);
   }
 
   function render() {
     raf = 0;
-    layer.replaceChildren();
     const table = cell?.closest('table');
     if (!cell?.isConnected || !table || !editor.isEditable) return hide();
     const f = findTable(editor.state, editor.view.posAtDOM(cell, 0));
     if (!f?.cell || !isPlainTable(f.node)) return hide();
+    const { pos } = f;
     const { col, row } = f.cell;
-    const box = (table.closest('.tableWrapper') ?? table).getBoundingClientRect();
     const tb = table.getBoundingClientRect();
+    const box = table.closest('.tableWrapper')?.getBoundingClientRect() ?? tb;
     const r = cell.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const { scrollX, scrollY } = window;
+    function place(el: HTMLElement, x: number, y: number) {
+      el.style.left = `${Math.max(0, Math.min(x, width - HIT)) + scrollX}px`;
+      el.style.top = `${y + scrollY}px`;
+    }
+
     const colLeft = Math.max(r.left, box.left);
     const colRight = Math.min(r.right, box.right);
+    colGrip.style.display = colRight > colLeft ? '' : 'none';
     if (colRight > colLeft) {
       const label = `Column ${col + 1}`;
-      const g = button('md-tbl-grip col', `${label} actions`, '⋯');
-      g.addEventListener('click', () => {
-        selectLine(editor, f.pos, 'col', col);
-        openMenu(editor, columnItems(editor, f.pos, col), g.getBoundingClientRect(), label);
-      });
-      place(g, (colLeft + colRight - HIT) / 2, tb.top - HIT / 2);
+      labelGrip(colGrip, label);
+      colGrip.onclick = () => {
+        selectLine(editor, pos, 'col', col);
+        openMenu(editor, columnItems(editor, pos, col), colGrip.getBoundingClientRect(), label);
+      };
+      place(colGrip, (colLeft + colRight - HIT) / 2, tb.top - HIT / 2);
     }
     const label = row === 0 ? 'Header row' : `Row ${row}`;
-    const g = button('md-tbl-grip', `${label} actions`, '⋮');
-    g.addEventListener('click', () => {
-      selectLine(editor, f.pos, 'row', row);
-      openMenu(editor, rowItems(editor, f.pos, row), g.getBoundingClientRect(), label);
-    });
-    const rightRoom = document.documentElement.clientWidth - box.right;
-    place(g, box.left - HIT - GAP, r.top + (r.height - HIT) / 2);
+    labelGrip(rowGrip, label);
+    rowGrip.onclick = () => {
+      selectLine(editor, pos, 'row', row);
+      openMenu(editor, rowItems(editor, pos, row), rowGrip.getBoundingClientRect(), label);
+    };
+    const rightRoom = width - box.right;
+    place(rowGrip, box.left - HIT - GAP, r.top + (r.height - HIT) / 2);
 
-    const addCol = button('md-tbl-add col', 'Add column', '+');
-    addCol.addEventListener('click', () => { runOp(editor, f.pos, (t) => insertColumn(t, colCount(t))); });
+    addCol.onclick = () => { runOp(editor, pos, (t) => insertColumn(t, colCount(t))); };
     const fitsRight = rightRoom >= HIT + GAP;
     place(addCol, fitsRight ? box.right + GAP : box.right - HIT, fitsRight ? tb.top + (tb.height - HIT) / 2 : tb.bottom + GAP);
-    const addRow = button('md-tbl-add row', 'Add row', '+');
-    addRow.addEventListener('click', () => { runOp(editor, f.pos, (t) => insertRow(t, rowCount(t))); });
+    addRow.onclick = () => { runOp(editor, pos, (t) => insertRow(t, rowCount(t))); };
     place(addRow, (box.left + box.right - HIT) / 2, tb.bottom + GAP);
+    if (!layer.hasChildNodes()) layer.append(colGrip, rowGrip, addCol, addRow);
+    if (layer.hidden) layer.hidden = false;
   }
-  const schedule = () => { if (!raf) raf = requestAnimationFrame(render); };
 
   const onMove = (e: MouseEvent) => {
     const t = e.target as Element | null;
@@ -85,26 +108,50 @@ export function tableGrips(editor: Editor) {
     if (next) {
       clearTimeout(hideTimer);
       hideTimer = undefined;
-      if (next !== cell) { cell = next; schedule(); }
+      if (next !== cell) {
+        cell = next;
+        observer?.disconnect();
+        observer?.observe(next);
+        const table = next.closest('table');
+        if (table) observer?.observe(table);
+        const wrapper = table?.closest('.tableWrapper');
+        if (wrapper) observer?.observe(wrapper);
+        observer?.observe(document.body); // content above the table can move it
+        schedule();
+      }
     } else if (cell && !hideTimer) hideTimer = setTimeout(hide, GRACE_MS);
   };
 
   return new Plugin({
-    view() {
+    view(view) {
+      layer.hidden = true;
       document.body.append(layer);
       document.addEventListener('mousemove', onMove, { passive: true });
       document.addEventListener('mouseleave', hide);
       window.addEventListener('resize', schedule);
-      document.addEventListener('scroll', schedule, { capture: true, passive: true }); // the table wrapper scrolls sideways
+      // Page scrolling carries the absolute controls with their cell. A wrapper scroll changes clipping.
+      const onScroll = (e: Event) => {
+        if (cell && e.target instanceof Element && e.target.contains(cell)) schedule();
+      };
+      view.dom.addEventListener('scroll', onScroll, { capture: true, passive: true });
+      view.dom.addEventListener('load', schedule, true);
+      window.addEventListener('md-settings', schedule);
+      document.fonts?.addEventListener('loadingdone', schedule);
       return {
-        update(view, previous) { if (cell && view.state.doc !== previous.doc) schedule(); },
+        update(view, previous) {
+          if (!cell) return;
+          if (!view.editable) hide();
+          else if (view.state.doc !== previous.doc) schedule();
+        },
         destroy() {
           document.removeEventListener('mousemove', onMove);
           document.removeEventListener('mouseleave', hide);
           window.removeEventListener('resize', schedule);
-          document.removeEventListener('scroll', schedule, true);
+          view.dom.removeEventListener('scroll', onScroll, true);
+          view.dom.removeEventListener('load', schedule, true);
+          window.removeEventListener('md-settings', schedule);
+          document.fonts?.removeEventListener('loadingdone', schedule);
           hide();
-          cancelAnimationFrame(raf);
           layer.remove();
         },
       };

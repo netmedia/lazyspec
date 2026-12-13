@@ -1,0 +1,36 @@
+/* Bookmark controls sit in the gutter without adding document height or width. */
+.md-bookmark-gutter { position: absolute; inset: 0 auto auto 0; z-index: var(--z-label); }
+.md-bookmark-glyph {
+  position: absolute;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  color: var(--vscode-focusBorder, var(--accent));
+  background: transparent;
+  cursor: pointer;
+}
+.md-bookmark-glyph::before {
+  content: '';
+  width: 9px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
+}
+.md-bookmark-glyph:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.md-bookmark-glyph:focus-visible { outline: 1px solid currentColor; }
+.md-bookmark-ruler-ticks { position: absolute; inset: 0; pointer-events: none; }
+.md-bookmark-ruler-ticks > span {
+  position: absolute;
+  inset-inline-end: 0;
+  width: 3px;
+  border-radius: 1px;
+  background: var(--vscode-focusBorder, var(--accent));
+}
+@media print {
+  .md-bookmark-gutter, .md-bookmark-ruler-ticks { display: none; }
+}

@@ -17,13 +17,11 @@ export const ManagedToc = Node.create({
   markdownTokenizer: {
     name: 'managedToc',
     level: 'block',
-    start: (src) => {
-      const match = START.exec(src);
-      return match ? match.index + (match[0].startsWith('\n') ? 1 : 0) : -1;
-    },
+    start: () => -1, // marked already interrupts a paragraph at an HTML comment
     tokenize(src, _tokens, lexer) {
+      if (!src.startsWith(OPEN)) return;
       const start = START.exec(src);
-      if (start?.index !== 0 || !src.startsWith(OPEN)) return;
+      if (start?.index !== 0) return;
       const rest = src.slice(start[0].length);
       const end = END.exec(rest);
       if (!end) return;

@@ -1,6 +1,7 @@
-// Scroll-height overview markers, viewport thumb, and current change geometry.
+// Review markers aligned to the minimap or the standalone scroll overview, with change navigation geometry.
 import type { Editor } from '@tiptap/core';
 import { el } from '../menus/popup';
+import { getStripMapping, STRIP_MAPPING_CHANGED, stripBandGeometry, type StripProjection } from '../minimap/stripMapping';
 import { authorFor, authorLabel, description, kindLabel, type ChangeAuthors } from './card';
 import type { Change } from './types';
 
@@ -68,7 +69,19 @@ export function changeRect(editor: Editor, change: Change): DOMRect {
 
 type Geometry = { top: number; height: number };
 
-/** Project the first changed line onto the scroll-height overview. */
+/** Use the block decoration measured by the minimap, including the owner of inline link edits. */
+function changeBandRect(editor: Editor, change: Change): DOMRect {
+  const { from, to } = change;
+  if (change.detail === 'property' || from === to) return changeRect(editor, change);
+  const doc = editor.state.doc;
+  const node = doc.nodeAt(from);
+  const start = doc.resolve(from);
+  const position = node && !node.isText && from + node.nodeSize === to ? from : start.depth ? start.before(1) : from;
+  const dom = editor.view.nodeDOM(position);
+  if (dom instanceof HTMLElement && dom.matches('.md-change-block[data-kind]')) return dom.getBoundingClientRect();
+  return changeRect(editor, change);
+}
+
 /** A marker spans the changed block's share of the page (at least 4px, 8px when current), so a long deleted block shows as long. */
 export function markerGeometry(top: number, scrollHeight: number, rulerHeight: number, current: boolean, blockHeight = 0): Geometry {
   const height = Math.max(current ? 8 : 4, Math.round(blockHeight * rulerHeight / scrollHeight));
@@ -97,7 +110,35 @@ export function separateMarkers(geometries: Geometry[], rulerHeight: number): Ge
   return items.sort((a, b) => a.index - b.index).map(({ top, height }) => ({ top, height }));
 }
 
+/** Keep overlapping ticks clickable by sharing the width of the ruler. */
+function markerColumns(geometries: Geometry[]): { index: number; count: number }[] {
+  const sorted = geometries.map((geometry, index) => ({ ...geometry, index })).sort((a, b) => a.top - b.top);
+  const columns: { index: number; count: number }[] = [];
+  let ends: number[] = [];
+  let groupStart = 0;
+  let groupEnd = 0;
+  const finishGroup = (end: number) => {
+    for (let i = groupStart; i < end; i++) columns[sorted[i].index].count = ends.length;
+  };
+  for (const [i, geometry] of sorted.entries()) {
+    if (geometry.top >= groupEnd && ends.length) {
+      finishGroup(i);
+      ends = [];
+      groupStart = i;
+    }
+    const free = ends.findIndex(end => end <= geometry.top);
+    const index = free === -1 ? ends.length : free;
+    ends[index] = geometry.top + geometry.height;
+    groupEnd = Math.max(groupEnd, ends[index]);
+    columns[geometry.index] = { index, count: 1 };
+  }
+  finishGroup(sorted.length);
+  return columns;
+}
+
 export function mountRuler(editor: Editor, changes: Change[], current: number | undefined, authors: ChangeAuthors | undefined, select: (id: number) => void) {
+  const { dom: view } = editor.view;
+  const doc = editor.state.doc;
   const root = el('div', 'md-change-ruler');
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'Document changes');
@@ -109,51 +150,91 @@ export function mountRuler(editor: Editor, changes: Change[], current: number | 
     badge.setAttribute('aria-hidden', 'true');
     root.append(badge);
   }
-  const markers = changes.flatMap(change => {
+  const track = el('div', 'md-change-marker-track');
+  Object.assign(track.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+  root.append(track);
+  const markers = changes.map(change => {
     const colour = markerColour(change, range => editor.state.doc.textBetween(range.from, range.to, '', ' ').length);
     const label = kindLabel(change) + ' · ' + description(change);
-    return colour.tones.map(tone => {
-      const marker = el('button', 'md-change-marker');
-      marker.type = 'button';
-      marker.dataset.kind = change.kind;
-      marker.dataset.tone = tone;
-      marker.dataset.changeId = String(change.id);
-      if (change.id === current) marker.setAttribute('aria-current', 'true');
-      marker.setAttribute('aria-label', label + ' · ' + colour.detail + ' · ' + authorLabel(authorFor(change, authors)));
-      const tooltip = el('span', 'md-change-tooltip');
-      tooltip.append(el('span', '', label), el('span', '', colour.detail), el('span', '', authorLabel(authorFor(change, authors))));
-      marker.append(tooltip);
-      // Pointer navigation keeps the editor's caret; keyboard navigation may
-      // keep focus on the marker for repeated navigation.
-      marker.addEventListener('mousedown', event => {
-        if (event.button === 0 && editor.isEditable) event.preventDefault();
-      });
-      marker.addEventListener('click', event => {
-        if (event.detail > 0 && editor.isEditable) editor.view.focus();
-        select(change.id);
-      });
-      marker.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); });
-      root.append(marker);
-      return { change, marker };
+    const marker = el('button', 'md-change-marker');
+    marker.type = 'button';
+    marker.style.pointerEvents = 'auto';
+    marker.dataset.kind = change.kind;
+    marker.dataset.tone = change.kind;
+    marker.dataset.changeId = String(change.id);
+    if (change.id === current) marker.setAttribute('aria-current', 'true');
+    marker.setAttribute('aria-label', label + ' · ' + colour.detail + ' · ' + authorLabel(authorFor(change, authors)));
+    const tooltip = el('span', 'md-change-tooltip');
+    tooltip.append(el('span', '', label), el('span', '', colour.detail), el('span', '', authorLabel(authorFor(change, authors))));
+    marker.append(tooltip);
+    // Pointer navigation keeps the editor's caret; keyboard navigation may
+    // keep focus on the marker for repeated navigation.
+    marker.addEventListener('mousedown', event => {
+      if (event.button === 0 && editor.isEditable) event.preventDefault();
     });
+    marker.addEventListener('click', event => {
+      if (event.detail > 0 && editor.isEditable) editor.view.focus();
+      select(change.id);
+    });
+    marker.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); });
+    track.append(marker);
+    return { change, marker };
   });
   document.body.append(root);
+  let viewportHeight = window.innerHeight;
+  let pageHeight = viewportHeight;
+  let projection: StripProjection | undefined;
   const layoutThumb = () => {
-    const height = Math.max(document.documentElement.scrollHeight, window.innerHeight);
-    thumb.style.top = `${100 * window.scrollY / height}%`;
-    thumb.style.height = `${100 * window.innerHeight / height}%`;
+    thumb.style.top = `${100 * window.scrollY / pageHeight}%`;
   };
+  const moveTrack = (offset: number) => { track.style.translate = offset ? `0 ${-offset}px` : ''; };
   const positionMarkers = () => {
-    const height = Math.max(document.documentElement.scrollHeight, window.innerHeight);
-    const rulerHeight = root.clientHeight;
-    const rects = new Map(changes.map(change => [change.id, changeRect(editor, change)]));
-    const geometries = separateMarkers(markers.map(({ change }) =>
-      markerGeometry((rects.get(change.id)?.top ?? 0) + window.scrollY, height, rulerHeight, change.id === current, rects.get(change.id)?.height ?? 0)), rulerHeight);
+    const mapping = getStripMapping(view);
+    projection = mapping?.projection;
+    // The controller leaves the old ruler mounted until the next diff is ready.
+    if (editor.state.doc !== doc) return;
+    const fitted = projection;
+    viewportHeight = window.innerHeight;
+    pageHeight = Math.max(fitted?.pageHeight ?? document.documentElement.scrollHeight, viewportHeight);
+    const scrollY = window.scrollY;
+    const rulerHeight = fitted ? 0 : root.clientHeight;
+    const measure = fitted ? changeBandRect : changeRect;
+    const rects = new Map(changes.map(change => [change, measure(editor, change)]));
+    const ticks = markers.map(({ change }) => {
+      const rect = rects.get(change);
+      const top = (rect?.top ?? 0) + scrollY;
+      const height = rect?.height ?? 0;
+      return fitted ? stripBandGeometry(top, height, fitted) : markerGeometry(top, pageHeight, rulerHeight, change.id === current, height);
+    });
+    const geometries = fitted ? ticks : separateMarkers(ticks, rulerHeight);
+    const columns = fitted ? markerColumns(geometries) : [];
     for (const [i, { marker }] of markers.entries()) {
       const geometry = geometries[i];
+      const column = columns[i];
       marker.style.top = `${geometry.top}px`;
       marker.style.height = `${geometry.height}px`;
+      marker.style.insetInlineStart = column?.count > 1 ? `${100 * column.index / column.count}%` : '';
+      marker.style.insetInlineEnd = column?.count > 1 ? `${100 * (column.count - column.index - 1) / column.count}%` : '';
+      marker.style.transition = fitted ? 'none' : '';
+      marker.style.outlineOffset = fitted ? '0px' : '';
     }
+    moveTrack(mapping?.contentTop ?? 0);
+    thumb.style.height = `${100 * viewportHeight / pageHeight}%`;
+    layoutThumb();
   };
+  const mappingChanged = () => {
+    if (!root.isConnected) return;
+    const mapping = getStripMapping(view);
+    if (mapping?.projection !== projection) positionMarkers();
+    else moveTrack(mapping?.contentTop ?? 0);
+  };
+  view.addEventListener(STRIP_MAPPING_CHANGED, mappingChanged);
+  // The controller removes the root directly when it rebuilds the ruler.
+  const detached = new MutationObserver(() => {
+    if (root.isConnected) return;
+    view.removeEventListener(STRIP_MAPPING_CHANGED, mappingChanged);
+    detached.disconnect();
+  });
+  detached.observe(document.body, { childList: true });
   return { root, layoutThumb, positionMarkers };
 }

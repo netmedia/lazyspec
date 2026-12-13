@@ -227,7 +227,7 @@ export function mountGhostNotes(editor: Editor, cancelRestore: () => void): void
         } else {
           field.sync(mark.note);
         }
-        decorations.push(Decoration.inline(range.from, range.to, { class: 'md-ghost-range md-ghost-' + mark.kind, title: mark.note }));
+        decorations.push(Decoration.inline(range.from, range.to, { class: 'md-ghost-range md-ghost-' + mark.kind, title: mark.note, 'data-md-ghost-anchor': mark.id }));
         field.root.setAttribute('aria-description', doc.textBetween(range.from, range.to, ' ').slice(0, 160));
         decorations.push(widget(ghostNotePosition(doc, range.from, range.to), mark.id, field));
       }
@@ -236,7 +236,7 @@ export function mountGhostNotes(editor: Editor, cancelRestore: () => void): void
       }
     }
     if (draft && draft.doc === doc) {
-      decorations.push(Decoration.inline(draft.from, draft.to, { class: 'md-ghost-range md-ghost-todo' }));
+      decorations.push(Decoration.inline(draft.from, draft.to, { class: 'md-ghost-range md-ghost-todo', 'data-md-ghost-anchor': 'ghost-draft' }));
       ranges.set('ghost-draft', { ...draft, kind: 'todo' });
       decorations.push(widget(ghostNotePosition(doc, draft.from, draft.to), 'ghost-draft', draft.field));
     }

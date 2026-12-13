@@ -2,12 +2,16 @@
   "name": "md",
   "displayName": "netmedia.md",
   "description": "Edit Markdown as a document, build Mermaid flowcharts visually, and compare revisions in VS Code.",
-  "version": "1.5.25",
+  "version": "1.5.38",
   "icon": "icon.png",
   "publisher": "netmedia",
   "private": true,
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/netmedia/lazyspec.git", "directory": "netmedia-md" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/netmedia/lazyspec.git",
+    "directory": "netmedia-md"
+  },
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -45,6 +49,31 @@
     ],
     "commands": [
       {
+        "command": "mdEditor.toggleBookmark",
+        "title": "Toggle Bookmark",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.nextBookmark",
+        "title": "Next Bookmark",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.previousBookmark",
+        "title": "Previous Bookmark",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.listBookmarks",
+        "title": "List Bookmarks",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.clearBookmarks",
+        "title": "Clear Bookmarks in File",
+        "category": "netmedia.md"
+      },
+      {
         "command": "mdEditor.sendSelectionToAi",
         "title": "Send Selection to AI Chat",
         "category": "netmedia.md"
@@ -59,6 +88,18 @@
         "title": "Choose Changes Source…",
         "category": "netmedia.md",
         "icon": "$(git-compare)"
+      },
+      {
+        "command": "mdEditor.changes.acceptAll",
+        "title": "Accept All Changes",
+        "category": "netmedia.md",
+        "enablement": "mdEditor.canAcceptChanges"
+      },
+      {
+        "command": "mdEditor.changes.rejectAll",
+        "title": "Reject All Changes",
+        "category": "netmedia.md",
+        "enablement": "mdEditor.hasChanges"
       },
       {
         "command": "mdEditor.changes.previous",
@@ -312,6 +353,26 @@
       ],
       "commandPalette": [
         {
+          "command": "mdEditor.toggleBookmark",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.nextBookmark",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.previousBookmark",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.listBookmarks",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.clearBookmarks",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
           "command": "mdEditor.sendSelectionToAi",
           "when": "activeCustomEditorId == mdEditor.word"
         },
@@ -322,6 +383,14 @@
         {
           "command": "mdEditor.changes.pickSource",
           "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+        },
+        {
+          "command": "mdEditor.changes.acceptAll",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.canAcceptChanges"
+        },
+        {
+          "command": "mdEditor.changes.rejectAll",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.hasChanges"
         },
         {
           "command": "mdEditor.changes.previous",
@@ -378,6 +447,24 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "mdEditor.toggleBookmark",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
+      {
+        "command": "mdEditor.nextBookmark",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+[Semicolon]",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
+      {
+        "command": "mdEditor.previousBookmark",
+        "key": "ctrl+alt+j",
+        "mac": "cmd+alt+j",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
       {
         "command": "mdEditor.copyClaudeReference",
         "key": "alt+k",
@@ -471,7 +558,7 @@
         },
         "mdEditor.trackChanges.source": {
           "type": "string",
-          "default": "head",
+          "default": "staged",
           "enum": [
             "save",
             "staged",

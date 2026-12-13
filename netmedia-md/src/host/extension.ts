@@ -20,6 +20,7 @@ import { webviewMessage } from './webviewMessage';
 import { insertClaudeMention } from './claudeMention';
 import { createLinkOpener } from './links';
 import { extendMarkdownIt } from './markdownPreviewLinks';
+import { BOOKMARK_COMMANDS } from './bookmarks';
 
 async function copyRelativeMarkdownPath(resource: unknown): Promise<void> {
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
@@ -113,6 +114,7 @@ export function activate(context: vscode.ExtensionContext) {
     registerComparison(context, openLink),
     registerChanges(),
     registerAlwaysOpen(),
+    ...BOOKMARK_COMMANDS.map(([id, action]) => vscode.commands.registerCommand(id, () => provider.bookmarkCommand(action))),
     vscode.commands.registerCommand('mdEditor.revealGhostSelection', revealGhostSelection),
     vscode.commands.registerCommand('mdEditor.showSource', () => showSource()),
     vscode.commands.registerCommand('mdEditor.recoverDraft', () => openRecoveredDraft()),

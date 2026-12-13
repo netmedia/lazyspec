@@ -1,11 +1,11 @@
-// Track-change widgets must not serialize; restoring a removed block is a normal document edit.
+// Track-change widgets and author annotations stay outside the serialized document.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../markdown/schema';
 import { composeBody, parse, sourceMap } from '../markdown/markdown';
 import { computeChanges } from './diff';
 import { changesKey, showChanges, TrackChanges } from './plugin';
-import { authorFor, restoreChange } from './card';
+import { authorFor } from './card';
 import { fragmentMarkdown, richHtml } from '../pageActions';
 
 vi.mock('../bridge', () => ({ post: vi.fn() }));
@@ -14,20 +14,17 @@ const editors: Editor[] = [];
 afterEach(() => { for (const editor of editors.splice(0)) editor.destroy(); });
 
 describe('track changes decorations', () => {
-  it('shows deleted content without affecting the serialized source, then restores it', () => {
+  it('shows deleted content without affecting the serialized source', () => {
     const current = 'First paragraph.\n\nLast paragraph.\n';
     const base = 'First paragraph.\n\nRemoved paragraph.\n\nLast paragraph.\n';
     const editor = new Editor({ element: document.createElement('div'), extensions: [...extensions(), TrackChanges], content: parse(current) });
     editors.push(editor);
     const map = sourceMap(current, editor.state.doc);
     const { changes } = computeChanges(editor.state.doc, base, current);
-    const removed = changes.find(change => change.kind === 'removed')!;
     showChanges(editor, changes, undefined, () => {});
     expect(changesKey.getState(editor.state)?.find().length).toBeGreaterThan(0);
     expect(editor.view.dom.querySelector('.md-change-deletion')?.textContent).toContain('Removed paragraph.');
     expect(composeBody(editor.state.doc, map).text).toBe(current);
-    expect(restoreChange(editor, removed)).toBe(true);
-    expect(composeBody(editor.state.doc, map).text).toContain('Removed paragraph.');
   });
 
   it('keeps the deleted table structural and maps decorations across subsequent edits', () => {

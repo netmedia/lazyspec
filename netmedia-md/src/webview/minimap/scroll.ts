@@ -32,7 +32,8 @@ export function sliderLayout(s: ScrollState): SliderLayout {
   const maxSliderTop = Math.max(0, Math.min(s.minimapHeight, content) - sliderHeight);
   const ratio = maxScroll > 0 ? maxSliderTop / maxScroll : 0;
   const sliderTop = top * ratio;
-  return { sliderTop, sliderHeight, contentTop: Math.max(0, top * s.scale - sliderTop), ratio, maxScroll };
+  const contentTop = clamp(top * s.scale - sliderTop, 0, Math.max(0, content - s.minimapHeight));
+  return { sliderTop, sliderHeight, contentTop, ratio, maxScroll };
 }
 
 /** Scroll position after dragging the slider by `delta` px from where the drag started. */
