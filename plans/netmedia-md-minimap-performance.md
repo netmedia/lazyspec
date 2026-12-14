@@ -47,6 +47,9 @@ Design canvas: https://claude.ai/artifact/8PWGThL8DRKXASpMmFb82J (editor with fi
 | R: outline redesign | `outline/*`, `styles/outline.css` | done | lens-style panel, filter, collapsing, change dots, keyboard |
 | S/S2/S4: external edits | `host/provider.ts`, `host/diskMerge.ts`, `shared/merge3.ts`, `webview/merge/*` | done | standard and safe: clean files reload live; dirty buffer untouched, banner with Merge / Compare / Keep mine; no revert commands ever |
 | T: external-update flash | `webview/external/*`, `sync.ts`, minimap hooks | done | soft section flash, minimap and ruler pulse, "Updated from disk · N sections" |
+| U–U3: annotations | `host/bookmarks*.ts`, `webview/bookmarks/*`, `package.json` | done | types bookmark/comment/todo/draft/check/note; ~/.netmedia.md/projects/<project>/annotations/*.md; W3C anchors; overlays only; Explorer sidebar type → file |
+| V: copy with notes for AI | `webview/bookmarks/aiContext.ts`, `changes/selectionRange.ts` | done (wired in W) | Copy with Notes for AI appends annotations of the selection |
+| W: suggestions | annotation modules | done | suggested edits as overlays; Preview (diff), Apply = one real edit, stale detection, apply all by author |
 | G: CSS :has scope | `styles/*`, `outline/outline.ts`, `minimap/minimap.ts`, `settings.ts` | done | toggles 50-57 ms → under 1.2 ms |
 
 ## Measurements (built-in display, about 98-110 fps in Chrome)
@@ -64,7 +67,7 @@ Design canvas: https://claude.ai/artifact/8PWGThL8DRKXASpMmFb82J (editor with fi
 
 A1-A5 met in the dev harness on the built-in display: gaps 0 / lensGaps [], 2 of 656 frames dropped, none over 33 ms, opening 0.10 s, 1,437 tests pass.
 
-Installed 1.5.38 in local VS Code. Test file: `~/projects/navaboats/.review/visual-audit-merged/REPORT.heavy-test.md` (temporary, delete after testing). Markdown format-on-save turned off in the user's VS Code settings (Prettier rewrote whole files).
+Installed 1.5.40 in local VS Code. Test file: `~/projects/navaboats/.review/visual-audit-merged/REPORT.heavy-test.md` (temporary, delete after testing). Markdown format-on-save turned off in the user's VS Code settings (Prettier rewrote whole files).
 
 Open: user test in VS Code; final review; optional out-of-process Mermaid rendering.
 
