@@ -5,7 +5,7 @@ import type { ChangesBaseUnavailable, ReviewRange } from '../../protocol';
 import { ghostSourceHash } from '../../shared/ghostSource';
 import { onChangesBase, onChangesNavigate, onChangesState, onHostMessage, post } from '../bridge';
 import { splitFrontmatter } from '../markdown/markdown';
-import { ghostProjection } from '../sync';
+import { sourceProjection } from '../sync';
 import { mountBlame } from './blame';
 import { mountClaudeReference } from './claudeReference';
 import { authorFor, mountChangeCard, type ChangeAuthors } from './card';
@@ -196,7 +196,7 @@ export function mountChanges(editor: Editor): () => void {
 
   // The host may have loaded Markdown that the visual serializer normalizes.
   // Match sync's identity check so an untouched body retains its original spelling.
-  function currentSource(projection: ReturnType<typeof ghostProjection>): string {
+  function currentSource(projection: ReturnType<typeof sourceProjection>): string {
     const source = loaded?.doc === editor.state.doc
       ? splitFrontmatter(projection.source).frontmatter + loaded.body : projection.source;
     return lf(source);
@@ -204,7 +204,7 @@ export function mountChanges(editor: Editor): () => void {
 
   function requestReview(action: 'accept' | 'reject', ranges: ReviewRange[] | 'all') {
     if (!enabled || base === null || baseId === undefined || blocked || (action === 'accept' && !gitBase)) return;
-    const projection = ghostProjection();
+    const projection = sourceProjection();
     const text = currentSource(projection);
     if (ranges !== 'all' && text !== reviewText) { schedule(); return; }
     projection.flush();
@@ -218,7 +218,7 @@ export function mountChanges(editor: Editor): () => void {
     if (!enabled) return;
     if (base === null) hunks = [];
     else {
-      const projection = ghostProjection();
+      const projection = sourceProjection();
       reviewText = currentSource(projection);
       currentBody = splitFrontmatter(reviewText).body;
       const projected = computeChanges(editor.state.doc, base, reviewText).changes;

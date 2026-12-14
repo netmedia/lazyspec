@@ -1,4 +1,6 @@
 // Hover lens sizing, strip projection and section/change context in document coordinates.
+import { ANNOTATION_TYPES, type AnnotationType } from '../../protocol';
+import { isAnnotationMarker } from '../bookmarks/annotationMarker';
 import { firstFrom, type MiniScale } from './geometry';
 import type { ChangeBand } from './measure';
 import type { Marker } from './measureMarkers';
@@ -77,10 +79,9 @@ export function headingPathAt(paths: HeadingPath[], centre: number): string[] | 
   return paths[next - 1]?.parts;
 }
 
-export function lensPositionLabel(centre: number, scrollHeight: number, count: number, viewport?: { top: number; height: number }, bookmarks = 0): string {
+export function lensPositionLabel(centre: number, scrollHeight: number, count: number, viewport?: { top: number; height: number }): string {
   const percent = Math.round(100 * centre / Math.max(1, scrollHeight));
-  const status = `${percent}%${count ? ` · ${count} ${count === 1 ? 'change' : 'changes'}` : ''}` +
-    (bookmarks ? ` · ${bookmarks} ${bookmarks === 1 ? 'bookmark' : 'bookmarks'}` : '');
+  const status = `${percent}%${count ? ` · ${count} ${count === 1 ? 'change' : 'changes'}` : ''}`;
   if (!viewport) return status;
   const bottom = viewport.top + viewport.height;
   if (centre >= viewport.top && centre <= bottom) return `here · ${status}`;
@@ -89,13 +90,27 @@ export function lensPositionLabel(centre: number, scrollHeight: number, count: n
   return `${above ? '↑' : '↓'} ${screens} ${screens === 1 ? 'screen' : 'screens'} · ${status}`;
 }
 
-export function lensBookmarkCount(markers: Marker[], maxHeight: number, from: number, to: number): number {
-  let count = 0;
+/** Summarize only the visible crop. The lens caches this string between scroll frames. */
+export function lensAnnotationLabel(markers: Marker[], maxHeight: number, from: number, to: number): string {
+  const counts = new Map<AnnotationType, number>();
+  const names: string[] = [];
+  let named = 0;
   for (let i = firstFrom(markers, from - maxHeight); i < markers.length && markers[i].top < to; i++) {
     const marker = markers[i];
-    if (marker.kind === 'bookmark' && marker.top + marker.height > from) count++;
+    if (marker.kind !== 'bookmark' || marker.top + marker.height <= from) continue;
+    const annotated = isAnnotationMarker(marker) ? marker : undefined;
+    const type = annotated?.annotationType ?? 'bookmark';
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+    if (annotated?.label) {
+      named++;
+      if (names.length < 2) names.push(annotated.label);
+    }
   }
-  return count;
+  const summary = ANNOTATION_TYPES.flatMap(type => {
+    const count = counts.get(type);
+    return count ? [`${count} ${type}${count === 1 ? '' : 's'}`] : [];
+  }).join(' · ');
+  return named ? `${summary}: ${names.join(', ')}${named > names.length ? '…' : ''}` : summary;
 }
 
 /** A wrapped inline edit may contribute multiple bands. Count it once per crop. */

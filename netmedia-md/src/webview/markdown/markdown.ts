@@ -14,9 +14,9 @@ export function splitFrontmatter(md: string): { frontmatter: string; body: strin
 }
 
 let headless: Editor | undefined;
-/** A detached editor used only for its MarkdownManager (needs a DOM, e.g. jsdom in tests). */
+/** A detached editor used only for its MarkdownManager. */
 function manager() {
-  headless ??= new Editor({ element: null as any, extensions: extensions(), content: '' });
+  headless ??= new Editor({ element: null, extensions: extensions(), content: { type: 'doc', content: [{ type: 'paragraph' }] } });
   return headless.markdown!;
 }
 

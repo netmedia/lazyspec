@@ -1,16 +1,21 @@
 // Fingerprint top-level blocks and relocate saved anchors using block context and local edit mappings.
 import type { Node as PMNode } from '@tiptap/pm/model';
-import type { Transaction } from '@tiptap/pm/state';
+import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { BookmarkAnchor, BookmarkItem } from '../../protocol';
+import { AnnotationText } from './annotationText';
+import { mapAnnotationRange, resolveText, type AnnotationRange } from './annotationSelectors';
+import { findElement, selectedElement } from './annotationElements';
 
 type Fingerprint = { hash: number; preview: string };
-export type Block = Fingerprint & { node: PMNode; index: number; pos: number };
+export type Block = Fingerprint & { node: PMNode; index: number; pos: number; section: string };
 export interface BlockIndex {
   blocks: Block[];
   byHash: Map<number, number[]>;
+  doc: PMNode;
+  text: AnnotationText;
 }
 
-const PREVIEW_LENGTH = 160;
+const PREVIEW_LENGTH = 80;
 const LONG_BLOCK = 160;
 const NEARBY = 24;
 const normalise = (value: string) => value.replace(/\s+/gu, ' ').trim().toLowerCase();
@@ -65,18 +70,27 @@ function* fingerprint(node: PMNode): Generator<void, Fingerprint> {
 export function* indexBlocks(doc: PMNode): Generator<void, BlockIndex> {
   const blocks: Block[] = [];
   const byHash = new Map<number, number[]>();
-  let pos = 0;
+  const text = new AnnotationText();
+  const headings: { level: number; text: string }[] = [];
+  let section = '', pos = 0;
   for (let index = 0; index < doc.childCount; index++) {
     const node = doc.child(index);
     const print = yield* fingerprint(node);
-    blocks.push({ ...print, node, pos, index });
+    yield* text.append(node, pos);
+    if (node.type.name === 'heading') {
+      const level = Number(node.attrs.level);
+      while (headings.length && headings[headings.length - 1].level >= level) headings.pop();
+      headings.push({ level, text: print.preview });
+      section = headings.map(h => h.text).join(' › ').slice(0, 480);
+    }
+    blocks.push({ ...print, node, pos, index, section });
     const matches = byHash.get(print.hash);
     if (matches) matches.push(index);
     else byHash.set(print.hash, [index]);
     pos += node.nodeSize;
     yield;
   }
-  return { blocks, byHash };
+  return { blocks, byHash, text, doc };
 }
 
 export function blockAt(blocks: readonly Block[], pos: number): Block | undefined {
@@ -95,14 +109,81 @@ export function anchorAt({ blocks }: BlockIndex, block: Block, id: string, offse
     id, index,
     offset: node.content.size >= LONG_BLOCK ? Math.max(0, Math.min(offset, node.content.size)) : 0,
     fingerprint: { block: hash, before: blocks[index - 1]?.hash ?? null, after: blocks[index + 1]?.hash ?? null },
-    preview,
+    preview, section: block.section,
   };
 }
 
+export function annotationAt(index: BlockIndex, id: string, from: number, to = from, nodeSelection = false): BookmarkAnchor | undefined {
+  const block = blockAt(index.blocks, from);
+  if (!block) return;
+  const anchor = anchorAt(index, block, id, from - block.pos);
+  if (nodeSelection || from === to) {
+    const target = selectedElement(index, block, from, nodeSelection);
+    if (target) return { ...anchor, element: target.element, offset: target.from - block.pos };
+    const resolved = index.doc.resolve(from);
+    let node = nodeSelection ? resolved.nodeAfter : null, nodePos = from;
+    if (!node) {
+      // Prefer the containing list item over its first paragraph.
+      for (let d = resolved.depth; d > 0; d--) {
+        const candidate = resolved.node(d);
+        if (['listItem', 'taskItem'].includes(candidate.type.name)) {
+          node = candidate; nodePos = resolved.before(d); break;
+        }
+        if (!node && candidate.isTextblock) { node = candidate; nodePos = resolved.before(d); }
+      }
+      if (!node && from === block.pos) node = block.node;
+    }
+    const kind = node?.type.name;
+    if (node && (kind === 'paragraph' || kind === 'heading' || kind === 'listItem' || kind === 'taskItem')) {
+      const first = index.doc.resolve(nodePos + 1), last = index.doc.resolve(nodePos + node.nodeSize - 1);
+      const range = TextSelection.between(first, last);
+      return { ...anchor, targetNode: kind, ...index.text.selectors(range.from, range.to),
+        offset: node === block.node ? anchor.offset : nodePos - block.pos };
+    }
+    return anchor;
+  }
+  return { ...anchor, ...index.text.selectors(from, to), offset: from - block.pos };
+}
+
+/** Resolve a projected anchor for decorations or jumps without doing a search during layout. */
+export function annotationRange(anchor: BookmarkAnchor, index: BlockIndex): AnnotationRange | undefined {
+  const block = index.blocks[anchor.index];
+  if (!block || anchor.detached) return;
+  const position = anchor.position;
+  const from = position && index.text.posAtUnit(index.text.unitAtPoint(position.start));
+  if (anchor.targetNode) {
+    const pos = index.doc.resolve(from ?? Math.min(block.pos + anchor.offset + 1, block.pos + block.node.nodeSize - 1));
+    for (let depth = pos.depth; depth > 0; depth--) {
+      if (pos.node(depth).type.name === anchor.targetNode) return { from: pos.before(depth), to: pos.after(depth), node: true };
+    }
+    return;
+  }
+  if (from !== undefined && position && anchor.quote) {
+    const to = index.text.posAtUnit(index.text.unitAtPoint(position.end), true);
+    return { from, to, node: false };
+  }
+  if (anchor.element) {
+    const from = block.pos + anchor.offset;
+    const node = from < block.pos + block.node.nodeSize && index.doc.nodeAt(from);
+    return node ? { from, to: from + node.nodeSize, node: true } : undefined;
+  }
+  return { from: block.pos, to: block.pos + block.node.nodeSize, node: true };
+}
+
 export function sameAnchor(a: BookmarkAnchor, b: BookmarkAnchor): boolean {
+  const quoteEqual = (x: BookmarkAnchor['quote'], y: BookmarkAnchor['quote']) =>
+    x?.exact === y?.exact && x?.prefix === y?.prefix && x?.suffix === y?.suffix;
   return a.id === b.id && a.index === b.index && a.offset === b.offset && a.preview === b.preview &&
     a.fingerprint.block === b.fingerprint.block && a.fingerprint.before === b.fingerprint.before &&
-    a.fingerprint.after === b.fingerprint.after;
+    a.fingerprint.after === b.fingerprint.after && a.name === b.name && a.note === b.note &&
+    a.type === b.type && a.lineHint === b.lineHint && a.targetNode === b.targetNode && a.status === b.status && a.section === b.section && !!a.detached === !!b.detached &&
+    !!a.unanchored === !!b.unanchored && quoteEqual(a.quote, b.quote) && quoteEqual(a.endQuote, b.endQuote) &&
+    a.position?.start === b.position?.start && a.position?.end === b.position?.end &&
+    a.element?.kind === b.element?.kind && a.element?.key === b.element?.key && a.element?.block === b.element?.block &&
+    (a.replies === b.replies || (a.replies?.length === b.replies?.length && !!a.replies?.every((reply, i) => {
+      const other = b.replies![i];
+      return reply.author === other.author && reply.date === other.date && reply.text === other.text;
+    })));
 }
 
 function localTarget(previous: Block, offset: number, edits: readonly Transaction[], next: BlockIndex) {
@@ -188,16 +269,26 @@ function editedTarget(anchor: BookmarkAnchor, next: BlockIndex, previous?: Block
   return best;
 }
 
-export function relocateBookmark(anchor: BookmarkAnchor, next: BlockIndex, previous?: Block, edits: readonly Transaction[] = []): BookmarkAnchor | undefined {
+function relocateBlock(anchor: BookmarkAnchor, next: BlockIndex, previousIndex?: BlockIndex, edits: readonly Transaction[] = []): BookmarkAnchor | undefined {
+  const previous = previousIndex?.blocks[anchor.index];
+  const count = (index: BlockIndex | undefined) => index?.byHash.get(anchor.fingerprint.block)?.length ?? 0;
+  const lostCopy = count(previousIndex) > count(next);
   if (previous && edits.length) {
     const target = localTarget(previous, anchor.offset, edits, next);
     if (target) return anchorAt(next, target.block, anchor.id, target.offset);
     // A mapped deletion can be a move. An identical surviving block from elsewhere is not that move.
     const moved = exactTarget(anchor, next, previous);
-    if (moved?.node === previous.node) return anchorAt(next, moved, anchor.id, anchor.offset);
+    if (moved?.node === previous.node && !lostCopy) return anchorAt(next, moved, anchor.id, anchor.offset);
     return;
   }
-  const target = exactTarget(anchor, next, previous) ?? editedTarget(anchor, next, previous);
+  const exact = exactTarget(anchor, next, previous);
+  // When one of several identical blocks disappeared, verify whether this copy's neighbours closed the gap.
+  if (exact && lostCopy) {
+    const left = closeNeighbour(anchor.fingerprint.before, anchor.index - 1, next);
+    const right = closeNeighbour(anchor.fingerprint.after, anchor.index + 1, next);
+    if (left !== undefined && right === left + 1) return;
+  }
+  const target = exact ?? editedTarget(anchor, next, previous);
   if (!target) return;
   let offset = anchor.offset;
   if (offset > 0 && previous && previous.hash !== target.hash) {
@@ -212,18 +303,83 @@ export function relocateBookmark(anchor: BookmarkAnchor, next: BlockIndex, previ
   return anchorAt(next, target, anchor.id, offset);
 }
 
-export function bookmarkItems(anchors: readonly BookmarkAnchor[], { blocks }: BlockIndex): BookmarkItem[] {
-  const ordered = [...anchors].sort((a, b) => a.index - b.index || a.offset - b.offset);
-  const headings: { level: number; text: string }[] = [];
-  let i = 0;
-  return ordered.map(({ id, index, offset, preview }) => {
-    for (; i <= index && i < blocks.length; i++) {
-      const { node, preview: text } = blocks[i];
-      if (node.type.name !== 'heading') continue;
-      const level = Number(node.attrs.level);
-      while (headings.length && headings[headings.length - 1].level >= level) headings.pop();
-      if (text) headings.push({ level, text });
+/** Searches yield between candidates, so shared selectors can be relocated on the editor's idle budget. */
+export function* relocateAnnotation(anchor: BookmarkAnchor, next: BlockIndex, previous?: BlockIndex, edits: readonly Transaction[] = []): Generator<void, BookmarkAnchor | undefined> {
+  const { detached: _detached, unanchored, ...saved } = anchor;
+  if (unanchored) {
+    let best = next.blocks[0], score = 0;
+    const needle = normalise(saved.preview);
+    if (needle) {
+      const words = new Set(needle.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+      for (const candidate of next.blocks) {
+        let similarity = similar(words, candidate.preview);
+        const start = next.text.unitAtPos(candidate.pos);
+        const end = next.text.unitAtPos(candidate.pos + candidate.node.nodeSize - 1);
+        for (let at = start; at < end; at += 2048) {
+          const value = next.text.text.slice(at, Math.min(end, at + 2048 + needle.length));
+          if (normalise(value).includes(needle)) { similarity = 2; break; }
+          yield;
+        }
+        if (similarity > score) { best = candidate; score = similarity; }
+        if (score === 2) break;
+        yield;
+      }
     }
-    return { id, index, offset, preview: preview || blocks[index]?.node.type.name || '', path: headings.map(h => h.text).join(' › ').slice(0, 480) };
-  });
+    const at = best && annotationAt(next, saved.id, best.pos, best.pos, true);
+    return at && { ...saved, ...at };
+  }
+  const base = relocateBlock(saved, next, previous, edits);
+  const preferred = next.blocks[base?.index ?? saved.index];
+  const old = previous && annotationRange(saved, previous);
+  const mapped = mapAnnotationRange(old, edits);
+  const copies = next.byHash.get(saved.fingerprint.block)?.length ?? 0;
+  if (!base && copies && copies < (previous?.byHash.get(saved.fingerprint.block)?.length ?? 0)) return;
+  if (saved.element) {
+    // When the user edits a targeted fence/cell in place its identity key can change.
+    // Map both edges: a deleted/replaced node must go through the normal key search.
+    const candidate = mapped && blockAt(next.blocks, mapped.from);
+    const target = candidate && selectedElement(next, candidate, mapped!.from, true);
+    let hit = target && target.to === mapped?.to && target.element.kind === saved.element.kind ? target : undefined;
+    hit ??= yield* findElement(next, saved, preferred);
+    if (!hit) return;
+    const block = next.blocks[hit.element.block];
+    return { ...saved, ...anchorAt(next, block, saved.id, 0), element: hit.element, offset: hit.from - block.pos };
+  }
+  if (saved.quote) {
+    // A surviving mapped paragraph/item keeps its identity even when all its words are rewritten.
+    const mappedNode = mapped && next.doc.nodeAt(mapped.from);
+    const nodeMatch = mapped && saved.targetNode && mappedNode?.type.name === saved.targetNode &&
+      mapped.to === mapped.from + mappedNode.nodeSize;
+    const range = nodeMatch ? { from: mapped.from + 1, to: mapped.to - 1 } : yield* resolveText(saved, next.text, preferred, mapped?.from, mapped?.to);
+    if (!range) return;
+    const block = blockAt(next.blocks, range.from)!;
+    if (saved.targetNode) {
+      const resolved = next.doc.resolve(range.from);
+      for (let d = resolved.depth; d > 0; d--) {
+        if (resolved.node(d).type.name !== saved.targetNode) continue;
+        const nodePos = resolved.before(d);
+        const refreshed = annotationAt(next, saved.id, nodePos, nodePos, true);
+        if (!refreshed) return;
+        const { quote: _q, endQuote: _end, position: _p, ...metadata } = saved;
+        return { ...metadata, ...refreshed, offset: nodePos === block.pos && base?.index === block.index ? base.offset : refreshed.offset };
+      }
+      return;
+    }
+    const { endQuote: _oldEnd, ...metadata } = saved;
+    return { ...metadata, ...anchorAt(next, block, saved.id, 0), ...next.text.selectors(range.from, range.to), offset: range.from - block.pos };
+  }
+  return base && { ...saved, ...base };
+}
+
+export function relocateBookmark(anchor: BookmarkAnchor, index: BlockIndex, previous?: BlockIndex, edits: readonly Transaction[] = []) {
+  const work = relocateAnnotation(anchor, index, previous, edits);
+  let result = work.next();
+  while (!result.done) result = work.next();
+  return result.value;
+}
+
+export function bookmarkItems(anchors: readonly BookmarkAnchor[], { blocks }: BlockIndex): BookmarkItem[] {
+  return [...anchors].sort((a, b) => a.index - b.index || a.offset - b.offset).map(({ id, index, offset, preview, name }) => ({
+    id, index, offset, preview: preview || blocks[index]?.node.type.name || '', path: blocks[index]?.section ?? '', ...(name ? { name } : {}),
+  }));
 }

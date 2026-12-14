@@ -1,19 +1,26 @@
 // Lens geometry, section paths and change totals at the visible crop.
 import { describe, expect, it } from 'vitest';
 import { fitScale, miniScale } from './geometry';
-import { fitLens, headingPathAt, headingPaths, lensBookmarkCount, lensChangeCount, lensPosition, lensPositionLabel, lensRegion, lensViewport, stripColumn } from './lens';
+import { fitLens, headingPathAt, headingPaths, lensAnnotationLabel, lensChangeCount, lensPosition, lensPositionLabel, lensRegion, lensViewport, stripColumn } from './lens';
 import type { ChangeBand } from './measure';
+import type { AnnotationMarker } from '../bookmarks/annotationMarker';
 
 describe('minimap lens', () => {
   const natural = miniScale(20, 10);
 
   it('counts bookmarks that overlap the current crop and labels them in the header', () => {
-    const count = lensBookmarkCount([
+    const count = lensAnnotationLabel([
       { kind: 'bookmark', top: 10, height: 20, width: 0, left: 0 },
       { kind: 'bookmark', top: 90, height: 20, width: 0, left: 0 },
     ], 20, 20, 80);
-    expect(count).toBe(1);
-    expect(lensPositionLabel(50, 100, 1, undefined, count)).toBe('50% · 1 change · 1 bookmark');
+    expect(count).toBe('1 bookmark');
+    const entry = { kind: 'bookmark', top: 10, left: 0, height: 10, width: 0, color: 'blue' } as const;
+    const annotations: AnnotationMarker[] = [
+      { ...entry, annotationType: 'todo', label: 'Fix pricing' },
+      { ...entry, annotationType: 'note', label: 'Check spec' },
+      { ...entry, annotationType: 'note', label: '' },
+    ];
+    expect(lensAnnotationLabel(annotations, 10, 0, 40)).toBe('1 todo · 2 notes: Fix pricing, Check spec');
   });
 
   it('fits a 264px lens column and keeps the strip gutters at different width settings', () => {

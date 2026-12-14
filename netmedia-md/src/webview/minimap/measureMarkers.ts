@@ -2,7 +2,7 @@
 import type { EditorView } from '@tiptap/pm/view';
 import type { Bounds } from './geometry';
 
-export type MarkerKind = 'find' | 'current' | 'note' | 'broken' | 'bookmark';
+export type MarkerKind = 'find' | 'current' | 'broken' | 'bookmark';
 export interface Marker extends Bounds { kind: MarkerKind }
 export interface SelectionMarkers { caret?: Bounds; ranges: Bounds[] }
 export interface MarkerGeometry {
@@ -10,7 +10,7 @@ export interface MarkerGeometry {
   page: (rect: DOMRect) => Bounds;
 }
 
-export const MARKER_SELECTOR = '.md-find-hit, .md-ghost-range, .md-link-broken';
+export const MARKER_SELECTOR = '.md-find-hit, .md-link-broken';
 
 function collapsedSummary(el: Element): DOMRect | undefined {
   let collapsed = el.closest('.md-details[data-collapsed]');
@@ -23,11 +23,9 @@ function collapsedSummary(el: Element): DOMRect | undefined {
 
 export function measureMarkers(root: HTMLElement, geometry: MarkerGeometry, brokenImages: Bounds[]): Marker[] {
   const markers: Marker[] = brokenImages.map(box => ({ ...box, kind: 'broken' }));
-  const notes = new Set<string>();
   const links = new Set<Element>();
   for (const el of root.querySelectorAll<HTMLElement>(MARKER_SELECTOR)) {
     if (el.closest('.md-change-deletion, .md-preview-surface')) continue;
-    const note = el.dataset.mdGhostAnchor;
     const link = el.classList.contains('md-link-broken') ? (el.closest('a') ?? el) : undefined;
     const rects = Array.from(el.getClientRects()).filter(geometry.inColumn);
     if (!rects.length) {
@@ -41,10 +39,6 @@ export function measureMarkers(root: HTMLElement, geometry: MarkerGeometry, brok
     if (el.classList.contains('md-find-hit')) {
       const kind = el.classList.contains('md-find-current') ? 'current' : 'find';
       for (const rect of rects) markers.push({ ...geometry.page(rect), kind });
-    }
-    if (note && !notes.has(note)) {
-      notes.add(note);
-      markers.push({ ...geometry.page(rects[0]), kind: 'note' });
     }
     if (link && !links.has(link)) {
       links.add(link);

@@ -86,7 +86,7 @@ function currentMarkdown(): string {
 }
 
 /** Current source with visual block starts. Reviewing an unchanged page never posts an edit. */
-export function ghostProjection() {
+export function sourceProjection() {
   const { text, starts } = composeBody(editor.state.doc, source);
   return { body: text, starts, prefix: frontmatter.length, crlf: eol === '\r\n',
     source: frontmatter + withEol(text, eol), flush };

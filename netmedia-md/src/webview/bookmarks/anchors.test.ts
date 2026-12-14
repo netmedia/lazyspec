@@ -27,11 +27,11 @@ it('re-anchors after insertion above and maps the offset through an edit inside 
   const before = index(original);
   const saved = anchorAt(before, before.blocks[1], 'original', 200);
   const inserted = EditorState.create({ doc: original }).tr.insert(0, p('Inserted'));
-  const moved = relocateBookmark(saved, index(inserted.doc), before.blocks[1], [inserted])!;
+  const moved = relocateBookmark(saved, index(inserted.doc), before, [inserted])!;
   expect(moved).toMatchObject({ index: 2, offset: 200 });
   const shifted = index(inserted.doc);
   const edited = EditorState.create({ doc: inserted.doc }).tr.insertText('New words. ', shifted.blocks[2].pos + 6);
-  const updated = relocateBookmark(moved, index(edited.doc), shifted.blocks[2], [edited]);
+  const updated = relocateBookmark(moved, index(edited.doc), shifted, [edited]);
   expect(updated).toMatchObject({ index: 2, offset: 211, preview: expect.stringContaining('New words.') });
   expect(updated?.fingerprint.block).not.toBe(saved.fingerprint.block);
 });
@@ -42,7 +42,8 @@ it('drops a locally deleted block even when equal text survives elsewhere', () =
   const target = before.blocks[1];
   const saved = anchorAt(before, target, 'first-copy', 1);
   const deleted = EditorState.create({ doc: original }).tr.delete(target.pos, target.pos + target.node.nodeSize);
-  expect(relocateBookmark(saved, index(deleted.doc), target, [deleted])).toBeUndefined();
+  expect(relocateBookmark(saved, index(deleted.doc), before, [deleted])).toBeUndefined();
+  expect(relocateBookmark(saved, index(page(p('First'), p('Middle'), p('Repeated'), p('Last'))), before)).toBeUndefined();
 });
 
 it('distinguishes identical blocks by their neighbours after an external update', () => {

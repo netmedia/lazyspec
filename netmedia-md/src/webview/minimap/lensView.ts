@@ -1,7 +1,7 @@
 // Mount the hover lens and update its cached crop, landmark overlay and viewport frame.
 import { el } from '../menus/popup';
 import type { MiniScale } from './geometry';
-import { fitLens, headingPathAt, lensBookmarkCount, lensChangeCount, lensPosition, lensPositionLabel, lensRegion, lensViewport } from './lens';
+import { fitLens, headingPathAt, lensAnnotationLabel, lensChangeCount, lensPosition, lensPositionLabel, lensRegion, lensViewport } from './lens';
 import { headingColourReader, resolveHeadingColours } from './lensHeadingColours';
 import type { LensHeadingStyle } from './lensHeadings';
 import { cacheTextMetrics, fitHeadingPath } from './lensText';
@@ -33,6 +33,7 @@ export function mountLens(root: HTMLElement, editor: HTMLElement, read: () => Le
   const header = el('div', 'md-minimap-lens-header');
   const path = el('span', 'md-minimap-lens-path');
   const status = el('span', 'md-minimap-lens-status');
+  status.style.textOverflow = 'ellipsis';
   header.append(path, status);
   const surface = el('div', 'md-minimap-lens-surface');
   const canvas = el('canvas', 'md-minimap-lens-canvas');
@@ -61,7 +62,7 @@ export function mountLens(root: HTMLElement, editor: HTMLElement, read: () => Le
   let frame = 0;
   let dirty = true;
   let viewportHeight = 0;
-  let crop: { top: number; from: number; to: number; centre: number; count: number; bookmarks: number; width: number;
+  let crop: { top: number; from: number; to: number; centre: number; count: number; annotations: string; width: number;
     zoom: MiniScale; parts: string[]; scrollHeight: number } | undefined;
 
   const updateOverlay = () => {
@@ -72,10 +73,12 @@ export function mountLens(root: HTMLElement, editor: HTMLElement, read: () => Le
   };
   const scroll = (scrollTop: number, height: number) => {
     if (hoverY === undefined || !crop) return;
-    const { top, from, to, centre, count, bookmarks, width, zoom, parts, scrollHeight } = crop;
-    const label = lensPositionLabel(centre, scrollHeight, count, { top: scrollTop, height }, bookmarks);
+    const { top, from, to, centre, count, annotations, width, zoom, parts, scrollHeight } = crop;
+    const position = lensPositionLabel(centre, scrollHeight, count, { top: scrollTop, height });
+    const label = annotations ? `${annotations} · ${position}` : position;
     if (status.textContent !== label) {
       status.textContent = label;
+      status.title = label;
       const widthOf = (value: string) => measure(font.header, value).width;
       path.textContent = fitHeadingPath(parts, width - Math.ceil(widthOf(label)) - font.gap, widthOf);
     }
@@ -112,9 +115,9 @@ export function mountLens(root: HTMLElement, editor: HTMLElement, read: () => Le
     const to = Math.min(layout.scrollHeight, (region.top + height) / zoom.y);
     const centre = (from + to) / 2;
     const count = lensChangeCount(layout.changes, layout.maxChangeHeight, from, to);
-    const bookmarks = lensBookmarkCount(layout.markers, data.maxMarkerHeight, from, to);
+    const annotations = lensAnnotationLabel(layout.markers, data.maxMarkerHeight, from, to);
     const parts = headingPathAt(layout.headings, centre) ?? [layout.title || file || ''];
-    crop = { top: region.top, from, to, centre, count, bookmarks, width, zoom, parts, scrollHeight: layout.scrollHeight };
+    crop = { top: region.top, from, to, centre, count, annotations, width, zoom, parts, scrollHeight: layout.scrollHeight };
     status.textContent = '';
     scroll(scrollY, innerHeight);
     thumbnails.beginFrame();

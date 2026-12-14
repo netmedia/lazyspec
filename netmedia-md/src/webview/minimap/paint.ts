@@ -53,7 +53,6 @@ const VARS: PaletteColours = {
   // Keep the theme's match hues legible on the strip even when its editor fills are translucent.
   findTick: 'rgb(from var(--vscode-minimap-findMatchHighlight, var(--vscode-editor-findMatchHighlightBackground, #ea5c00)) r g b)',
   currentTick: 'rgb(from var(--vscode-editor-findMatchBackground, #ea5c00) r g b)',
-  ghost: 'var(--vscode-editorInfo-foreground, var(--note-b))',
   broken: 'var(--vscode-editorError-foreground, var(--caution-b))',
   bookmark: 'var(--vscode-focusBorder, var(--accent))',
   paper: 'var(--paper)',

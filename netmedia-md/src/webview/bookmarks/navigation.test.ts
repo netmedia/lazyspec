@@ -21,7 +21,21 @@ it('matches macOS option-modified physical keys and Windows Ctrl+Alt separately'
   expect(bookmarkShortcut(mac('KeyK'), true)).toBe('toggle');
   expect(bookmarkShortcut(mac('KeyJ'), true)).toBe('previous');
   expect(bookmarkShortcut(mac('Semicolon'), true)).toBe('next');
-  expect(bookmarkShortcut(mac('KeyL'), true)).toBeUndefined();
+  expect(bookmarkShortcut(mac('KeyL'), true)).toBe('next');
+  for (const mac of [true, false]) {
+    const key = (code: string) => new KeyboardEvent('keydown', {
+      code, shiftKey: true, altKey: true, metaKey: mac, ctrlKey: !mac,
+    });
+    expect(bookmarkShortcut(key('KeyK'), mac)).toBe('add');
+    expect(bookmarkShortcut(key('KeyL'), mac)).toBeUndefined();
+  }
   expect(bookmarkShortcut(windows('KeyL'), false)).toBe('next');
   expect(bookmarkShortcut(windows('KeyL'), true)).toBeUndefined();
+});
+
+it('visits multiple annotations at the same position in both directions', () => {
+  const ties = ['a', 'b', 'c'].map(id => ({ ...anchors[0], id }));
+  expect(adjacentBookmark(ties, ties[0], 1)).toEqual(ties[1]);
+  expect(adjacentBookmark(ties, ties[1], -1)).toEqual(ties[0]);
+  expect(adjacentBookmark(ties, ties[2], 1)).toEqual(ties[0]);
 });

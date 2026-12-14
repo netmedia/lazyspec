@@ -1,0 +1,76 @@
+/* Out-of-flow annotation lightbulb, lens menu and hover slot next to the block grip. */
+.md-annotation-bulb, .md-block-tag {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+.md-annotation-bulb {
+  position: absolute;
+  /* The static inline position follows the text column. Only the line's y is measured. */
+  margin-left: -26px;
+  translate: 0 -50%;
+  z-index: calc(var(--z-handle) + 2);
+  width: 24px;
+  height: 24px;
+  color: var(--vscode-editorLightBulb-foreground, #a86e00);
+}
+body.vscode-dark .md-annotation-bulb {
+  color: var(--vscode-editorLightBulb-foreground, #ffcc32);
+}
+.md-annotation-bulb[hidden], .md-block-tag[hidden] { display: none; }
+.md-annotation-bulb:is(:hover, [aria-expanded="true"]), .md-block-tag:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--subtle));
+}
+:is(.md-annotation-bulb, .md-block-tag):focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: -2px;
+}
+:is(.md-annotation-bulb, .md-block-tag) > svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.md-block-tag { width: 20px; height: 24px; align-self: center; color: var(--ui-muted); }
+.md-block-tag:not(:hover, :focus-visible) > svg { opacity: .7; }
+.md-block-tag.md-tag-occupied { visibility: hidden; }
+.md-handle.md-handle-compact { gap: 1px; align-items: center; }
+.md-handle-compact :is(.md-hbtn, .md-block-tag) { width: 18px; }
+.md-handle-compact:has(.md-plus:not([hidden]) + .md-grip:not([hidden])) :is(.md-hbtn, .md-block-tag) { width: 12px; }
+.md-bookmark-glyph.md-glyph-docked {
+  position: fixed;
+  z-index: calc(var(--z-handle) + 1);
+  left: var(--md-glyph-x) !important;
+  top: var(--md-glyph-y) !important;
+}
+.md-annotation-menu {
+  box-sizing: border-box;
+  width: min(260px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  color: var(--fg);
+  background: var(--paper);
+  border-color: var(--vscode-contrastBorder, var(--vscode-editorWidget-border, var(--border-strong)));
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgb(0 0 0 / .25));
+}
+.md-annotation-menu .md-list-body { padding: 4px; }
+.md-annotation-menu .md-row { min-height: 28px; gap: 8px; padding: 2px 8px; }
+.md-annotation-menu .md-ic { width: 22px; height: 22px; background: transparent; }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-block-tag, .md-annotation-bulb) {
+  outline: 1px solid var(--vscode-contrastBorder, currentColor);
+}
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-annotation-bulb {
+  color: var(--vscode-editorLightBulb-foreground, var(--fg));
+}
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-block-tag > svg { opacity: 1; }
+@media print {
+  .md-annotation-bulb, .md-block-tag, .md-annotation-menu { display: none; }
+}

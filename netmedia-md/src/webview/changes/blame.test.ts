@@ -10,10 +10,10 @@ import { blameBlocks, blockAt, blockAuthors } from './blameBlocks';
 import { blameTooltipPosition } from './blameTooltip';
 import { mountBlame } from './blame';
 import { onBlame, onHostMessage, post } from '../bridge';
-import { ghostProjection } from '../sync';
+import { sourceProjection } from '../sync';
 
 vi.mock('../bridge', () => ({ post: vi.fn(), onBlame: vi.fn(), onHostMessage: vi.fn() }));
-vi.mock('../sync', () => ({ ghostProjection: vi.fn() }));
+vi.mock('../sync', () => ({ sourceProjection: vi.fn() }));
 const editors: Editor[] = [];
 afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
@@ -65,7 +65,7 @@ describe('block blame', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     const { editor, doc, map, blocks } = fixture(source);
     const { text, starts } = composeBody(doc, map);
-    vi.mocked(ghostProjection).mockReturnValue({ source, body: text, starts, prefix: 0, crlf: false, flush: () => {} });
+    vi.mocked(sourceProjection).mockReturnValue({ source, body: text, starts, prefix: 0, crlf: false, flush: () => {} });
     vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue(new DOMRect(100, 100, 0, 20));
     vi.spyOn(editor.view.dom, 'getBoundingClientRect').mockReturnValue(new DOMRect(40, 0, 500, 600));
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(600);

@@ -152,7 +152,9 @@ export function mountMinimap(editor: Editor): () => void {
     size = { width: root.clientWidth, height: root.clientHeight, dpr: window.devicePixelRatio || 1 };
     natural = miniScale(layout.bodyLineHeight, layout.bodyCharPx);
     scale = fitScale(stripColumn(natural, layout.columnWidth, size.width), layout.scrollHeight, size.height);
-    projection = { scaleY: scale.y, pageHeight: layout.scrollHeight, dpr: size.dpr };
+    if (projection?.scaleY !== scale.y || projection.pageHeight !== layout.scrollHeight || projection.dpr !== size.dpr) {
+      projection = { scaleY: scale.y, pageHeight: layout.scrollHeight, dpr: size.dpr };
+    }
     const themeChanged = paletteDirty || !palette;
     if (paletteDirty || !palette) palette = readPalette(probe);
     lens.measure(palette.text);
@@ -239,7 +241,7 @@ export function mountMinimap(editor: Editor): () => void {
   const resize = new ResizeObserver(schedule);
   resize.observe(view);
   resize.observe(root);
-  const decorated = /(?:^|\s)(?:md-find-hit|md-ghost-range|md-link-broken)(?:\s|$)/;
+  const decorated = /(?:^|\s)(?:md-find-hit|md-link-broken)(?:\s|$)/;
   const mutations = new MutationObserver(records => {
     if (records.some(r => r.type !== 'attributes' || (r.target instanceof Element &&
       (r.target.matches('.md-preview-artwork svg, .md-preview-artwork svg *, pre > code span, blockquote, .md-props, .md-props *') ||

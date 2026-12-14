@@ -1,4 +1,4 @@
-// DOM landmark geometry, including wrapped matches, folded content and split ghost anchors.
+// DOM landmark geometry, including wrapped matches and folded content.
 import { expect, it, vi } from 'vitest';
 import type { EditorView } from '@tiptap/pm/view';
 import { measureMarkers, measureSelection } from './measureMarkers';
@@ -6,12 +6,10 @@ import { diagramSourceLabel, firstLabelLine } from './artworkLabels';
 
 const rectList = (...rects: DOMRect[]): DOMRectList => Object.assign(rects, { item: (i: number) => rects[i] ?? null });
 
-it('gathers wrapped find hits and one dot per note or broken link', () => {
+it('gathers wrapped find hits and one dot per broken link', () => {
   const root = document.createElement('div');
   root.innerHTML = `
     <span class="md-find-hit md-find-current">wrapped hit</span>
-    <span class="md-ghost-range" data-md-ghost-anchor="note1">note</span>
-    <em><span class="md-ghost-range" data-md-ghost-anchor="note1">continued</span></em>
     <a class="md-link-broken"><strong class="md-link-broken">bad link</strong></a>
     <div class="md-details" data-collapsed><div class="md-details-main">
       <p class="md-details-summary">Collapsed</p>
@@ -20,7 +18,7 @@ it('gathers wrapped find hits and one dot per note or broken link', () => {
     <div class="md-preview-block"><pre><span class="md-find-hit">hidden diagram source</span></pre></div>`;
   root.querySelector('.md-details-summary')!.getBoundingClientRect = () => new DOMRect(100, 100, 180, 18);
   root.querySelector('.md-preview-block')!.getBoundingClientRect = () => new DOMRect(100, 125, 180, 60);
-  const fragments = root.querySelectorAll('.md-find-current, .md-ghost-range, .md-link-broken');
+  const fragments = root.querySelectorAll('.md-find-current, .md-link-broken');
   fragments.forEach((el, i) => { el.getClientRects = () => rectList(new DOMRect(120, 10 + i * 15, 50, 16)); });
   fragments[0].getClientRects = () => rectList(new DOMRect(120, 10, 50, 16), new DOMRect(100, 28, 20, 16));
   const measured = measureMarkers(root, {
@@ -28,8 +26,7 @@ it('gathers wrapped find hits and one dot per note or broken link', () => {
     page: r => ({ top: r.top + 200, left: r.left - 100, width: r.width, height: r.height }),
   }, [{ top: 310, left: 10, width: 120, height: 40 }]);
   expect(measured.map(({ kind, top, left }) => [kind, top, left])).toEqual([
-    ['current', 210, 20], ['note', 225, 20], ['current', 228, 0],
-    ['broken', 255, 20], ['find', 300, 0], ['broken', 310, 10], ['find', 325, 0],
+    ['current', 210, 20], ['broken', 225, 20], ['current', 228, 0], ['find', 300, 0], ['broken', 310, 10], ['find', 325, 0],
   ]);
 });
 

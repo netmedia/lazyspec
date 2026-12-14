@@ -5,7 +5,7 @@ import { imageRefs } from '../shared/imageRefs';
 import { VIEW_TYPE, type HostMessage, type WebviewMessage } from '../protocol';
 import { cleanUnusedImages, scanUnusedImages } from './cleanup';
 import { broadcastTabSettings, diagramTabs, initDiagramTabs, onDocumentChangeForTabs, simulateTabMessage } from './diagramTab';
-import { WordViewProvider, broadcastSettings, broadcastPaneLayout, postPageAction, entriesFor, onDocumentChange, revealGhostSelection, showSource, showWordAtSource, wordViewActive } from './provider';
+import { WordViewProvider, broadcastSettings, broadcastPaneLayout, postPageAction, entriesFor, onDocumentChange, showSource, showWordAtSource, wordViewActive } from './provider';
 import { syncDiffAssociations, syncOpenByDefault } from './settings';
 import { useTrash } from './workspace';
 import { registerComparison, simulateCompareMessage } from './compare';
@@ -21,6 +21,7 @@ import { insertClaudeMention } from './claudeMention';
 import { createLinkOpener } from './links';
 import { extendMarkdownIt } from './markdownPreviewLinks';
 import { BOOKMARK_COMMANDS } from './bookmarks';
+import { ANNOTATION_LINK_ROUTE } from './bookmarksReport';
 
 async function copyRelativeMarkdownPath(resource: unknown): Promise<void> {
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
@@ -93,8 +94,9 @@ async function requestAiSelection(): Promise<void> {
 export function activate(context: vscode.ExtensionContext) {
   initDiagramTabs(context);
   setupDrafts(context.workspaceState);
-  const { openLink, handleUri } = createLinkOpener(context.globalState);
+  const { openLink, handleUri: openLinkUri } = createLinkOpener(context.globalState);
   const provider = new WordViewProvider(context, openLink);
+  const handleUri = (uri: vscode.Uri) => uri.path === ANNOTATION_LINK_ROUTE ? provider.openAnnotationLink(uri) : openLinkUri(uri);
   let routing = Promise.resolve();
   const configureDiffRouting = (updateDefault: boolean) => {
     routing = routing.then(async () => {
@@ -115,7 +117,6 @@ export function activate(context: vscode.ExtensionContext) {
     registerChanges(),
     registerAlwaysOpen(),
     ...BOOKMARK_COMMANDS.map(([id, action]) => vscode.commands.registerCommand(id, () => provider.bookmarkCommand(action))),
-    vscode.commands.registerCommand('mdEditor.revealGhostSelection', revealGhostSelection),
     vscode.commands.registerCommand('mdEditor.showSource', () => showSource()),
     vscode.commands.registerCommand('mdEditor.recoverDraft', () => openRecoveredDraft()),
     vscode.commands.registerCommand('mdEditor.toggleView', async () => {

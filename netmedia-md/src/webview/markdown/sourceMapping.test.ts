@@ -1,7 +1,8 @@
+// Round trips between visible text and Markdown offsets.
 import { Schema } from '@tiptap/pm/model';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { describe, expect, it } from 'vitest';
-import { ghostMapping, ghostNotePosition } from '../src/webview/ghostMapping';
+import { sourceMapping } from './sourceMapping';
 
 const schema = new Schema({
   nodes: {
@@ -13,18 +14,12 @@ const schema = new Schema({
 });
 const paragraph = (...text: PMNode[]) => schema.node('p', null, text);
 
-describe('ghost-note source mapping', () => {
-  it('places a card at the paragraph end even when the selection is in the middle', () => {
-    const first = paragraph(schema.text('Before the marked words, after the marked words.'));
-    const doc = schema.node('doc', null, [first, paragraph(schema.text('Next paragraph.'))]);
-    expect(ghostNotePosition(doc, 12, 24)).toBe(first.nodeSize - 1);
-    expect(ghostNotePosition(doc, 24, first.nodeSize + 5)).toBe(doc.content.size - 1);
-  });
+describe('Markdown source mapping', () => {
   it('keeps the intervening markup and distinguishes repeated paragraphs by position', () => {
     const p = paragraph(schema.text('A '), schema.text('bold', [schema.mark('bold')]), schema.text(' word.'));
     const doc = schema.node('doc', null, [p, p]);
     const raw = 'A **bold** word.\n\nA **bold** word.\n';
-    const map = ghostMapping(doc, raw, [0, raw.lastIndexOf('A ')], 0, false);
+    const map = sourceMapping(doc, raw, [0, raw.lastIndexOf('A ')], 0, false);
     const from = p.nodeSize + 1;
     const matched = map.sourceRange(from, from + 11);
     expect(matched && raw.slice(matched.from, matched.to)).toBe('A **bold** word');
@@ -34,13 +29,13 @@ describe('ghost-note source mapping', () => {
     const doc = schema.node('doc', null, [paragraph(schema.text('left\nright'))]);
     const prefix = '---\r\n---\r\n';
     const raw = prefix + 'left\r\nright\r\n';
-    const map = ghostMapping(doc, 'left\nright\n', [0], prefix.length, true);
+    const map = sourceMapping(doc, 'left\nright\n', [0], prefix.length, true);
     expect(map.sourceRange(6, 11)).toEqual({ from: prefix.length + 6, to: prefix.length + 11 });
     expect(raw.slice(prefix.length + 6, prefix.length + 11)).toBe('right');
   });
   it('leaves repeated source syntax unmapped when there is no unique position', () => {
     const doc = schema.node('doc', null, [paragraph(schema.text('same'))]);
-    const map = ghostMapping(doc, '[same](same)', [0], 0, false);
+    const map = sourceMapping(doc, '[same](same)', [0], 0, false);
     expect(map.sourceRange(1, 5)).toBeUndefined();
   });
 });

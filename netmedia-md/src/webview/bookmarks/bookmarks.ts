@@ -1,48 +1,30 @@
-// Connect bookmark commands, idle relocation, storage messages and editor landmarks.
+// Connect annotation commands and overlays to the host, projecting document changes in idle slices.
 import type { Editor, EditorEvents } from '@tiptap/core';
+import { skipTrailingNodeMeta } from '@tiptap/extensions';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Selection, type Transaction } from '@tiptap/pm/state';
-import { isBookmarkAnchor, MAX_BOOKMARKS, type BookmarkAnchor, type BookmarkCommand } from '../../protocol';
+import { isBookmarkAnchor, MAX_BOOKMARKS, MAX_SUGGESTION_TEXT, type BookmarkAnchor, type HostMessage } from '../../protocol';
 import { onHostMessage, post } from '../bridge';
 import { isApplyingMarkdown } from '../sync';
 import { toast } from '../toast';
-import { anchorAt, blockAt, bookmarkItems, indexBlocks, relocateBookmark, sameAnchor, type BlockIndex } from './anchors';
-import { adjacentBookmark, bookmarkShortcut } from './navigation';
+import { annotationAt, annotationRange, blockAt, bookmarkItems, indexBlocks, relocateAnnotation, sameAnchor, type BlockIndex } from './anchors';
+import { adjacentBookmark, annotationTarget, type AnnotationTarget } from './navigation';
 import { bookmarkView } from './view';
+import { suggestionCommandSource, suggestionSource, type SuggestionSource } from './suggestionSource';
+import { copyWithNotes } from './aiContext';
+import { projectWhenIdle, type Projection } from './projection';
+import { remapBookmarkTasks, wireBookmarkCommands, type BookmarkTask } from './commands';
 
-type Located = { saved: BookmarkAnchor; at: BookmarkAnchor };
-type Projection = { doc: PMNode; revision: number; index: BlockIndex; locations: Map<string, Located>; missing: Map<string, BookmarkAnchor> };
-type Task = { action: BookmarkCommand | 'remove' | 'undo' | 'jump'; pos?: number; id?: string };
-const controllers = new WeakMap<Editor, (pos?: number) => void>();
-
-export function toggleBookmark(editor: Editor, pos?: number): void {
-  controllers.get(editor)?.(pos);
-}
-
-/** Work in small batches, including when Chromium's idle timeout fires during continuous input. */
-function idle(run: (more: () => boolean) => void): () => void {
-  const request = window.requestIdleCallback?.bind(window);
-  if (!request) {
-    const timer = setTimeout(() => {
-      const end = performance.now() + 3;
-      run(() => performance.now() < end);
-    });
-    return () => clearTimeout(timer);
-  }
-  const callback = request(deadline => {
-    const end = performance.now() + 3;
-    run(() => performance.now() < end && (deadline.didTimeout || deadline.timeRemaining() > 1));
-  }, { timeout: 1000 });
-  return () => window.cancelIdleCallback(callback);
-}
+export { suggestEdit, toggleBookmark } from './commands';
 
 export function mountBookmarks(editor: Editor, changed: () => void) {
   const view = editor.view;
-  const { dom } = view;
   let disposed = false;
-  let snapshot: { revision: number; anchors: BookmarkAnchor[] } | undefined;
+  let snapshot: Extract<HostMessage, { type: 'bookmarksState' }> | undefined;
+  let loaded: { source: string; doc: PMNode } | undefined;
   let projection: Projection | undefined;
-  const relocateIds = new Set<string>();
+  let showResolved = false;
+  let detachedSelection: { id: string; doc: PMNode; target: AnnotationTarget } | undefined;
   let edits: Transaction[] = [];
   let replace = false;
   let documentVersion: number | undefined;
@@ -50,80 +32,211 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
   let lastJump: BookmarkAnchor | undefined;
   let removed: BookmarkAnchor | undefined;
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
-  let tasks: Task[] = [];
+  const tasks: BookmarkTask[] = [];
   let cancel: (() => void) | undefined;
   let work: Generator<void, Projection> | undefined;
-  const controls = bookmarkView(view, id => enqueue({ action: 'remove', id }));
-  const mac = /Mac/i.test(navigator.platform);
+  const controls = bookmarkView(editor, {
+    edit: id => enqueue({ action: 'rename', id }),
+    remove: id => enqueue({ action: 'remove', id }),
+    reattach: id => {
+      if (detachedSelection?.id === id && detachedSelection.doc === view.state.doc) {
+        enqueue({ action: 'reattach', id, target: detachedSelection.target });
+      } else toast('The document changed. Select the annotation target again.');
+    },
+    next: id => enqueue({ action: 'next', id }),
+    save: (anchor, revision) => {
+      if (snapshot?.revision !== revision) { toast('Annotations changed. Open the annotation again to edit it.'); return; }
+      post({ type: 'annotationPut', revision, anchor });
+    },
+    reply: (id, text) => post({ type: 'annotationReply', id, text }),
+    saveSuggestion: request => {
+      if (request.target) suggestionCommandSource(view.state.doc, loaded).flush();
+      post(request);
+    },
+    reviewSuggestion: (id, action) => {
+      if (!snapshot) return;
+      const source = action === 'discard' ? undefined : suggestionCommandSource(view.state.doc, loaded);
+      source?.flush();
+      post({ type: 'suggestionAction', id, action, revision: snapshot.revision, sourceHash: source?.hash });
+    },
+  });
 
   function* project(doc: PMNode): Generator<void, Projection> {
     const previous = projection;
     const index = previous?.doc === doc ? previous.index : yield* indexBlocks(doc);
-    const locations = new Map<string, Located>();
+    const locations: Projection['locations'] = new Map();
     const missing = new Map<string, BookmarkAnchor>();
-    const relocate = (at: BookmarkAnchor) => relocateBookmark(at, index, previous?.index.blocks[at.index], replace ? [] : edits);
+    const relocate = (at: BookmarkAnchor) => relocateAnnotation(at, index, previous?.index, replace ? [] : edits);
+    let mapping: SuggestionSource | undefined;
     for (const saved of snapshot?.anchors ?? []) {
+      if (saved.suggestion) {
+        const { current } = saved.suggestion;
+        let visual: AnnotationTarget | undefined;
+        if (current) {
+          if (!mapping) {
+            yield;
+            const source = suggestionCommandSource(doc, loaded);
+            mapping = suggestionSource(index, source.projection, source.loaded);
+          }
+          if (mapping.hash === snapshot?.sourceHash) visual = mapping.visual(current);
+        }
+        const at = visual && annotationAt(index, saved.id, visual.from, visual.to, visual.node);
+        if (at) locations.set(saved.id, { saved, at: { ...at, ...saved, index: at.index, offset: at.offset,
+          position: at.position, quote: at.quote, element: at.element, targetNode: at.targetNode, section: at.section } });
+        else missing.set(saved.id, { ...saved, detached: true });
+        yield;
+        continue;
+      }
+      if (saved.detached) { missing.set(saved.id, saved); continue; }
       const old = previous?.locations.get(saved.id);
       const known = old && (sameAnchor(old.saved, saved) || sameAnchor(old.at, saved));
       const lost = previous?.missing.get(saved.id);
-      const at = known ? previous?.doc === doc ? old.at : relocate(old.at) :
-        lost && !replace && sameAnchor(lost, saved) ? undefined : relocateBookmark(saved, index);
+      let at: BookmarkAnchor | undefined;
+      if (known) at = previous?.doc === doc ? old.at : yield* relocate(old.at);
+      else if (!lost || previous?.doc !== doc || !sameAnchor(lost, saved)) at = yield* relocateAnnotation(saved, index);
       if (at) locations.set(saved.id, { saved, at });
-      else missing.set(saved.id, saved);
+      else missing.set(saved.id, { ...saved, detached: true });
       yield;
     }
-    if (removed && previous?.doc !== doc) removed = relocate(removed);
+    if (removed && !removed.detached && previous?.doc !== doc) removed = yield* relocate(removed);
     return { doc, revision: snapshot?.revision ?? 0, index, locations, missing };
   }
 
   function persist(current: Projection) {
     if (!snapshot?.anchors.length || documentVersion === undefined) return;
     if (sent?.doc === current.doc && sent.revision === snapshot.revision && sent.version === documentVersion) return;
-    const found = snapshot.anchors.flatMap(anchor => {
-      const located = current.locations.get(anchor.id);
-      return !relocateIds.has(anchor.id) ? [anchor] : located ? [located.at] : [];
-    });
-    if (found.length === snapshot.anchors.length && found.every((anchor, i) => sameAnchor(anchor, snapshot!.anchors[i]))) return;
+    const regular = snapshot.anchors.filter(anchor => !anchor.suggestion);
+    const found = regular.map(anchor =>
+      current.locations.get(anchor.id)?.at ?? current.missing.get(anchor.id) ?? anchor);
+    if (found.every((anchor, i) => sameAnchor(anchor, regular[i]))) return;
     sent = { doc: current.doc, revision: snapshot.revision, version: documentVersion };
     post({ type: 'bookmarkRelocate', revision: sent.revision, documentVersion: sent.version, anchors: found });
   }
 
   function jump(anchor: BookmarkAnchor, index: BlockIndex) {
     const block = index.blocks[anchor.index];
-    const pos = block.pos + (anchor.offset || (block.node.isLeaf ? 0 : 1));
+    const pos = block.pos + (anchor.offset || (block.node.isLeaf || anchor.element ? 0 : 1));
     view.focus();
-    view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(pos))));
+    view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(pos)))
+      .setMeta(skipTrailingNodeMeta, true).setMeta('addToHistory', false));
     lastJump = anchor;
     controls.reveal(anchor, index);
+    if (anchor.name) {
+      const type = anchor.type ?? 'bookmark';
+      toast(type[0].toUpperCase() + type.slice(1) + ': ' + anchor.name);
+    }
   }
 
-  function runTask(task: Task, current: Projection) {
+  function runTask(task: BookmarkTask, current: Projection) {
     const { locations, index } = current;
-    const pos = task.pos ?? view.state.selection.head;
+    const target = task.target ?? annotationTarget(editor);
+    const pos = target.from;
     const block = blockAt(index.blocks, pos);
     const anchors = [...locations.values()].map(({ at }) => at);
     const add = (at: BookmarkAnchor) => {
-      if (locations.size >= MAX_BOOKMARKS) { toast(`Limit of ${MAX_BOOKMARKS} bookmarks in this file`); return; }
-      locations.set(at.id, { saved: at, at });
-      relocateIds.add(at.id);
+      if (locations.size + current.missing.size >= MAX_BOOKMARKS) { toast(`Limit of ${MAX_BOOKMARKS} annotations in this file`); return false; }
+      if (at.detached) current.missing.set(at.id, at);
+      else locations.set(at.id, { saved: at, at });
       post({ type: 'bookmarkPut', anchor: at });
-      changed();
+      redraw(current);
+      return true;
     };
     const remove = (at: BookmarkAnchor) => {
       locations.delete(at.id);
+      current.missing.delete(at.id);
       post({ type: 'bookmarkRemove', id: at.id });
-      changed();
+      redraw(current);
     };
     switch (task.action) {
-      case 'toggle': {
+      case 'suggest': {
+        if ((snapshot?.anchors.length ?? 0) >= MAX_BOOKMARKS) { toast(`Limit of ${MAX_BOOKMARKS} annotations in this file`); break; }
+        const source = suggestionCommandSource(current.doc, loaded);
+        const mapping = suggestionSource(index, source.projection, source.loaded);
+        const range = mapping.selection(target);
+        if (!range || range.to - range.from > MAX_SUGGESTION_TEXT) { toast('Select a smaller passage that maps to the Markdown source.'); break; }
+        const at = annotationAt(index, window.crypto.randomUUID(), target.from, target.to, target.node);
+        if (!at) break;
+        const original = mapping.source.slice(range.from, range.to);
+        const selector = { type: 'TextQuoteSelector' as const, exact: original, prefix: '', suffix: '' };
+        controls.edit({ ...at, type: 'suggestion', suggestion: { original, proposed: original, selector } },
+          index, current.revision, 'add', { ...range, original, sourceHash: mapping.hash });
+        break;
+      }
+      case 'applySuggestions': {
+        const source = suggestionCommandSource(current.doc, loaded);
+        source.flush();
+        post({ type: 'suggestionApplyAll', sourceHash: source.hash });
+        break;
+      }
+      case 'copyWithNotes': {
+        const source = suggestionCommandSource(current.doc, loaded);
+        const mapping = suggestionSource(index, source.projection, source.loaded);
+        const context = copyWithNotes(mapping, index, target, anchors);
+        if (context === undefined) toast('This selection could not be matched to the Markdown source.');
+        else post({ type: 'copyText', text: context });
+        break;
+      }
+      case 'toggle':
+      case 'add':
+      case 'rename':
+      case 'setType':
+      case 'reattach': {
+        if (task.id && (task.action === 'rename' || task.action === 'setType')) {
+          const existing = locations.get(task.id)?.at ?? current.missing.get(task.id);
+          if (!existing) return;
+          if (existing.suggestion) {
+            if (task.reveal && !existing.detached) controls.reveal(existing, index);
+            controls.edit(existing, index, current.revision, existing.detached ? 'review' : 'edit');
+            return;
+          }
+          if (existing.detached) detachedSelection = { id: existing.id, doc: current.doc, target };
+          if (task.reveal && !existing.detached) controls.reveal(existing, index);
+          controls.edit(existing, index, current.revision, task.action === 'rename' ? 'edit' : 'setType');
+          return;
+        }
         if (!block) return;
-        const existing = anchors.find(a => a.index === block.index);
-        if (existing) remove(existing);
-        else add(anchorAt(index, block, window.crypto.randomUUID(), pos - block.pos));
+        const at = annotationAt(index, task.id ?? window.crypto.randomUUID(), target.from, target.to, target.node);
+        if (!at) return;
+        const inBlock = anchors.filter(anchor => !anchor.suggestion && anchor.index === block.index);
+        const exact = inBlock.filter(anchor => {
+          if (at.element || anchor.element) {
+            return at.offset === anchor.offset && at.element?.kind === anchor.element?.kind && at.element?.key === anchor.element?.key;
+          }
+          // Legacy point bookmarks match a caret in their original block after migration.
+          if (!anchor.quote && !anchor.targetNode && !target.node && target.from === target.to) return true;
+          if (at.targetNode !== anchor.targetNode) return false;
+          if (!at.quote && !anchor.quote) return true;
+          return !!at.position && at.position.start === anchor.position?.start && at.position.end === anchor.position?.end;
+        });
+        if (task.action === 'toggle') {
+          const existing = exact.find(anchor => (anchor.type ?? 'bookmark') === 'bookmark');
+          if (existing) {
+            remove(existing);
+            toast('Bookmark removed');
+          } else if (add({ ...at, type: 'bookmark' })) toast('Bookmark added');
+          break;
+        }
+        const existing = task.id ? locations.get(task.id)?.at ?? current.missing.get(task.id)
+          : exact.find(anchor => !task.annotationType || task.annotationType === (anchor.type ?? 'bookmark')) ??
+            (task.action === 'add' ? undefined : inBlock.find(anchor => {
+            const range = annotationRange(anchor, index);
+            return range && range.from <= pos && pos <= range.to;
+          }));
+        if (task.action === 'reattach') {
+          if (existing) post({ type: 'annotationPut', revision: current.revision, anchor: {
+            ...existing, targetNode: undefined, quote: undefined, endQuote: undefined, position: undefined, element: undefined, detached: undefined,
+            unanchored: undefined, ...at,
+          } });
+        } else if (existing) {
+          controls.edit(existing, index, current.revision, task.action === 'setType' ? 'setType' : 'edit');
+        } else if (task.action === 'add') {
+          if (locations.size + current.missing.size >= MAX_BOOKMARKS) { toast(`Limit of ${MAX_BOOKMARKS} annotations in this file`); break; }
+          controls.edit({ ...at, type: task.annotationType ?? 'bookmark' }, index, current.revision, 'add');
+        } else toast('No annotation at this position');
         break;
       }
       case 'remove': {
-        const at = task.id && locations.get(task.id)?.at;
+        const at = task.id && (locations.get(task.id)?.at ?? current.missing.get(task.id));
         if (!at) return;
         removed = at;
         clearTimeout(undoTimer);
@@ -134,35 +247,56 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
       }
       case 'undo': {
         clearTimeout(undoTimer);
-        if (removed && !anchors.some(a => a.index === removed?.index)) add(removed);
+        if (removed && !locations.has(removed.id) && !current.missing.has(removed.id)) add(removed);
         removed = undefined;
         break;
       }
       case 'next':
       case 'previous': {
         if (!block) return;
-        const from = lastJump ?? anchorAt(index, block, '', pos - block.pos);
+        const offset = pos === block.pos + 1 ? 0 : pos - block.pos;
+        const from = (task.id ? locations.get(task.id)?.at : lastJump) ?? { index: block.index, offset };
         const anchor = adjacentBookmark(anchors, from, task.action === 'next' ? 1 : -1);
         if (anchor) jump(anchor, index);
         break;
       }
-      case 'list': post({ type: 'bookmarkItems', items: bookmarkItems(anchors, index) }); break;
+      case 'list': {
+        const items = bookmarkItems(anchors, index);
+        for (const { id, index, offset, name, section, preview } of current.missing.values()) {
+          items.push({ id, index, offset, name, preview, path: ['Detached', section].filter(Boolean).join(' · ').slice(0, 480) });
+        }
+        post({ type: 'bookmarkItems', items });
+        break;
+      }
       case 'jump': {
         const at = task.id && locations.get(task.id)?.at;
         if (at) jump(at, index);
+        else if (task.id) {
+          const detached = current.missing.get(task.id);
+          if (detached) {
+            detachedSelection = { id: detached.id, doc: current.doc, target };
+            controls.edit(detached, index, current.revision, detached.suggestion ? 'review' : 'edit');
+          }
+        }
         break;
       }
     }
   }
 
+  function redraw(current: Projection) {
+    controls.setAnnotations([...current.locations.values()].map(({ at }) => at), current.index, current.revision,
+      [...current.missing.values()]);
+    changed();
+  }
+
   function schedule() {
     if (disposed || !snapshot || cancel) return;
-    if (!snapshot.anchors.length && !projection?.locations.size && !removed && !tasks.length) {
+    if (!snapshot.anchors.length && !projection?.locations.size && !projection?.missing.size && !removed && !tasks.length) {
       projection = undefined;
       edits = [];
       return;
     }
-    cancel = idle(more => {
+    cancel = projectWhenIdle(more => {
       cancel = undefined;
       const previous = projection;
       let current = previous;
@@ -173,14 +307,12 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
         if (!result.done) { schedule(); return; }
         current = result.value;
       }
-      const repaint = projection?.doc !== current.doc || projection.locations.size !== current.locations.size ||
-        [...current.locations].some(([id, { at }]) => projection?.locations.get(id)?.at.index !== at.index ||
-          projection.locations.get(id)?.at.preview !== at.preview);
+      const repaint = previous !== current;
       projection = current;
       work = undefined;
       edits = [];
       replace = false;
-      if (repaint) changed();
+      if (repaint) redraw(current);
       persist(current);
       const task = tasks.shift();
       if (task) runTask(task, current);
@@ -188,8 +320,8 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
     });
   }
 
-  function enqueue(task: Task) {
-    tasks.push(task);
+  function enqueue(task: BookmarkTask) {
+    tasks.push({ ...task, target: task.target ?? annotationTarget(editor) });
     schedule();
   }
 
@@ -198,48 +330,42 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
     const changedDocs = [transaction, ...appendedTransactions].filter(tr => tr.docChanged);
     work = undefined;
     lastJump = undefined;
-    snapshot?.anchors.forEach(anchor => relocateIds.add(anchor.id));
     const external = isApplyingMarkdown();
     if (external || edits.length >= 64) { replace = true; edits = []; }
     if (!external) {
       documentVersion = undefined;
       if (projection && !replace) edits.push(...changedDocs);
     }
-    tasks = tasks.map(task => task.pos === undefined ? task : {
-      ...task, pos: external ? undefined : changedDocs.reduce((pos, tr) => tr.mapping.map(pos, 1), task.pos),
-    });
+    remapBookmarkTasks(tasks, changedDocs, external);
     schedule();
   };
   const selection = () => { lastJump = undefined; };
-  const keydown = (event: KeyboardEvent) => {
-    const action = bookmarkShortcut(event, mac);
-    if (!snapshot || !action || (event.target instanceof Element && event.target.closest('input, textarea, select, button'))) return;
-    if (event.repeat && action === 'toggle') { event.preventDefault(); event.stopPropagation(); return; }
-    if (action !== 'toggle' && !snapshot.anchors.length && !projection?.locations.size) return;
-    event.preventDefault();
-    event.stopPropagation();
-    enqueue({ action });
-  };
-  dom.addEventListener('keydown', keydown, true);
   editor.on('transaction', transaction);
   editor.on('selectionUpdate', selection);
-  controllers.set(editor, pos => enqueue({ action: 'toggle', pos }));
+  const disposeCommands = wireBookmarkCommands(editor, enqueue, () => !!snapshot,
+    () => !!(snapshot?.anchors.length || projection?.locations.size));
   onHostMessage(message => {
     if (disposed) return;
     if (message.type === 'bookmarksState') {
       if (!Number.isSafeInteger(message.revision) || message.revision < (snapshot?.revision ?? 0) ||
           !Array.isArray(message.anchors) || message.anchors.length > MAX_BOOKMARKS || !message.anchors.every(isBookmarkAnchor)) return;
-      if (!snapshot) message.anchors.forEach(anchor => relocateIds.add(anchor.id));
-      else {
-        const ids = new Set(message.anchors.map(anchor => anchor.id));
-        for (const id of relocateIds) if (!ids.has(id)) relocateIds.delete(id);
-      }
       snapshot = message;
       work = undefined;
       schedule();
-    } else if (message.type === 'bookmarkCommand' && ['toggle', 'next', 'previous', 'list'].includes(message.action)) enqueue({ action: message.action });
+    } else if (message.type === 'bookmarkCommand' && ['toggle', 'next', 'previous', 'list', 'add', 'rename', 'setType', 'suggest', 'applySuggestions', 'copyWithNotes'].includes(message.action)) enqueue({ action: message.action });
+    else if (message.type === 'suggestionDiscarded') {
+      controls.removed(() => post({ type: 'suggestionAction', id: message.id, action: 'undo', revision: snapshot?.revision ?? 0 }), 'Suggestion discarded');
+    } else if (message.type === 'annotationShowResolved') {
+      showResolved = message.show;
+      changed();
+    } else if (message.type === 'annotationEdit') enqueue({
+      action: message.action === 'edit' ? 'rename' : message.action, id: message.id, reveal: true,
+    });
     else if (message.type === 'bookmarkJump' && typeof message.id === 'string') enqueue({ action: 'jump', id: message.id });
     else if (message.type === 'update' || message.type === 'bookmarkDocumentVersion') {
+      if (message.type === 'update') queueMicrotask(() => {
+        if (!disposed) loaded = { source: message.markdown, doc: view.state.doc };
+      });
       const version = message.version;
       if (typeof version === 'number' && version >= (documentVersion ?? 0)) {
         documentVersion = version;
@@ -250,16 +376,15 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
 
   return {
     layout() {
-      if (projection?.doc !== view.state.doc) return controls.layout([], undefined);
-      return controls.layout([...projection.locations.values()].map(({ at }) => at), projection.index);
+      if (projection?.doc !== view.state.doc) return controls.layout([], undefined, showResolved);
+      return controls.layout([...projection.locations.values()].map(({ at }) => at), projection.index, showResolved);
     },
     dispose() {
       disposed = true;
       cancel?.();
       clearTimeout(undoTimer);
       work = undefined;
-      controllers.delete(editor);
-      dom.removeEventListener('keydown', keydown, true);
+      disposeCommands();
       editor.off('transaction', transaction);
       editor.off('selectionUpdate', selection);
       controls.dispose();

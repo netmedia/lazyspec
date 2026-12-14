@@ -6,7 +6,7 @@ import { CellSelection } from '@tiptap/pm/tables';
 import { ghostSourceHash } from '../../shared/ghostSource';
 import { copyClaudeReference, onHostMessage } from '../bridge';
 import { splitFrontmatter } from '../markdown/markdown';
-import { ghostProjection } from '../sync';
+import { sourceProjection } from '../sync';
 import { toast } from '../toast';
 import { caretTarget, isTextRange, selectionTarget, sourceBlocks } from './selectionRange';
 
@@ -41,7 +41,7 @@ export function mountClaudeReference(editor: Editor) {
   editor.on('transaction', ({ transaction }) => { if (transaction.docChanged) changed = true; });
 
   async function copy() {
-    const projection = ghostProjection();
+    const projection = sourceProjection();
     const { doc } = editor.state;
     const selection = liveSelection(editor);
     // The serializer may normalize an untouched original group. Do not flush

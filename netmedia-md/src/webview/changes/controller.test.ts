@@ -5,14 +5,14 @@ import { ghostSourceHash } from '../../shared/ghostSource';
 import { onChangesBase, onChangesNavigate, onChangesState, onHostMessage, post } from '../bridge';
 import { parse } from '../markdown/markdown';
 import { extensions } from '../markdown/schema';
-import { ghostProjection } from '../sync';
+import { sourceProjection } from '../sync';
 import { mountChanges } from './controller';
 import { changesKey, TrackChanges } from './plugin';
 
 vi.mock('../bridge', () => ({
   onHostMessage: vi.fn(), onChangesBase: vi.fn(), onChangesState: vi.fn(), onChangesNavigate: vi.fn(), post: vi.fn(),
 }));
-vi.mock('../sync', () => ({ ghostProjection: vi.fn() }));
+vi.mock('../sync', () => ({ sourceProjection: vi.fn() }));
 vi.mock('./blame', () => ({ mountBlame: () => () => {} }));
 vi.mock('./claudeReference', () => ({ mountClaudeReference: () => {} }));
 
@@ -44,7 +44,7 @@ async function open(source: 'staged' | 'save' = 'staged', blocked?: string) {
   vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 10 });
   // An untouched document can differ from its visual projection in spelling or final newline.
   const projected = markdown + '\r\n';
-  vi.mocked(ghostProjection).mockReturnValue({ source: projected, body: projected, starts: [0, 11], prefix: 0, crlf: true, flush });
+  vi.mocked(sourceProjection).mockReturnValue({ source: projected, body: projected, starts: [0, 11], prefix: 0, crlf: true, flush });
   mountChanges(editor);
   const receive = vi.mocked(onHostMessage).mock.calls.at(-1)![0];
   receive({ type: 'update', version: 1, markdown });
@@ -110,8 +110,8 @@ it('allows Reject against last save and explains why Accept is unavailable', asy
 it('flushes current typing for bulk review while the card diff is debounced', async () => {
   const { receive } = await open();
   editor.commands.insertContentAt(1, 'unsaved ');
-  const projection = ghostProjection();
-  vi.mocked(ghostProjection).mockReturnValue({ ...projection, source: 'unsaved ' + markdown });
+  const projection = sourceProjection();
+  vi.mocked(sourceProjection).mockReturnValue({ ...projection, source: 'unsaved ' + markdown });
   receive({ type: 'changesReviewAll', action: 'accept' });
   expect(flush).toHaveBeenCalledOnce();
   expect(post).toHaveBeenLastCalledWith({ type: 'changesReview', action: 'accept', baseId: 7, ranges: 'all',

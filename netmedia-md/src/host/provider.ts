@@ -23,8 +23,6 @@ import { key } from './workspace';
 import { readViewSettings, setUserViewPreference } from './settings';
 import { applyReadingMessage } from './viewPrefs';
 import { WishlistController, WISHLIST_SETTING } from './wishlist';
-import { ghostSourceHash } from '../shared/ghostSource';
-import { ghostNotes } from './ghostNotes';
 import { readingPositions } from './readingPositions';
 import { createBookmarks, isBookmarkMessage } from './bookmarks';
 import { changesFor, isReviewUpdate } from './changes';
@@ -42,11 +40,9 @@ interface Entry {
   ready?: boolean;
   fitAvailableWidth?: boolean;
   pendingReveal?: number;
-  pendingGhostSelection?: Extract<HostMessage, { type: 'revealGhostSelection' }>;
   pendingWishlist?: boolean;
   positions: ReturnType<typeof readingPositions>;
   bookmarks: ReturnType<ReturnType<typeof createBookmarks>>;
-  ghost: ReturnType<typeof ghostNotes>;
   compareDisk: (disk: string) => Promise<void>;
   handle: (m: WebviewMessage) => Promise<void>;
 }
@@ -84,22 +80,6 @@ export function broadcastPaneLayout() {
   for (const en of entries) if (en.ready) sendPaneLayout(en, fitAvailableWidth);
 }
 
-/** Reveal a live source range without switching away from the Word view. */
-export function revealGhostSelection(uri: unknown, version: unknown, from: unknown, to: unknown): boolean {
-  if (!(uri instanceof vscode.Uri) || typeof from !== 'number' || typeof to !== 'number' ||
-      !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from >= to) return false;
-  const en = entriesFor(uri).find(entry => entry.panel.active) ?? entriesFor(uri).find(entry => entry.panel.visible);
-  if (!en || en.document.version !== version) return false;
-  const source = en.document.getText();
-  if (to > source.length) return false;
-  const message: Extract<HostMessage, { type: 'revealGhostSelection' }> = {
-    type: 'revealGhostSelection', from, to, hash: ghostSourceHash(source), line: en.document.positionAt(from).line,
-  };
-  if (en.ready) post(en, message);
-  else en.pendingGhostSelection = message;
-  return true;
-}
-
 function resync(en: Entry) {
   post(en, { type: 'update', markdown: en.document.getText(), version: en.document.version });
 }
@@ -116,8 +96,7 @@ function queueWrite(doc: vscode.TextDocument, run: () => Promise<void>) {
   return job;
 }
 function enqueue(en: Entry, message: WebviewMessage, docDir: vscode.Uri, wishlist: WishlistController): Promise<void> {
-  if (message.type !== 'edit' && message.type !== 'resolveMerge' && message.type !== 'respondToDiskChange' && message.type !== 'saveDocument' && message.type !== 'showSource' && message.type !== 'addGhostNote' &&
-      message.type !== 'updateGhostNote' && message.type !== 'actOnGhostNote') return handle(en, message, docDir, wishlist);
+  if (message.type !== 'edit' && message.type !== 'resolveMerge' && message.type !== 'respondToDiskChange' && message.type !== 'saveDocument' && message.type !== 'showSource') return handle(en, message, docDir, wishlist);
   const job = queueWrite(en.document, () => handle(en, message, docDir, wishlist));
   en.writes = job.catch(() => {});
   return job;
@@ -195,6 +174,8 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
       for (const en of entries) if (en.ready) post(en, message);
     });
   }
+  openAnnotationLink(uri: vscode.Uri) { return this.attachBookmarks.openReportLink(uri); }
+
   bookmarkCommand(action: Parameters<Entry['bookmarks']['command']>[0]) {
     return activeEntry?.bookmarks.command(action);
   }
@@ -232,9 +213,8 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
       });
       return;
     }
-    const ghost = ghostNotes(document, panel, (message) => post(en, message));
     const bookmarks = this.attachBookmarks(document, message => post(en, message), () => panel.active);
-    const en: Entry = { document, panel, ghost, bookmarks, posted: this.context.extensionMode === vscode.ExtensionMode.Test ? [] : undefined, externalVersion: document.version, applying: false, writes: Promise.resolve(), positions: this.positions,
+    const en: Entry = { document, panel, bookmarks, posted: this.context.extensionMode === vscode.ExtensionMode.Test ? [] : undefined, externalVersion: document.version, applying: false, writes: Promise.resolve(), positions: this.positions,
       compareDisk: disk => this.compareDisk(document, disk, panel.viewColumn),
       handle: m => m.type === 'openLink' ? en.writes.then(() => this.openLink(m.href, document.uri, docDir)) : enqueue(en, m, docDir, this.wishlist) };
     entries.add(en);
@@ -293,11 +273,6 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
         post(en, { type: 'revealSourceLine', line: en.pendingReveal });
         en.pendingReveal = undefined;
       }
-      if (en.pendingGhostSelection) {
-        post(en, en.pendingGhostSelection);
-        en.pendingGhostSelection = undefined;
-      }
-      void en.ghost.start().catch(() => undefined);
       return;
     }
     case 'recoverDraft':
@@ -349,11 +324,6 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
       } else accepted();
       return;
     }
-    case 'goToGhostSelection': return en.ghost.goToSelection();
-    case 'addGhostNote':
-    case 'updateGhostNote':
-    case 'actOnGhostNote':
-      return en.ghost.perform(m);
     case 'showSource': return openSourceEditor(document, m.line ?? en.sourceLine);
     case 'openDiagramTab':
       await en.writes;

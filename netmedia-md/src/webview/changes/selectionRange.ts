@@ -1,10 +1,10 @@
-// Shared source-line targeting for blame and Claude references.
+// Shared source-line targeting for blame, plus source offsets for AI clipboard selections.
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { AllSelection, TextSelection } from '@tiptap/pm/state';
 import type { Selection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
-import { ghostMapping } from '../ghostMapping';
+import { sourceMapping } from '../markdown/sourceMapping';
 import { splitFrontmatter } from '../markdown/markdown';
 import { blameBlocks, blockAt, type BlameBlock } from './blameBlocks';
 
@@ -12,6 +12,61 @@ export interface Projection { source: string; body: string; starts: number[] }
 export interface SelectionTarget extends BlameBlock { selection: true }
 const count = (text: string) => (text.match(/\n/g) ?? []).length;
 const lineAt = (source: string, offset: number) => count(source.slice(0, offset)) + 1;
+
+export function selectionSpans(selection: Selection) {
+  return selection.ranges.map(({ $from, $to }) => ({ from: $from.pos, to: $to.pos }));
+}
+
+export function copySourceMapping(doc: PMNode, source: string, projection: Projection) {
+  const { frontmatter, body } = splitFrontmatter(source);
+  const normalized = body.replace(/\r\n/g, '\n');
+  const rows = [0];
+  for (let at = source.indexOf('\n'); at !== -1; at = source.indexOf('\n', at + 1)) rows.push(at + 1);
+  const removed: number[] = [];
+  for (let at = body.indexOf('\r\n'); at !== -1; at = body.indexOf('\r\n', at + 2)) removed.push(at - removed.length);
+  function offset(lfOffset: number) {
+    let low = 0, high = removed.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (removed[mid] < lfOffset) low = mid + 1;
+      else high = mid;
+    }
+    return frontmatter.length + lfOffset + low;
+  }
+  let mapping: ReturnType<typeof sourceMapping> | undefined;
+  return {
+    text(from: number, to: number) {
+      if (from >= to || normalized !== projection.body) return;
+      mapping ??= sourceMapping(doc, normalized, projection.starts, 0, false);
+      const range = mapping.sourceRange(from, to);
+      return range && { from: offset(range.from), to: offset(range.to) };
+    },
+    body: { from: frontmatter.length, to: source.length },
+    lines(from: number, to: number) {
+      return { from: rows[from - 1], to: rows[to] ?? source.length };
+    },
+    line(offset: number) {
+      let low = 0, high = rows.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (rows[mid] <= offset) low = mid + 1;
+        else high = mid;
+      }
+      return low;
+    },
+  };
+}
+
+/** Skip structural positions at a range's ends when copying its visible text. */
+export function textSpan(doc: PMNode, from: number, to: number) {
+  let first: number | undefined, last: number | undefined;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText) return;
+    first ??= Math.max(from, pos);
+    last = Math.min(to, pos + node.nodeSize);
+  });
+  return first === undefined || last === undefined ? undefined : { from: first, to: last };
+}
 
 export const isTextRange = (selection: Selection) => !selection.empty &&
   (selection instanceof TextSelection || selection instanceof AllSelection || selection instanceof CellSelection);
@@ -36,24 +91,20 @@ export function selectionTarget(doc: PMNode, selection: Selection, blocks: Blame
     return { from, to, anchor: to - 1, lines: { from: first.lines.from, to: last.lines.from }, selection: true };
   }
   const { from, to } = selection;
-  let first: number | undefined, last: number | undefined;
-  doc.nodesBetween(from, to, (node, pos) => {
-    if (!node.isText) return;
-    first ??= Math.max(from, pos);
-    last = Math.min(to, pos + node.nodeSize);
-  });
-  if (first === undefined || last === undefined) return;
+  const text = textSpan(doc, from, to);
+  if (!text) return;
+  const { from: first, to: last } = text;
   const startBlock = blockAt(blocks, first), endBlock = blockAt(blocks, last - 1);
   if (!startBlock || !endBlock) return;
   const { frontmatter, body } = splitFrontmatter(source);
   const normalized = body.replace(/\r\n/g, '\n');
-  let mapping: ReturnType<typeof ghostMapping> | undefined;
+  let mapping: ReturnType<typeof sourceMapping> | undefined;
   // Resolve each endpoint independently; a link or escaped character elsewhere
   // in the selection should not invalidate its source line.
   let rows: string[] | undefined;
   function endpoint(pos: number, block: BlameBlock): number | undefined {
     if (block.lines.from === block.lines.to) return block.lines.from;
-    if (normalized === projection.body) mapping ??= ghostMapping(doc, normalized, projection.starts, frontmatter.length, source.includes('\r\n'));
+    if (normalized === projection.body) mapping ??= sourceMapping(doc, normalized, projection.starts, frontmatter.length, source.includes('\r\n'));
     const range = mapping?.sourceRange(pos, pos + 1);
     if (range) return lineAt(source, range.from);
     const resolved = doc.resolve(pos);
