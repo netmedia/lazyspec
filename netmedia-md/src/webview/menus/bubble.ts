@@ -98,6 +98,14 @@ export function bubbleExtensions(): Extension[] {
     root.append(btn);
     return { b, btn };
   });
+  // Word View only: send the selected lines to the AI chat set in mdEditor.aiChat (Claude Code, Copilot or clipboard).
+  const ai = el('button', 'md-btn md-ai');
+  ai.type = 'button';
+  ai.append(I.sparkle());
+  const aiLabel = (label: string) => { ai.title = label; ai.setAttribute('aria-label', label); };
+  aiLabel('Send to Claude Code');
+  ai.addEventListener('mousedown', e => e.preventDefault());
+  if (wordView) root.append(el('span', 'md-sep'), ai);
   const more = el('button', 'md-btn md-more');
   more.append(I.more());
   more.type = 'button';
@@ -108,7 +116,7 @@ export function bubbleExtensions(): Extension[] {
   root.append(el('span', 'md-sep'), more);
   let drop: Popup | undefined;
   const closeDrop = () => drop?.close();
-  const buttons = [turn, ...items.map(({ btn }) => btn), more];
+  const buttons = [turn, ...items.map(({ btn }) => btn), ...(wordView ? [ai] : []), more];
   let active = turn;
   const focusButton = (button: HTMLButtonElement) => {
     active.tabIndex = -1;
@@ -147,6 +155,10 @@ export function bubbleExtensions(): Extension[] {
           });
         } else if (message.type === 'sendSelectionToAi') sendSelection(editor);
         else if (message.type === 'aiChatResult') toast(message.message);
+        else if (message.type === 'aiChatSetting') {
+          aiLabel(message.destination === 'copilot' ? 'Send to GitHub Copilot' :
+            message.destination === 'clipboard' ? 'Copy reference to clipboard' : 'Send to Claude Code');
+        }
       });
     },
     onTransaction({ transaction }) {
@@ -201,6 +213,7 @@ export function bubbleExtensions(): Extension[] {
         focusButton(visible[next]);
       });
       for (const { b, btn } of items) btn.addEventListener('click', () => b.run(editor));
+      ai.addEventListener('click', () => { closeDrop(); sendSelection(editor); });
       // Both menus live inside the bubble, so focusing them doesn't blur the bubble away.
       const dropdown = (btn: HTMLElement, cls: string, label: string, items: () => PopItem[]) => () => {
         const open = drop && !drop.closed;
