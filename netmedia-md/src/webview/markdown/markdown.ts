@@ -245,7 +245,8 @@ function* build(map: SourceMap): Generator<void, NonNullable<SourceMap['built']>
     yield;
     if (blocks[i] === '') { empties++; continue; }
     while (t < tokens.length && tokens[t].type === 'space') t++;
-    const from = off[t];
+    // A task list token keeps the blank lines before it; they belong to the gap, not to the block.
+    const from = off[t] + leadOf(body.slice(off[t], off[t + 1])).length;
     let found: string | undefined;
     for (let u = t; u < tokens.length && u - t < 64 && found === undefined; u++) {
       if (tokens[u].type === 'space') continue;

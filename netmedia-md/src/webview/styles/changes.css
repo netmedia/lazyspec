@@ -100,7 +100,7 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted 
 .md-change-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .md-change-button:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
 .md-change-marker:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; }
-body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-inserted, .md-change-removed, .md-change-deletion) {
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-inserted, .md-change-link, .md-change-removed, .md-change-deletion) {
   background: transparent; outline: 1px solid currentColor;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -108,7 +108,7 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-inser
 }
 @media print { .md-change-ruler, .md-change-card, .md-change-deletion, .md-change-ghost, .md-change-removed { display: none !important; } .md-change-block { box-shadow: none; } .md-change-block::before { display: none; } .md-change-inserted { background: none; text-decoration: none; } }
 
-.md-change-link { text-decoration: underline dotted var(--accent); text-underline-offset: .2em; }
+.md-change-link { background: var(--change-added-text); text-decoration: underline dotted var(--accent); text-underline-offset: .2em; }
 .md-change-image-pair { display: inline-flex; gap: 8px; max-width: 48%; margin-inline-end: 8px; align-items: center; vertical-align: middle; }
 .md-change-image-old { display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .md-change-image-arrow { color: var(--ui-muted); }
@@ -117,10 +117,10 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-inser
 .md-change-property { padding-inline: 8px; margin-block: 4px; overflow-wrap: anywhere; }
 li.md-change-ghost, li.md-change-container { list-style: none; }
 li.md-change-ghost { margin-block: 4px; }
-.md-change-block[data-kind="moved"]:not(.md-change-branch) { background: color-mix(in srgb, var(--change-moved) 12%, transparent); }
+.md-change-block:is([data-kind="moved"]:not(.md-change-branch), [data-working-kind="moved"]) { background: color-mix(in srgb, var(--change-moved) 12%, transparent); }
 .md-change-code-removed { white-space: pre-wrap; }
 .md-change-code-removed::before { content: '− '; color: var(--change-removed); }
-@media print { .md-change-properties { display: none !important; } .md-change-link { text-decoration: none; } }
+@media print { .md-change-properties { display: none !important; } .md-change-link { background: none; text-decoration: none; } }
 /* Keep native table columns, list numbering and code headers intact. */
 .md-change-block:is(tr, li, pre, span)::before { content: none; }
 .md-page pre.md-change-block[data-lang]::before {
@@ -208,8 +208,8 @@ body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 
 .md-change-card .md-change-head > strong { padding-inline-end: 0; }
 .md-change-card:has(> .md-change-close) > strong { padding-inline-end: 0; }
 .md-change-card.md-pop { width: min(260px, calc(100vw - 40px)); }
-.md-change-link { padding: 0; border: none; background: none; color: var(--vscode-textLink-foreground, var(--accent)); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.md-change-link:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+.md-change-commit-link { padding: 0; border: none; background: none; color: var(--vscode-textLink-foreground, var(--accent)); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.md-change-commit-link:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
 
 /* Branch history is display-only: a blue gutter and blue highlight, so working edits keep red and green. */
 :root { --change-branch: var(--vscode-charts-blue, #3794ff); --change-branch-text: color-mix(in srgb, var(--change-branch) 14%, transparent); }
@@ -218,6 +218,16 @@ body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 
     --change-color: var(--change-branch);
     box-shadow: -3px 0 var(--change-branch);
   }
+  .md-change-block.md-change-branch[data-kind="moved"]:not([data-working-kind]) { background: var(--change-branch-text); }
+  /* Blocks whose change has no visible words (diagrams, rules, list numbering) carry a bar: red removed, green added, or both. */
+  .md-change-block:is(.md-change-bare, .md-preview-block, hr):not(.md-change-branch, .md-change-property) {
+    --bar-added: var(--change-added); --bar-removed: var(--change-removed);
+    box-shadow: -3px 0 var(--bar-added), -6px 0 var(--bar-removed);
+  }
+  .md-change-block[data-kind="added"]:is(.md-change-bare, .md-preview-block, hr):not(.md-change-branch, .md-change-property),
+  .md-change-block.md-preview-block:not(.md-change-branch, .md-change-bare, :has(.md-change-removed)) { box-shadow: -3px 0 var(--bar-added); }
+  .md-change-block.md-preview-block[data-kind="changed"]:not(.md-change-branch, .md-change-bare, :has(.md-change-inserted)) { box-shadow: -3px 0 var(--bar-removed); }
+  .md-change-block[data-kind="moved"]:is(.md-preview-block, hr):not(.md-change-branch) { box-shadow: -3px 0 var(--change-moved); }
   .md-change-branch:is(.md-change-inserted, .md-change-link),
   :is(.md-change-property, .md-change-card).md-change-branch .md-change-inserted {
     background: var(--change-branch-text);

@@ -84,6 +84,8 @@ export function colourAlpha(colour: string): number {
 
 const CHANGE_GUTTER = 3;
 const MIN_CHANGE_HEIGHT = 2;
+// Branch, removed and added in one tick: at least a pixel each.
+const MAX_CHANGE_TONES = 3;
 // Branch history first, so working edits paint over it.
 const CHANGE_TONES = ['branch', 'changed', 'moved', 'added', 'removed'] as const;
 
@@ -144,20 +146,24 @@ export function* paintRegionSteps(canvas: HTMLCanvasElement, top: number, tileHe
   const changeRuns: Record<ChangeTone, Run[]> = { branch: [], changed: [], moved: [], added: [], removed: [] };
   const changeTicks: Record<ChangeTone, Run[]> = { branch: [], changed: [], moved: [], added: [], removed: [] };
   // Query past the crop by the minimum height so an expanded band survives a tile or lens edge.
-  const bleed = (MIN_CHANGE_HEIGHT + 1 / dpr) / s.y;
+  const bleed = (MAX_CHANGE_TONES + 1 / dpr) / s.y;
   for (let i = firstFrom(layout.changes, from - layout.maxChangeHeight - bleed); i < layout.changes.length; i++) {
     yield;
     const change = layout.changes[i];
     if (change.top >= to + bleed) break;
     if (change.top + change.height <= from - bleed) continue;
     const scaledHeight = change.height * s.y;
-    const h = Math.max(MIN_CHANGE_HEIGHT, scaledHeight);
+    const h = Math.max(MIN_CHANGE_HEIGHT, change.part?.count ?? 0, scaledHeight);
     const y = Math.max(0, Math.min(change.top * s.y - (h - scaledHeight) / 2, layout.scrollHeight * s.y - h));
     const tone: ChangeTone = change.branch ? 'branch' : change.kind;
-    if (!change.withinChangedBlock) changeTicks[tone].push({ kind: 'box', x: 0, y, w: CHANGE_GUTTER, h });
+    if (!change.withinChangedBlock && change.block !== 'area') {
+      const { index, count } = change.part ?? { index: 0, count: 1 };
+      changeTicks[tone].push({ kind: 'box', x: 0, y: y + index * h / count, w: CHANGE_GUTTER, h: h / count });
+    }
     if (change.block === 'gutter') continue;
-    const x = change.block === 'full' ? 0 : Math.max(CHANGE_GUTTER, s.inset + change.left * s.x);
-    const right = change.block === 'full' ? width : Math.min(columnRight, s.inset + (change.left + change.width) * s.x);
+    const fullWidth = change.block === 'full' || change.block === 'area';
+    const x = fullWidth ? 0 : Math.max(CHANGE_GUTTER, s.inset + change.left * s.x);
+    const right = fullWidth ? width : Math.min(columnRight, s.inset + (change.left + change.width) * s.x);
     changeRuns[tone].push({ kind: 'box', x, y, w: Math.max(0, right - x), h });
   }
   for (const tone of CHANGE_TONES) yield* fill(changeRuns[tone].filter(r => r.w > 0), p[tone], p.changeAlpha);

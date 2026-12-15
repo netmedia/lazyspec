@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core';
 import { el } from '../menus/popup';
 import { getStripMapping, STRIP_MAPPING_CHANGED, stripBandGeometry, type StripProjection } from '../minimap/stripMapping';
 import { authorFor, authorLabel, description, kindLabel, type ChangeAuthors } from './card';
+import { inlineOwner, pointOwner } from './plugin';
 import type { Change } from './types';
 
 type Range = { from: number; to: number };
@@ -38,7 +39,8 @@ export function markerColour(change: Change, textLength: (range: Range) => numbe
   const tones: Tone[] = hasInsertion && hasRemoval
     ? firstRemoval <= firstInsertion
       ? ['removed', 'added'] : ['added', 'removed']
-    : hasRemoval ? ['removed'] : ['added'];
+    // List numbering and Markdown-only edits replace something without marking words.
+    : hasRemoval ? ['removed'] : hasInsertion ? ['added'] : ['removed', 'added'];
   return { tones: change.origin === 'branch' ? ['branch'] : tones, detail: `+${inserted} / −${removed} characters` };
 }
 
@@ -72,11 +74,18 @@ type Geometry = { top: number; height: number };
 /** Use the block decoration measured by the minimap, including the owner of inline link edits. */
 function changeBandRect(editor: Editor, change: Change): DOMRect {
   const { from, to } = change;
-  if (change.detail === 'property' || from === to) return changeRect(editor, change);
   const doc = editor.state.doc;
+  if (change.detail === 'property') return changeRect(editor, change);
+  if (from === to) {
+    const point = change.kind === 'removed' && change.removedMarkdown !== undefined ? undefined : pointOwner(doc, from);
+    const dom = point && editor.view.nodeDOM(point.pos);
+    return dom instanceof HTMLElement ? dom.getBoundingClientRect() : changeRect(editor, change);
+  }
   const node = doc.nodeAt(from);
   const start = doc.resolve(from);
-  const position = node && !node.isText && from + node.nodeSize === to ? from : start.depth ? start.before(1) : from;
+  const position = inlineOwner(doc, change)?.pos ?? (node && !node.isText && from + node.nodeSize === to ? from : start.depth ? start.before(1) : from);
+  // A change across several blocks (a whole new document) spans all of them.
+  if (to > position + (doc.nodeAt(position)?.nodeSize ?? 0)) return changeRect(editor, change);
   const dom = editor.view.nodeDOM(position);
   if (dom instanceof HTMLElement && dom.matches('.md-change-block[data-kind]')) return dom.getBoundingClientRect();
   return changeRect(editor, change);

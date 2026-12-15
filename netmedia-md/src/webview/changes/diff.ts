@@ -161,7 +161,9 @@ function paired(old: Block, fresh: Block, type: Change['detail'], pending: Pendi
     if (fresh.node.type.name === 'tableCell' || fresh.node.type.name === 'tableHeader') {
       const change = make('changed', 'table', fresh, old, fresh.pos);
       wholeInsert(change, fresh.node, fresh.pos);
-      if (old.node.textContent) change.removed.push({ at: change.inserted[0]?.from ?? fresh.pos, text: old.node.textContent });
+      // An emptied cell keeps its old text inside the cell, not between the cells of the row.
+      const inside = fresh.pos + (fresh.node.firstChild?.isTextblock ? 2 : 1);
+      if (old.node.textContent) change.removed.push({ at: change.inserted[0]?.from ?? inside, text: old.node.textContent });
       pending.push({ change });
       return;
     }

@@ -50,14 +50,14 @@ describe('track changes measurement', () => {
     try {
       expect(measureDocument(root)).toMatchObject({
         changes: [
-          // A block with both edits gets a red-over-green gutter; the lower half is not counted again.
-          { kind: 'removed', top: 40, left: 24, width: 440, height: 36, block: 'gutter' },
+          // A block with both edits shares one gutter tick, red over green, and counts once.
+          { kind: 'removed', top: 40, left: 24, width: 440, height: 72, block: 'gutter', part: { index: 0, count: 2 } },
+          { kind: 'added', top: 40, left: 24, width: 440, height: 72, block: 'gutter', part: { index: 1, count: 2 }, uncounted: true },
           { kind: 'added', top: 40, left: 440, width: 24, height: 24, inline: 0, withinChangedBlock: true },
           { kind: 'added', top: 64, left: 24, width: 34, height: 24, inline: 0, withinChangedBlock: true },
-          { kind: 'added', top: 76, left: 24, width: 440, height: 36, block: 'gutter', continued: true },
           { kind: 'removed', top: 88, left: 24, width: 26, height: 24, inline: 1, withinChangedBlock: true },
         ],
-        maxChangeHeight: 36,
+        maxChangeHeight: 72,
       });
     } finally { canvas.mockRestore(); }
   });

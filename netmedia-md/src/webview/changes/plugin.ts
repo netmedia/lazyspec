@@ -2,7 +2,7 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { type Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type DecorationAttrs } from '@tiptap/pm/view';
 import { codeInsertMark, historyWidget, inContainer, movedGhost, removedBlock, removedImage, removedWord } from './widgets';
 import type { Change } from './types';
 
@@ -20,11 +20,31 @@ function branchWidget(node: HTMLElement, origin: Change['origin']): HTMLElement 
   return node;
 }
 
+/** The block that carries a change inside a line of text: the innermost text block, not its whole list. */
+export function inlineOwner(doc: PMNode, change: Pick<Change, 'from' | 'detail'>): { pos: number; node: PMNode } | undefined {
+  if (change.detail !== 'link' && change.detail !== 'image') return;
+  const at = doc.resolve(change.from);
+  return at.depth && at.parent.isTextblock ? { pos: at.before(), node: at.parent } : undefined;
+}
+
+/** The top-level block a Markdown-only edit sits at, or the last one at the end of the document. */
+export function pointOwner(doc: PMNode, from: number): { pos: number; node: PMNode } | undefined {
+  const at = doc.resolve(from), index = Math.min(at.index(0), doc.childCount - 1);
+  return index < 0 ? undefined : { pos: at.posAtIndex(index, 0), node: doc.child(index) };
+}
+
+/** Block decoration. On a block with committed and working changes the classes join, so the working kind has its own attribute. */
+function blockAttrs(change: Change, kind: Change['kind']): DecorationAttrs {
+  const classes = ['md-change-block'];
+  if (change.origin === 'branch') classes.push('md-change-branch');
+  else if (!change.inserted.length && !change.removed.length && change.movedFrom === undefined) classes.push('md-change-bare');
+  return { class: classes.join(' '), 'data-kind': kind, ...(change.origin === 'working' ? { 'data-working-kind': kind } : {}) };
+}
+
 export function changeDecorations(doc: PMNode, changes: Change[], currentBody = ''): DecorationSet {
   const decorations: Decoration[] = [];
   for (const change of changes) {
     const { from, to, kind, id } = change;
-    const blockClass = change.origin === 'branch' ? 'md-change-block md-change-branch' : 'md-change-block';
     if (from < 0 || to > doc.content.size || from > to) continue;
     if (change.detail === 'property') continue;
     if (from === to && kind === 'removed' && change.removedMarkdown !== undefined) {
@@ -34,11 +54,17 @@ export function changeDecorations(doc: PMNode, changes: Change[], currentBody = 
       decorations.push(historyWidget(anchor, () => inContainer(branchWidget(removedBlock(doc.type.schema, change, currentBody), change.origin), parent)));
     } else {
       const node = doc.nodeAt(from);
-      if (node && !node.isText && from + node.nodeSize === to) {
-        decorations.push(Decoration.node(from, to, { class: blockClass, 'data-kind': kind }));
-      } else {
+      const decorate = (pos: number, size: number, as = kind) => decorations.push(Decoration.node(pos, pos + size, blockAttrs(change, as)));
+      const owner = inlineOwner(doc, change);
+      if (owner) decorate(owner.pos, owner.node.nodeSize);
+      else if (from === to) {
+        // A Markdown-only edit sits at a point: mark the one block there, never as a whole added or removed block.
+        const point = pointOwner(doc, from);
+        if (point) decorate(point.pos, point.node.nodeSize, 'changed');
+      } else if (node && !node.isText && from + node.nodeSize === to) decorate(from, node.nodeSize);
+      else {
         doc.nodesBetween(from, to, (node, pos, parent) => {
-          if (parent === doc) decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: blockClass, 'data-kind': kind }));
+          if (parent === doc) decorate(pos, node.nodeSize);
           return false;
         });
       }

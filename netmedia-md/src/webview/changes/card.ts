@@ -69,7 +69,7 @@ export function mountChangeCard(editor: Editor | undefined, change: Change, inde
   const info = el('div', 'md-change-description', description(change));
   const hash = /^(.*?)\b([0-9a-f]{7,40})\b(.*)$/.exec(source);
   if (hash) {
-    const link = el('button', 'md-change-link', hash[2]);
+    const link = el('button', 'md-change-commit-link', hash[2]);
     link.type = 'button';
     link.title = 'Open this commit';
     link.setAttribute('aria-label', 'Open commit ' + hash[2]);

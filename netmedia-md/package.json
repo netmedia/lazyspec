@@ -2,7 +2,7 @@
   "name": "md",
   "displayName": "netmedia.md",
   "description": "Edit Markdown as a document, build Mermaid flowcharts visually, and compare revisions in VS Code.",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "icon": "icon.png",
   "publisher": "netmedia",
   "private": true,
