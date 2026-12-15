@@ -42,3 +42,43 @@ test('links: an anchor on the page, another part of the panel, a folder, a docum
   assert.strictEqual(slug('Scenario: AGE-S-01 Više korisnika'), 'scenario-age-s-01-više-korisnika');
   assert.strictEqual(slug('Story 4 – Upit i odluka'), 'story-4--upit-i-odluka');
 });
+
+test('the stories schema: a requirement is a story - its page from the spec, tasks.md and design.md', () => {
+  const st = require('../src/stories');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-v3-'));
+  fs.mkdirSync(path.join(dir, 'specs', 'agency-access'), { recursive: true });
+  const spec = path.join(dir, 'specs', 'agency-access', 'spec.md');
+  fs.writeFileSync(spec, '## Purpose\nAgencies.\n\n## ADDED Requirements\n\n### Requirement: AGE-R-03 Upit i odluka vlasnika\n**Story**: Agencija šalje upit. Vlasnik odluči.\n\n**Priority**: P1 · **Sources**: D5\n\nSustav MORA (MUST) ispuniti kriterije prihvaćanja ovog zahtjeva.\n\n#### Scenario: AGE-S-20 Upit za slobodan dan\n- **WHEN** korisnik agencije pošalje upit\n- **THEN** upit čeka vlasnika\n\n#### Scenario: AGE-S-24 Dan zauzet\n- **GIVEN** dan je u međuvremenu zauzet\n- **WHEN** vlasnik odobri upit\n- **THEN** aplikacija odbije odobrenje (409)\n\n### Requirement: AGE-R-01 Agencije\n**Story**: Vlasnik vodi agencije. Svaka ima korisnike.\n\n**Priority**: P1\n\nSustav MORA (MUST) ispuniti kriterije prihvaćanja ovog zahtjeva.\n\n#### Scenario: AGE-S-01 Dva korisnika\n- **WHEN** vlasnik doda agenciju\n- **THEN** agencija je na popisu\n');
+  fs.writeFileSync(path.join(dir, 'tasks.md'), '# Zadaci\n\n## 1. Zajedničko\n- [ ] 1.1 AGE-T-10 Ugovor\n\n## 2. Agencije (AGE-R-01)\n- [ ] 2.1 AGE-T-20 Popis (AGE-S-01)\n\n## 3. Upit i odluka vlasnika (AGE-R-03)\n- [x] 3.1 AGE-T-31 `POST /api/agency/bookings` (AGE-S-20)\n- [ ] 3.2 AGE-T-35 Zauzetost u transakciji (AGE-S-24) (iz AGE-T-06)\n');
+  fs.writeFileSync(path.join(dir, 'design.md'), '# Dizajn\n\n## Ugovori\nx\n\n## Stories\n\n### AGE-R-01 Agencije\n- **Data:** `Agency`\n\n### AGE-R-03 Upit i odluka vlasnika\n- **Routes:**\n  - `POST /api/bookings/{id}/approve` — Vlasnik\n');
+  fs.writeFileSync(path.join(dir, 'brief.md'), '# Partnerske agencije\n\n## Problem\nPoruke.\n');
+  const f = { dir, specs: [spec], tasks: path.join(dir, 'tasks.md'), design: path.join(dir, 'design.md'), brief: path.join(dir, 'brief.md') };
+  const stories = st.changeStories(f);
+  assert.deepStrictEqual(stories.map((s: { id: string }) => s.id), ['AGE-R-01', 'AGE-R-03']);  // tasks.md's order
+  const page = st.storyPage(stories[1], 2, f);
+  assert.ok(page.includes('# Story 2 – Upit i odluka vlasnika'));
+  assert.ok(page.includes('P1 · AGE-R-03 · Sources: D5'));
+  assert.ok(page.includes('Agencija šalje upit. Vlasnik odluči.'));
+  assert.ok(!page.includes('MUST'));
+  assert.ok(page.includes('1. Korisnik agencije pošalje upit. Upit čeka vlasnika. `AGE-S-20`'));
+  assert.ok(page.includes('2. Dan je u međuvremenu zauzet. Vlasnik odobri upit. Aplikacija odbije odobrenje (409). `AGE-S-24`'));
+  assert.ok(page.includes('- [x] AGE-T-31 `POST /api/agency/bookings` (AC: 1)'));
+  assert.ok(page.includes('- [ ] AGE-T-35 Zauzetost u transakciji (AC: 2) (iz AGE-T-06)'));
+  assert.ok(page.includes('## Dev notes\n\n- **Routes:**\n  - `POST /api/bookings/{id}/approve` — Vlasnik'));
+  const ov = st.overviewPage(stories, f);
+  assert.ok(ov.includes('2. **[Upit i odluka vlasnika](#story-2--upit-i-odluka-vlasnika)** · P1 — Agencija šalje upit.'));
+  assert.ok(ov.includes('## Problem'));
+  assert.deepStrictEqual(st.storyIssues(f), []);
+  fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8').replace('**Story**: Agencija', 'Ova priča: Agencija').replace('- **THEN** upit čeka vlasnika', '- **THEN** upit čeka vlasnika\n- **E1 – x**: y → z'));
+  const issues = st.storyIssues(f).join('\n');
+  assert.ok(issues.includes('AGE-R-03 Upit i odluka vlasnika: no "**Story**:" paragraph'), issues);
+  assert.ok(issues.includes('priča'), issues);
+});
+
+test('links in the editor: the heading an anchor names', () => {
+  const { anchorHeading } = require('../src/links');
+  const md = '# Title\n\n#### Scenario: AGE-S-01 Više korisnika jedne agencije\n\n## Story 2 – Upit\n';
+  assert.strictEqual(anchorHeading(md, 'scenario-age-s-01-više-korisnika-jedne-agencije'), 'Scenario: AGE-S-01 Više korisnika jedne agencije');
+  assert.strictEqual(anchorHeading(md, 'story-2-upit'), 'Story 2 – Upit');
+  assert.strictEqual(anchorHeading(md, 'nothing'), '');
+});

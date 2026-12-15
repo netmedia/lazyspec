@@ -1,0 +1,138 @@
+// Netmedia's `stories` schema (version 3): the specs are the stories - a requirement is a story (a "**Story**:"
+// paragraph, "**Priority**:", the normative line), its scenarios the acceptance criteria (WHEN the user, THEN the
+// app). Its tasks are tasks.md's group "## n. <title> (<REQ-ID>)", its dev notes design.md's "## Stories" →
+// "### <REQ-ID> ...". This puts them together as the story page, and checks the story rules. No vscode here.
+
+import * as fs from 'fs';
+import * as path from 'path';
+import { slug } from './links';
+
+export interface Criterion { id: string; name: string; given: string; when: string; then: string; and: string[] }
+export interface Story { id: string; title: string; paragraph: string; priority: string; sources: string; criteria: Criterion[]; file: string; line: number }
+export interface StoryTask { id: string; text: string; done: boolean }
+
+const read = (f: string) => { try { return fs.readFileSync(f, 'utf8').replace(/\r/g, ''); } catch { return ''; } };
+const ID = /^([A-Z][A-Z0-9]{1,5}-[A-Z]-\d{2,})\s+(.*)$/;
+const sentence = (t: string) => { t = t.trim(); if (!t) { return t; } t = t[0].toUpperCase() + t.slice(1); return /[.!?…”"]$/.test(t) ? t : t + '.'; };
+
+/** A spec's text has stories: a requirement with a "**Story**:" line. */
+export function hasStories(text: string): boolean { return /^\*\*Story\*\*:/m.test(text); }
+
+/** The stories of a spec file (requirements with a "**Story**:" line), in file order. */
+export function parseStories(file: string): Story[] {
+  const text = read(file); const out: Story[] = [];
+  const lines = text.split('\n'); let cur: Story | null = null; let scn: Criterion | null = null;
+  lines.forEach((l, i) => {
+    let m = /^###\s+Requirement:\s*(.+?)\s*$/.exec(l);
+    if (m) {
+      const im = ID.exec(m[1]);
+      cur = { id: im ? im[1] : '', title: im ? im[2] : m[1], paragraph: '', priority: '', sources: '', criteria: [], file, line: i + 1 };
+      out.push(cur); scn = null; return;
+    }
+    if (/^#{1,3}\s/.test(l)) { cur = null; scn = null; return; }
+    if (!cur) { return; }
+    const c: Story = cur;
+    m = /^####\s+(?:Scenario|Scenarij|Szenario):\s*(.+?)\s*$/.exec(l);
+    if (m) { const im = ID.exec(m[1]); scn = { id: im ? im[1] : '', name: im ? im[2] : m[1], given: '', when: '', then: '', and: [] }; c.criteria.push(scn); return; }
+    if (!scn) {
+      if ((m = /^\*\*Story\*\*:\s*(.*)$/.exec(l))) { c.paragraph = m[1].trim(); }
+      else if ((m = /^\*\*Priority\*\*:\s*(P\d)/.exec(l))) { c.priority = m[1]; const s = /\*\*Sources\*\*:\s*(.*)$/.exec(l); c.sources = s ? s[1].trim() : ''; }
+      return;
+    }
+    const sc: Criterion = scn;
+    if ((m = /^- \*\*(GIVEN|WHEN|THEN|AND)\*\*\s*(.*)$/.exec(l))) {
+      const k = m[1], v = m[2].trim();
+      if (k === 'GIVEN') { sc.given = v; } else if (k === 'WHEN') { sc.when = v; } else if (k === 'THEN') { sc.then = v; } else { sc.and.push(v); }
+    }
+  });
+  return out.filter(s => s.paragraph);
+}
+
+/** A criterion as one numbered line reads: "Vlasnik doda agenciju. Oba vide istu agenciju." */
+export function criterionText(c: Criterion): string {
+  return [c.given, c.when, c.then, ...c.and].filter(x => x).map(sentence).join(' ') || c.name;
+}
+
+/** The tasks of a story: tasks.md's group whose heading ends with "(<id>)". */
+export function storyTasks(tasksText: string, id: string): StoryTask[] {
+  const out: StoryTask[] = []; let on = false;
+  for (const l of tasksText.split('\n')) {
+    if (/^##\s/.test(l)) { on = !!id && new RegExp(`\\(${id}\\)\\s*$`).test(l); continue; }
+    const m = on && /^- \[([ xX])\]\s+(?:\d+(?:\.\d+)+\.?\s+)?(?:([A-Z][A-Z0-9]{1,5}-T-\d{2,})\s+)?(.*)$/.exec(l);
+    if (m) { out.push({ id: m[2] || '', text: m[3].trim(), done: m[1] !== ' ' }); }
+  }
+  return out;
+}
+
+/** A task's scenario references "(AGE-S-20, AGE-S-21)" as the story's criteria "(AC: 1, 2)". */
+export function taskWithAc(text: string, s: Story): string {
+  return text.replace(/\(((?:[A-Z][A-Z0-9]{1,5}-S-\d{2,})(?:,\s*[A-Z][A-Z0-9]{1,5}-S-\d{2,})*)\)/, (_m, ids: string) => {
+    const n = ids.split(/,\s*/).map(x => s.criteria.findIndex(c => c.id === x) + 1).filter(x => x > 0);
+    return n.length ? `(AC: ${n.join(', ')})` : `(${ids})`;
+  });
+}
+
+/** A story's dev notes: design.md's "## Stories" → "### <id> ...", the bullets under it. */
+export function devNotes(designText: string, id: string): string {
+  const parts = designText.split(/^## Stories\s*$/m);
+  if (parts.length < 2 || !id) { return ''; }
+  const m = new RegExp(`^### ${id}\\b.*\\n([\\s\\S]*?)(?=^### |^## |(?![\\s\\S]))`, 'm').exec(parts[1]);
+  return m ? m[1].trim() : '';
+}
+
+export interface ChangeFiles { dir: string; specs: string[]; tasks: string; design: string; brief: string }
+
+/** The stories of a change, in tasks.md's order (the stories it has no group for after, in spec order). */
+export function changeStories(f: ChangeFiles): Story[] {
+  const all = f.specs.flatMap(parseStories);
+  const tasks = read(f.tasks);
+  const pos = (s: Story) => { const i = tasks.search(new RegExp(`^##\\s.*\\(${s.id}\\)\\s*$`, 'm')); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+  return all.map((s, i) => ({ s, i })).sort((a, b) => pos(a.s) - pos(b.s) || a.i - b.i).map(x => x.s);
+}
+
+export function storyHeading(s: Story, n: number): string { return `Story ${n} – ${s.title}`; }
+/** The key of a story's page in the Read panel: in the change's folder, so its links (models.md) resolve there. */
+export function storyKey(dir: string, id: string): string { return path.join(dir, `#story-${id}`); }
+
+/** A story's page: title, meta, the paragraph, the criteria, its tasks and its dev notes. */
+export function storyPage(s: Story, n: number, f: ChangeFiles | null): string {
+  const L = [`# ${storyHeading(s, n)}`, '', [s.priority, s.id, s.sources ? `Sources: ${s.sources}` : ''].filter(x => x).join(' · '), '', s.paragraph, '', '## Acceptance criteria', ''];
+  s.criteria.forEach((c, i) => L.push(`${i + 1}. ${criterionText(c)}${c.id ? ` \`${c.id}\`` : ''}`));
+  if (f) {
+    const ts = storyTasks(read(f.tasks), s.id);
+    if (ts.length) { L.push('', '## Tasks', '', ...ts.map(t => `- [${t.done ? 'x' : ' '}] ${t.id ? t.id + ' ' : ''}${taskWithAc(t.text, s)}`)); }
+    const dn = devNotes(read(f.design), s.id);
+    if (dn) { L.push('', '## Dev notes', '', dn); }
+  }
+  return L.join('\n') + '\n';
+}
+
+/** The change's main page: the brief, then the stories, each linked to its page. */
+export function overviewPage(stories: Story[], f: ChangeFiles): string {
+  const brief = read(f.brief).replace(/^# .*\n+/, '');
+  const list = stories.map((s, i) => `${i + 1}. **[${s.title}](#${slug(`# ${storyHeading(s, i + 1)}`.slice(2))})** · ${s.priority} — ${s.paragraph.split(/(?<=[.!?])\s/)[0]}`);
+  return ['## Stories', '', ...list, '', brief.trim()].join('\n') + '\n';
+}
+
+/** The story rules (PM Conventions SP 18), as stories.py check: one entry per problem. */
+export function storyIssues(f: ChangeFiles): string[] {
+  const out: string[] = [];
+  const tasks = read(f.tasks), design = read(f.design);
+  for (const file of f.specs) {
+    const text = read(file);
+    for (const blk of text.split(/\n(?=### Requirement:)/).slice(1)) {
+      const head = blk.split('\n')[0].replace(/^### Requirement:\s*/, '');
+      const body = blk.split(/\n(?=#### )/)[0].split('\n').slice(1).filter(l => l.trim() && !l.startsWith('<!--'));
+      if (!body.some(l => l.startsWith('**Story**:'))) { out.push(`${head}: no "**Story**:" paragraph`); continue; }
+      if (body.some(l => !l.startsWith('**') && !/\bMUST\b|\bSHALL\b/.test(l))) { out.push(`${head}: text outside the story line`); }
+      if (!body.some(l => /\bMUST\b|\bSHALL\b/.test(l))) { out.push(`${head}: the normative line is missing`); }
+      if (!body.some(l => /^\*\*Priority\*\*: P[123]\b/.test(l))) { out.push(`${head}: "**Priority**: P1|P2|P3" is missing`); }
+      if (/^- \*\*[AE]\d+ – /m.test(blk) || /^\s+\d+\.\s/m.test(blk)) { out.push(`${head}: A1/E1 paths or numbered steps - a refusal is its own criterion`); }
+      const id = (ID.exec(head) || [])[1];
+      if (id && !new RegExp(`^##\\s.*\\(${id}\\)\\s*$`, 'm').test(tasks)) { out.push(`${head}: no task group "(${id})" in tasks.md`); }
+      if (id && !devNotes(design, id)) { out.push(`${head}: no dev notes "### ${id}" under "## Stories" in design.md`); }
+    }
+    if (/\bpri[čc](?:a|e|i|u|om|ama)\b/i.test(text)) { out.push(`${path.basename(path.dirname(file))}: "priča" - a story is a "korisnički zahtjev"`); }
+  }
+  return out;
+}

@@ -522,10 +522,17 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 - Read gets one tab per artifact in the schema's order; the details list each as `✓` or `○`.
 - A `models.md` artifact gets its own tab and export chapter; tables whose first column is *Change* / *Promjena* colour `+` `~` `-` rows, and the export draws a models diagram from ``### `Name` `` headings and `**Relations:**` / `**Veze:**` lines.
 - The schema's `language:` sets the export language (`hr`, `en`, `de`, `nl`).
-- An artifact of several files (Netmedia's `stories` schema: `stories.md` and `stories/*.md`) lists its files in
-  reading order - the overview first, then the pages by number - each under its title (*Story 4 – Upit i odluka
-  vlasnika*). In Read, the links between them stay in the panel: a link to a page or a scenario of the change opens
-  its tab at that heading; *← All stories* goes back.
+- An artifact of several files lists them in reading order (numbers as numbers), each under its title.
+- **Netmedia's `stories` schema** (the specs are the stories: a requirement with a `**Story**:` paragraph is a
+  story, its scenarios the acceptance criteria): the change lists its stories first (*Story 2 – Upit i odluka
+  vlasnika*, P1), then Tasks and Open questions, and the rest under **Technical** (Brief, Specs, Models, Research,
+  Design). Read opens on **Stories**: the brief with the story list, then every story's page - its paragraph, the
+  acceptance criteria numbered as sentences, its tasks from `tasks.md` (their scenario IDs as AC numbers) and its dev
+  notes from `design.md`. A click on a story opens Read at it. Scope shows a living spec of stories the same way.
+  Validate also checks the story rules and lists what is wrong in the LazySpec output.
+- In Read, links stay in the panel: another document of the change or a heading opens its tab at that heading.
+- In the formatted editor, **Ctrl+click** (Cmd+click) opens a link: the web in the browser, a document of the project
+  at the heading its anchor names, `#…` a heading of the same document.
 
 ### 16. Find a task, a requirement or a scenario
 

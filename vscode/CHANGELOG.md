@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.22.0
+
+- **The specs are the stories (Netmedia's `stories` schema, version 3):** a requirement with a `**Story**:` paragraph
+  is a story and its scenarios are the acceptance criteria. LazySpec puts the story page together from three files:
+  the paragraph and the criteria from the spec (numbered, as sentences: *"Vlasnik doda agenciju i dva korisnika. Oba
+  se prijave…"*), the tasks from `tasks.md`'s group `(<REQ-ID>)` (their scenario IDs shown as AC numbers) and the dev
+  notes from `design.md`'s `## Stories`. The normative line OpenSpec needs is not shown.
+- **The change's tree:** the stories first (*Story 2 – …*, priority and ID), then Tasks and Open questions;
+  Brief, Specs, Models, Research and Design under one collapsed **Technical** node. A click on a story opens Read at it.
+- **Read opens on Stories:** the brief with the story list (each linked to its page), then every story's page; the
+  other documents after, the technical ones last. **Scope:** a living spec of stories reads the same way.
+- **Validate** also checks the story rules (one paragraph, priority, the normative line, no A1/E1 paths, a task group
+  and dev notes per story, no *priča*) and lists what is wrong in the LazySpec output.
+- **Links in the formatted editor:** Ctrl+click (Cmd+click on macOS) opens a link - the web in the browser, a
+  document of the project in the formatted editor at the heading its anchor names, `#…` a heading of the same
+  document; hovering shows where it goes. A plain click still edits the link's text.
+- The PowerShell LazySpec shows the specs of a stories change as they are.
+
 ## 0.21.0
 
 - **The stories schema (Netmedia):** an artifact of several files - `stories.md` and `stories/*.md` - lists its
