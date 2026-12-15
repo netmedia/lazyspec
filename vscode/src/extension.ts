@@ -17,6 +17,8 @@ import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask }
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
 import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
+import { isStoryChange, storyFiles } from './links-stories';
+import { storyIssues, storyKey } from './stories';
 import { changedFiles, finishReview, initReview, setStaleCheck, onReviewBranch, prState, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
@@ -430,7 +432,7 @@ function targetOf(arg: unknown): { project: Project; change?: Change; spec?: Spe
   }
   const n = arg as Node;
   if ('kind' in n) {
-    if (n.kind === 'change' || n.kind === 'doc' || n.kind === 'cap' || n.kind === 'taskGroup' || n.kind === 'task' || n.kind === 'file') { return { project: n.project, change: n.change }; }
+    if (n.kind === 'change' || n.kind === 'doc' || n.kind === 'cap' || n.kind === 'taskGroup' || n.kind === 'task' || n.kind === 'file' || n.kind === 'story' || n.kind === 'technical') { return { project: n.project, change: n.change }; }
     if (n.kind === 'spec') { return { project: n.project, spec: n.spec }; }
     if (n.kind === 'group') { return { project: n.project, group: n.id }; }
     if (n.kind === 'req' || n.kind === 'scn' || n.kind === 'sec') { return n.owner.type === 'spec' ? { project: n.project, spec: n.owner } : { project: n.project, change: n.owner }; }
@@ -800,7 +802,7 @@ function reloadSoon() {
 function select(n: Node | undefined) {
   if (!n) { return; }
   let s: Selected = null;
-  if (n.kind === 'change' || n.kind === 'doc' || n.kind === 'cap' || n.kind === 'taskGroup' || n.kind === 'task' || n.kind === 'file') { s = { kind: 'change', project: n.project, change: n.change }; }
+  if (n.kind === 'change' || n.kind === 'doc' || n.kind === 'cap' || n.kind === 'taskGroup' || n.kind === 'task' || n.kind === 'file' || n.kind === 'story' || n.kind === 'technical') { s = { kind: 'change', project: n.project, change: n.change }; }
   else if (n.kind === 'req' || n.kind === 'scn' || n.kind === 'sec') { s = n.owner.type === 'spec' ? { kind: 'spec', project: n.project, spec: n.owner } : { kind: 'change', project: n.project, change: n.owner }; }
   else if (n.kind === 'spec') { s = { kind: 'spec', project: n.project, spec: n.spec }; }
   else if (n.kind === 'group') { s = { kind: 'group', project: n.project, id: n.id }; }
@@ -1011,7 +1013,21 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
   reg('lazyspec.initOpenSpec', initOpenSpec);
   reg('lazyspec.writeDoc', writeDoc);
-  reg('lazyspec.validate', async (arg?: { root?: string }) => { const p = await pickProject(arg); if (p) { runCli(p, ['validate', '--all', '--strict', '--no-interactive'], 'Validate'); } });
+  reg('lazyspec.validate', async (arg?: { root?: string }) => {
+    const p = await pickProject(arg);
+    if (!p) { return; }
+    runCli(p, ['validate', '--all', '--strict', '--no-interactive'], 'Validate');
+    // The story rules (Netmedia's stories schema, SP 18) on every active change written as stories.
+    const issues = p.changes.filter(c => !c.archived && isStoryChange(c)).flatMap(c => storyIssues(storyFiles(c)).map(x => `${c.name}: ${x}`));
+    if (issues.length) {
+      output.appendLine(`Stories (${issues.length}):`); issues.forEach(x => output.appendLine(`  ${x}`)); output.show(true);
+      void vscode.window.showWarningMessage(`Stories: ${issues.length} problem(s) - see the LazySpec output.`);
+    }
+  });
+  reg('lazyspec.readStory', (root: string, dir: string, id: string) => {
+    const p = projectOf(root); const c = p?.changes.find(x => x.dir === dir);
+    if (p && c) { ReadPanel.show({ kind: 'change', project: p, change: c }, readActions, { file: storyKey(c.dir, id), line: 0, anchor: '' }); }
+  });
   reg('lazyspec.archive', async (arg?: unknown) => {
     let t = targetOf(arg);
     if (!t?.change) { const p = await pickProject(); const c = p && await pickChange(p); if (p && c) { t = { project: p, change: c }; } }

@@ -7,9 +7,27 @@ import { Entry } from './model';
 import { mergeEdit } from './mdmerge';
 import { itemBlock, kindWord, newModifyChange, writeItemEdit } from './ops';
 import { ItemContext } from './items';
+import { anchorHeading } from './links';
+import * as fs from 'fs';
+import * as path from 'path';
+
+/** A link Ctrl/Cmd+clicked in the editor: the web in the browser; "#…" a heading of this document; another
+ *  document of the project in the formatted editor at the heading its anchor names; other files as VS Code opens
+ *  them. */
+export async function openLink(href: string, from: string, here?: (heading: string) => void) {
+  if (/^[a-z][a-z0-9+.-]+:/i.test(href)) { await vscode.env.openExternal(vscode.Uri.parse(href)); return; }
+  const [p, ...rest] = href.split('#');
+  const anchor = decodeURIComponent(rest.join('#'));
+  if (!p) { if (here && anchor) { here(anchorHeading(fs.readFileSync(from, 'utf8'), anchor)); } return; }
+  const file = path.resolve(path.dirname(from), decodeURIComponent(p));
+  if (!fs.existsSync(file)) { void vscode.window.showWarningMessage(`Not found: ${vscode.workspace.asRelativePath(file)}`); return; }
+  if (fs.statSync(file).isDirectory()) { await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(file)); return; }
+  if (file.toLowerCase().endsWith('.md')) { await FormattedEditorProvider.openAt(vscode.Uri.file(file), anchor ? anchorHeading(fs.readFileSync(file, 'utf8'), anchor) : ''); return; }
+  await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));
+}
 
 interface Button { id: string; label: string; title?: string; primary?: boolean }
-type Msg = { type: string; markdown?: string; id?: string };
+type Msg = { type: string; markdown?: string; id?: string; href?: string };
 
 /** The page: the editor's script and styles (out/webview), its bar of buttons; the Markdown comes by message. */
 function page(webview: vscode.Webview, ext: vscode.Uri, title: string): string {
@@ -87,6 +105,7 @@ export class FormattedEditorProvider implements vscode.CustomTextEditorProvider 
       else if (m.type === 'button' && m.id === 'source') { await vscode.commands.executeCommand('vscode.openWith', doc.uri, 'default'); }
       else if (m.type === 'button' && m.id === 'preview') { await vscode.commands.executeCommand('markdown.showPreview', doc.uri); }
       else if (m.type === 'button' && m.id === 'save') { await doc.save(); }
+      else if (m.type === 'link' && m.href) { await openLink(m.href, doc.uri.fsPath, heading => { void panel.webview.postMessage({ type: 'reveal', text: heading, nth: 0 }); }); }
     });
   }
 }
@@ -112,6 +131,7 @@ export function editItemFormatted(ext: vscode.Uri, ctx: ItemContext, e: Entry, v
     else if (m.type === 'ready') { before = now = m.markdown || ''; }
     else if (m.type === 'change') { now = m.markdown || ''; }
     else if (m.type === 'button' && m.id === 'cancel') { saved = true; panel.dispose(); }
+    else if (m.type === 'link' && m.href) { await openLink(m.href, e.path); }
     else if (m.type === 'button' && m.id === 'file') { saved = true; panel.dispose(); await vscode.commands.executeCommand('lazyspec.openBlock', e); }
     else if (m.type === 'button' && m.id === 'save') {
       const lines = mergeEdit(original, before, now).replace(/\s+$/, '').split('\n');

@@ -2,7 +2,8 @@
 
 import * as path from 'path';
 
-export interface Part { file: string; heading: string }
+/** A part: a file, or a page made from several (md: its Markdown; file: its key, in the folder its links start from). */
+export interface Part { file: string; heading: string; md?: string }
 export interface Tab { title: string; parts: Part[] }
 
 /** A heading's anchor as GitHub and VS Code write it: lower case, punctuation out, each space a hyphen. */
@@ -29,4 +30,14 @@ export function linkTarget(tabs: Tab[], from: string, href: string): LinkTarget 
   const t2 = tabs.findIndex(t => t.parts.some(x => inDir(x.file)));
   if (t2 >= 0) { return { kind: 'part', tab: t2, file: tabs[t2].parts.find(x => inDir(x.file))!.file, anchor: '' }; }
   return { kind: 'open', file };
+}
+
+/** The heading a link's anchor names in a Markdown text ("#scenario-age-s-01-…" → "Scenario: AGE-S-01 …"), '' none. */
+export function anchorHeading(text: string, anchor: string): string {
+  const flat = (s: string) => s.replace(/-+/g, '-');
+  for (const l of text.replace(/\r/g, '').split('\n')) {
+    const m = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(l);
+    if (m && flat(slug(m[1].replace(/[*_`]/g, ''))) === flat(anchor)) { return m[1]; }
+  }
+  return '';
 }

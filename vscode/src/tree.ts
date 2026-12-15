@@ -5,6 +5,8 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Capability, Change, Doc, Entry, fileTitle, idLabel, itemTitle, plainInline, Project, readText, Requirement, Spec, Task, TaskGroup } from './model';
+import { changeStories, Story, storyHeading } from './stories';
+import { isStoryChange, storyFiles } from './links-stories';
 
 export interface Section { title: string; line: number; level: number; children: Section[] }
 type Owner = Spec | Change;
@@ -22,7 +24,9 @@ export type Node =
   | { kind: 'spec'; project: Project; spec: Spec }
   | { kind: 'req'; project: Project; owner: Owner; cap: string; file: string; req: Requirement }
   | { kind: 'scn'; project: Project; owner: Owner; cap: string; file: string; req: string; name: string; line: number }
-  | { kind: 'sec'; project: Project; owner: Owner; file: string; section: Section };
+  | { kind: 'sec'; project: Project; owner: Owner; file: string; section: Section }
+  | { kind: 'story'; project: Project; change: Change; story: Story; n: number }
+  | { kind: 'technical'; project: Project; change: Change; docs: Doc[] };
 
 export interface Settings { grouped: boolean; showArchived: boolean; sort: 'name' | 'name-desc' | 'recent'; documents: 'formatted' | 'preview' | 'source' }
 export interface Hooks { stale(p: Project, c: Change): boolean; syncing(p: Project, c: Change): boolean }
@@ -180,6 +184,23 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         if (!d.isSpecs && d.files.length) { t.command = docCommand(d.files[0]); t.resourceUri = vscode.Uri.file(d.files[0]); t.contextValue = 'document'; }
         return t;
       }
+      case 'story': {
+        const s = n.story;
+        const t = new vscode.TreeItem(storyHeading(s, n.n), C.None);
+        t.description = [s.priority, s.id].filter(x => x).join(' · ');
+        t.iconPath = new vscode.ThemeIcon('book', new vscode.ThemeColor('lazyspec.accent'));
+        t.tooltip = new vscode.MarkdownString(`**${storyHeading(s, n.n)}**  \n${s.paragraph}  \n${s.criteria.length} acceptance criteria`);
+        t.command = { command: 'lazyspec.readStory', title: 'Read', arguments: [n.project.root, n.change.dir, s.id] };
+        t.id = `story:${n.change.dir}:${s.id || n.n}`;
+        return t;
+      }
+      case 'technical': {
+        const t = new vscode.TreeItem('Technical', C.Collapsed);
+        t.description = n.docs.map(d => d.isSpecs ? 'Specs' : d.title).join(', ');
+        t.iconPath = new vscode.ThemeIcon('tools', new vscode.ThemeColor('lazyspec.ink'));
+        t.id = `technical:${n.change.dir}`;
+        return t;
+      }
       case 'file': {
         const t = new vscode.TreeItem(n.label, parseSections(n.file).length ? C.Collapsed : C.None);
         t.iconPath = new vscode.ThemeIcon('note', new vscode.ThemeColor('lazyspec.ink'));
@@ -269,7 +290,17 @@ ${n.req}`;
   /** The children every kind of node shares (below a change, a spec). */
   protected detailChildren(n: Node): Node[] {
     switch (n.kind) {
-      case 'change': return n.change.docs.map(doc => ({ kind: 'doc', project: n.project, change: n.change, doc }) as Node);
+      case 'change': {
+        const { change, project } = n;
+        const doc = (d: Doc) => ({ kind: 'doc', project, change, doc: d }) as Node;
+        if (!isStoryChange(change)) { return change.docs.map(doc); }
+        // Stories: the stories first, then the tasks and the other documents; the technical ones under one node.
+        const tech = ['brief', 'proposal', 'models', 'research', 'design'];
+        const stories = changeStories(storyFiles(change)).map((story, i) => ({ kind: 'story', project, change, story, n: i + 1 }) as Node);
+        const technical = change.docs.filter(d => d.isSpecs || tech.includes(d.id));
+        return [...stories, ...change.docs.filter(d => !d.isSpecs && !tech.includes(d.id)).map(doc), ...(technical.length ? [{ kind: 'technical', project, change, docs: technical } as Node] : [])];
+      }
+      case 'technical': return n.docs.map(d => ({ kind: 'doc', project: n.project, change: n.change, doc: d }) as Node);
       case 'doc': {
         const { change, doc, project } = n;
         if (doc.isSpecs) { return change.caps.map(cap => ({ kind: 'cap', project, change, cap }) as Node); }

@@ -107,6 +107,23 @@ window.addEventListener('message', e => {
   if (m.type === 'load') { buttons = m.buttons || []; bar(m.note || ''); void load(m.markdown || ''); }
   if (m.type === 'get') { vscode.postMessage({ type: 'markdown', markdown: crepe ? crepe.getMarkdown() : '' }); }
 });
+// A link Ctrl/Cmd+clicked (as in VS Code's editor): opened - the web in the browser, a document of the project in
+// the formatted editor, "#…" a heading here. A plain click places the cursor to edit its text.
+document.addEventListener('click', e => {
+  const a = (e.target as Element | null)?.closest?.('.ProseMirror a[href]') as HTMLAnchorElement | null;
+  if (!a) { return; }
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) { e.stopPropagation(); vscode.postMessage({ type: 'link', href: a.getAttribute('href') || '' }); }
+}, true);
+// Its hint on hover.
+document.addEventListener('mouseover', e => {
+  const a = (e.target as Element | null)?.closest?.('.ProseMirror a[href]') as HTMLAnchorElement | null;
+  if (a && !a.title) { a.title = `${a.getAttribute('href')} - ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+click to open`; }
+});
+// The hand over a link while Ctrl/Cmd is down.
+const ctrl = (e: KeyboardEvent) => document.body.classList.toggle('lazyspec-ctrl', e.ctrlKey || e.metaKey);
+window.addEventListener('keydown', ctrl); window.addEventListener('keyup', ctrl);
+window.addEventListener('blur', () => document.body.classList.remove('lazyspec-ctrl'));
 // Ctrl+S / Cmd+S: Save, when the editor has one.
 window.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && buttons.some(b => b.id === 'save')) { e.preventDefault(); vscode.postMessage({ type: 'button', id: 'save' }); }
