@@ -119,7 +119,7 @@ export function lensChangeCount(changes: ChangeBand[], maxHeight: number, from: 
   const inline = new Set<number>();
   for (let i = firstFrom(changes, from - maxHeight); i < changes.length && changes[i].top < to; i++) {
     const change = changes[i];
-    if (change.withinChangedBlock || change.top + change.height <= from) continue;
+    if (change.withinChangedBlock || change.continued || change.top + change.height <= from) continue;
     if (change.inline === undefined) count++;
     else inline.add(change.inline);
   }

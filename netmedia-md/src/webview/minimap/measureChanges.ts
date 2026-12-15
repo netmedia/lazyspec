@@ -9,6 +9,8 @@ export interface ChangeBand extends Bounds {
   block?: 'full' | 'gutter';
   inline?: number;
   withinChangedBlock?: true;
+  /** Lower half of a gutter split red over green; the block is counted once. */
+  continued?: true;
 }
 
 interface ChangeGeometry {
@@ -22,6 +24,16 @@ const BLOCK_CHANGE = `${CHANGED_BLOCK}, ${FULL_BLOCK_CHANGE}`;
 const INLINE_CHANGE = '.md-change-inserted, .md-change-removed';
 
 const branchOf = (el: Element) => el.classList.contains('md-change-branch') ? { branch: true as const } : {};
+// Removed words carry the branch class on their wrapper; a branch block around a working edit does not count.
+const inlineBranch = (el: Element) => { const tagged = el.closest('.md-change-branch'); return !!tagged && !tagged.matches('.md-change-block'); };
+
+/** Gutter tones of a working changed block: red for removals, green for additions, red over green for both. */
+function gutterKinds(el: Element): ChangeKind[] {
+  const edits = Array.from(el.querySelectorAll(INLINE_CHANGE)).filter(mark => !inlineBranch(mark));
+  const removed = edits.some(mark => mark.classList.contains('md-change-removed'));
+  const added = edits.some(mark => mark.classList.contains('md-change-inserted'));
+  return removed && added ? ['removed', 'added'] : removed ? ['removed'] : added ? ['added'] : ['changed'];
+}
 
 /** Use visual fragments for wrapped inline edits, aligned to the containing line. */
 export function* measureChanges(
@@ -43,7 +55,12 @@ export function* measureChanges(
     const kind = el.classList.contains('md-change-deletion') ? 'removed' : el.dataset.kind;
     if (kind !== 'added' && kind !== 'removed' && kind !== 'changed' && kind !== 'moved') continue;
     const r = el.getBoundingClientRect();
-    if (c.inColumn(r)) add({ ...c.page(r), kind, block: kind === 'changed' ? 'gutter' : 'full', ...branchOf(el) });
+    if (!c.inColumn(r)) continue;
+    const bounds = c.page(r), branch = branchOf(el);
+    if (kind !== 'changed') { add({ ...bounds, kind, block: 'full', ...branch }); continue; }
+    const kinds = branch.branch ? ['changed' as const] : gutterKinds(el);
+    const part = bounds.height / kinds.length;
+    kinds.forEach((tone, i) => add({ ...bounds, top: bounds.top + i * part, height: part, kind: tone, block: 'gutter', ...branch, ...(i ? { continued: true as const } : {}) }));
   }
   const owners = new Map<Element, { bounds: Bounds; lineHeight: number }>();
   let inline = 0;
@@ -59,9 +76,7 @@ export function* measureChanges(
       owners.set(owner, line);
     }
     const kind = el.classList.contains('md-change-inserted') ? 'added' : 'removed';
-    // Removed words carry the branch class on their wrapper; a branch block around a working edit does not count.
-    const tagged = el.closest('.md-change-branch');
-    const branch = tagged && !tagged.matches('.md-change-block') ? { branch: true as const } : {};
+    const branch = inlineBranch(el) ? { branch: true as const } : {};
     for (const r of el.getClientRects()) {
       if (r.height <= 0 || (changed && !c.inColumn(r))) continue;
       const fragment = c.page(r);
