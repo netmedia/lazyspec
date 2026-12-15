@@ -16,6 +16,10 @@ import { targetOf } from './targets';
 import type { Target } from './targets';
 import { Controller } from './toolbar';
 
+interface NaturalSize { width: number; height: number }
+const naturalSizes = new Map<string, NaturalSize>();
+const MAX_NATURAL_SIZES = 512;
+
 class ImageNodeView implements NodeView {
   dom: HTMLElement;
   private box = el('span', 'md-img');
@@ -32,8 +36,23 @@ class ImageNodeView implements NodeView {
     this.handle.title = 'Drag to resize';
     this.box.append(this.img, this.handle);
     this.img.draggable = false;
+    this.img.setAttribute('loading', 'lazy');
+    this.img.setAttribute('decoding', 'async');
     this.img.addEventListener('error', () => this.showBroken());
-    this.img.addEventListener('load', () => this.hideBroken());
+    this.img.addEventListener('load', () => {
+      this.hideBroken();
+      const { naturalWidth, naturalHeight } = this.img;
+      const src = this.img.getAttribute('src');
+      if (src && src.length <= 2048 && naturalWidth && naturalHeight) {
+        naturalSizes.delete(src);
+        naturalSizes.set(src, { width: naturalWidth, height: naturalHeight });
+        if (naturalSizes.size > MAX_NATURAL_SIZES) {
+          const oldest = naturalSizes.keys().next().value;
+          if (oldest !== undefined) naturalSizes.delete(oldest);
+        }
+      }
+      this.renderDimensions();
+    });
     this.img.addEventListener('dblclick', (e) => {
       if (!this.view.editable) return;
       e.preventDefault();
@@ -47,7 +66,7 @@ class ImageNodeView implements NodeView {
   private render() {
     const t = this.t;
     const src = resolveSrc(t.src);
-    if (this.img.getAttribute('src') !== src) { this.hideBroken(); this.img.src = src; }
+    const changed = this.img.getAttribute('src') !== src;
     this.img.alt = t.alt;
     if (document.body.hasAttribute('data-md-illustration-captions')) {
       const caption = /\/illustrations\/[a-z0-9-]+\.svg$/i.test(t.src) ? t.alt : '';
@@ -55,11 +74,22 @@ class ImageNodeView implements NodeView {
       else this.box.removeAttribute('data-md-image-caption');
     }
     if (t.title) this.img.title = t.title; else this.img.removeAttribute('title');
-    for (const d of ['width', 'height'] as const) {
-      const v = safeDim(t[d]);
-      if (v) this.img.setAttribute(d, v); else this.img.removeAttribute(d);
-    }
+    this.renderDimensions(changed || !this.img.complete ? naturalSizes.get(src) : undefined);
     this.img.style.width = '';
+    if (changed) {
+      this.hideBroken();
+      this.img.src = src;
+    }
+  }
+
+  private renderDimensions(size?: NaturalSize) {
+    const width = safeDim(this.t.width);
+    const height = safeDim(this.t.height);
+    // Reserve the known size until the browser has intrinsic dimensions again.
+    const displayWidth = width ?? (size ? String(size.width) : null);
+    if (displayWidth) this.img.setAttribute('width', displayWidth); else this.img.removeAttribute('width');
+    if (height) this.img.setAttribute('height', height); else this.img.removeAttribute('height');
+    this.img.style.aspectRatio = size && !(width && height) ? `auto ${size.width} / ${size.height}` : '';
   }
 
   private select(e: MouseEvent) {

@@ -1,5 +1,10 @@
 /* The preview block UX used by mermaid diagrams. */
 
+/* The surface uses this length for its margin. Its artwork does not inherit it. */
+@property --diagram-preview-bleed {
+  syntax: "<length>"; inherits: false; initial-value: 0px;
+}
+
 /* Mermaid previews keep Source available while the drawing loads or needs repair. */
 .md-page .ProseMirror > :where(.md-preview-block) { margin-top: var(--flow-block); }
 .md-page .ProseMirror > :where(.md-preview-block) + * { margin-top: var(--flow-block); }
@@ -64,9 +69,8 @@
 @media (prefers-reduced-motion: reduce) {
   .md-preview-block > .md-preview-actions { transition: none; }
 }
-body:is([data-md-page-scrolling], :has(.md-outline:not(.md-outline-hidden)))
-  .md-page .md-mermaid-block:not(.md-preview-visual-mode, .editing, :has(> .md-preview-msg:not([hidden])))
-  > .md-preview-actions:not(:focus-within, :has(:popover-open)) {
+.md-page .md-mermaid-block:not(.md-preview-visual-mode, .editing, :has(> .md-preview-msg:not([hidden])))
+  > .md-preview-actions[data-md-preview-quiet]:not(:focus-within, :has(:popover-open)) {
   opacity: 0;
   pointer-events: none;
   transition: none;
@@ -110,22 +114,21 @@ body:is([data-md-page-scrolling], :has(.md-outline:not(.md-outline-hidden)))
 .md-page .md-mermaid-block > .md-preview-surface { margin-inline: var(--diagram-rail-shortfall); }
 body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-block {
   container-type: inline-size;
-  --diagram-frame-bleed: max(0px, calc(50vw - var(--md-minimap-room, 0px) / 2 - 50cqw - var(--page-gutter)));
-  --diagram-preview-bleed: 0px;
 }
-body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-landscape {
+body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-landscape > .md-preview-surface {
   --diagram-preview-bleed: max(0px, calc(50vw - var(--md-minimap-room, 0px) / 2 - 50cqw - max(var(--page-gutter), var(--outline-end-inset, 0px), var(--diagram-action-rail))));
 }
 body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-block > .md-preview-surface {
-  margin-inline: calc(var(--diagram-rail-shortfall) - var(--diagram-preview-bleed));
+  margin-inline: calc(var(--diagram-rail-shortfall) - var(--diagram-preview-bleed, 0px));
 }
 /* Use the pane's spare right margin for controls even when the diagram fits in the text column. */
 body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-block > .md-preview-actions:not([data-docked]) {
   margin-inline-end: min(0px, calc(max(var(--page-gutter), var(--outline-end-inset, 0px)) - (50vw - var(--md-minimap-room, 0px) / 2 - 50cqw)));
 }
 body:not(.md-diagrams-text) .md-page .ProseMirror > .md-mermaid-block.md-preview-visual-mode > .md-preview-surface {
+  --diagram-frame-bleed: max(0px, calc(50vw - var(--md-minimap-room, 0px) / 2 - 50cqw - var(--page-gutter)));
   margin-inline: calc(-1 * var(--diagram-frame-bleed));
-  --diagram-extra-room: max(0px, calc(var(--diagram-frame-bleed) - var(--diagram-preview-bleed) + var(--diagram-rail-shortfall)));
+  --diagram-extra-room: max(0px, calc(var(--diagram-frame-bleed) - var(--diagram-preview-bleed, 0px) + var(--diagram-rail-shortfall)));
 }
 .md-preview-stage {
   position: relative;

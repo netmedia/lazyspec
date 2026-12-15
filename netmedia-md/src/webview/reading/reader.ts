@@ -5,7 +5,7 @@ import { isReadingPosition } from '../../shared/readingPosition';
 import type { ReadingPosition } from '../../protocol';
 import { paragraphFocusEnabled, setViewportParagraph, setParagraphFocus, viewportParagraph } from '../blocks/paragraphFocus';
 import { post } from '../bridge';
-import { captureReadingPosition, revealReadingPosition, visibleBlockIndex } from './anchors';
+import { captureReadingPosition, observeVisibleParagraphs, revealReadingPosition, visibleBlockIndex } from './anchors';
 
 const VISIBLE_TOP = 56;
 const SAVE_DELAY = 220;
@@ -21,8 +21,9 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
   let restore: ReadingPosition | undefined;
   let back: ReadingPosition | undefined;
   let saved: ReadingPosition | undefined;
-  let pending: ReadingPosition | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let frame: number | undefined;
+  let followViewport = false;
   let keyboardScroll: number | undefined; // Keep a keyboard-selected paragraph when its own scroll event arrives.
 
   const applyPosition = (position: ReadingPosition) => revealReadingPosition(view, position);
@@ -35,15 +36,13 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
     clearTimeout(timer);
     timer = undefined;
     if (!ready || restore) return;
-    const position = pending;
-    pending = undefined;
+    const position = captureReadingPosition(view);
     if (!position || (saved?.block === position.block && saved.fingerprint === position.fingerprint && saved.offset === position.offset)) return;
     saved = position;
     post({ type: 'readingPosition', position });
   };
   const queueSave = () => {
     if (!ready || restore || document.hidden) return;
-    pending = captureReadingPosition(view);
     timer ??= setTimeout(save, SAVE_DELAY);
   };
   const visible = (p: Element) => {
@@ -61,9 +60,18 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
     }
     return null;
   };
+  const observe = () => observeVisibleParagraphs(dom, VISIBLE_TOP, () => {
+    if (followViewport) refreshParagraph();
+  });
+  let observer = paragraphFocusEnabled(editor) ? observe() : undefined;
   const refreshParagraph = () => {
     if (!paragraphFocusEnabled(editor) || document.hidden) return;
-    setViewportParagraph(editor, firstParagraph());
+    followViewport = true;
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined;
+      if (!followViewport || !paragraphFocusEnabled(editor) || document.hidden) return;
+      setViewportParagraph(editor, observer ? observer.first() : firstParagraph());
+    });
   };
   const syncChecklist = () => {
     dom.querySelectorAll<HTMLInputElement>('li[data-checked] > label > input[type="checkbox"]')
@@ -79,11 +87,12 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
       const next = paragraphs[i];
       const rect = next.getBoundingClientRect();
       if (!rect.height || (index < 0 && (direction === 1 ? rect.bottom <= VISIBLE_TOP : rect.top >= window.innerHeight))) continue;
-      setViewportParagraph(editor, next);
+      followViewport = false;
       if (rect.top < VISIBLE_TOP || rect.bottom > window.innerHeight) {
         window.scrollBy({ top: rect.top - VISIBLE_TOP, behavior: 'instant' });
       }
       keyboardScroll = window.scrollY;
+      setViewportParagraph(editor, next);
       return;
     }
   };
@@ -138,19 +147,28 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
   const setParagraph = (enabled: boolean) => {
     if (paragraphFocusEnabled(editor) === enabled) return;
     setParagraphFocus(editor, enabled);
-    if (!enabled) setViewportParagraph(editor, null);
+    if (enabled) observer = observe();
+    else {
+      observer?.disconnect();
+      observer = undefined;
+      followViewport = false;
+      setViewportParagraph(editor, null);
+    }
     refreshParagraph();
   };
 
   dom.addEventListener('md-reading-jump', () => { if (ready) back ??= captureReadingPosition(view); }, { signal });
   window.addEventListener('scroll', () => {
     queueSave();
-    if (window.scrollY !== keyboardScroll) refreshParagraph();
+    if (keyboardScroll === undefined || window.scrollY !== keyboardScroll) refreshParagraph();
     keyboardScroll = undefined;
   }, { signal, passive: true });
   window.addEventListener('resize', refreshParagraph, { signal });
   editor.on('selectionUpdate', () => {
-    if (!reading && editor.isFocused && paragraphFocusEnabled(editor)) setViewportParagraph(editor, undefined);
+    if (!reading && editor.isFocused && paragraphFocusEnabled(editor)) {
+      followViewport = false;
+      setViewportParagraph(editor, undefined);
+    }
   });
   window.addEventListener('pagehide', () => { if (timer !== undefined) save(); }, { signal });
   document.addEventListener('visibilitychange', () => {
@@ -173,7 +191,12 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
     event.preventDefault();
     event.stopPropagation();
   }, { signal });
-  editor.on('destroy', () => { clearTimeout(timer); events.abort(); });
+  editor.on('destroy', () => {
+    clearTimeout(timer);
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    observer?.disconnect();
+    events.abort();
+  });
 
   return {
     load(position: unknown) {

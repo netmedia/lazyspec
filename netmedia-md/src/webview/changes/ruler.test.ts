@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../markdown/schema';
 import { parse } from '../markdown/markdown';
+import { publishStripMapping } from '../minimap/stripMapping';
 import { computeChanges } from './diff';
 import { markerColour, markerGeometry, mountRuler, rangeExtent, separateMarkers } from './ruler';
 import { showChanges, TrackChanges } from './plugin';
@@ -53,7 +54,7 @@ describe('change ruler', () => {
     ]);
   });
 
-  it('mounts one tick per side of a change, even with separate word ranges', () => {
+  it('mounts one tick in the change kind’s colour, including word replacements', () => {
     const before = 'Old text and unchanged middle with old ending.\n\nStable.\n\nRemove me.\n\nAnchor.\n\nMove one.\n\nKeep two.\n\nKeep three.';
     const after = 'New text and unchanged middle with new ending.\n\nStable.\n\nAnchor.\n\nAdded.\n\nKeep two.\n\nKeep three.\n\nMove one.';
     const editor = new Editor({ element: document.createElement('div'), extensions: [...extensions(), TrackChanges], content: parse(after) });
@@ -66,17 +67,75 @@ describe('change ruler', () => {
       expect(counts).toEqual({ added: 1, removed: 1, changed: 1, moved: 1 });
       expect(changes[0].inserted).toHaveLength(2);
       const markers = Array.from(ruler.root.querySelectorAll<HTMLButtonElement>('.md-change-marker'));
-      expect(markers.map(marker => Number(marker.dataset.changeId))).toEqual([current, current, ...changes.slice(1).map(change => change.id)]);
-      expect(markers.slice(0, 2).map(marker => marker.dataset.tone)).toEqual(['removed', 'added']);
-      expect(markers.filter(marker => marker.getAttribute('aria-current') === 'true')).toEqual(markers.slice(0, 2));
-      for (const marker of markers.slice(0, 2)) {
-        expect(marker.getAttribute('aria-label')).toMatch(/\+\d+ \/ −\d+ characters/);
-        marker.click();
-      }
-      expect(select.mock.calls).toEqual([[current], [current]]);
+      expect(markers.map(marker => Number(marker.dataset.changeId))).toEqual(changes.map(change => change.id));
+      expect(markers.map(marker => marker.dataset.tone)).toEqual(changes.map(change => change.kind));
+      expect(markers.filter(marker => marker.getAttribute('aria-current') === 'true')).toEqual([markers[0]]);
+      expect(markers[0].getAttribute('aria-label')).toMatch(/\+\d+ \/ −\d+ characters/);
+      markers[0].click();
+      expect(select.mock.calls).toEqual([[current]]);
     } finally {
       ruler.root.remove();
       editor.destroy();
+    }
+  });
+
+  it('aligns overlapping changes with the painted block, refreshes on remeasure, and scrolls the track without measuring', async () => {
+    const element = document.createElement('div');
+    document.body.append(element);
+    const editor = new Editor({ element, extensions: [...extensions(), TrackChanges], content: parse('New text.') });
+    const change: Change = { id: 1, kind: 'changed', from: 0, to: editor.state.doc.content.size,
+      lines: { from: 1, to: 1 }, inserted: [{ from: 1, to: 4 }], removed: [{ at: 1, text: 'Old' }] };
+    showChanges(editor, [change], change.id, () => {});
+    const select = vi.fn();
+    const ruler = mountRuler(editor, [change, { ...change, id: 2 }], change.id, undefined, select);
+    const view = editor.view.dom;
+    const block = view.querySelector<HTMLElement>('.md-change-block')!;
+    const rect = vi.spyOn(block, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 400, 10));
+    vi.spyOn(view.querySelector<HTMLElement>('.md-change-removed')!, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(10, 120, 10, 20));
+    const coords = vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 10, right: 20, top: 120, bottom: 140 });
+    const scrollHeight = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(2000);
+    vi.spyOn(ruler.root, 'clientHeight', 'get').mockReturnValue(500);
+    const markers = Array.from(ruler.root.querySelectorAll<HTMLButtonElement>('.md-change-marker'));
+    const tops = () => markers.map(marker => marker.style.top);
+    try {
+      const projection = { scaleY: 0.1, pageHeight: 2000, dpr: 2 };
+      publishStripMapping(view, { projection, contentTop: 0 });
+      expect(tops()).toEqual(['9.5px', '9.5px']);
+      expect(markers.map(marker => marker.style.height)).toEqual(['2px', '2px']);
+      expect(markers.map(marker => marker.style.insetInlineStart)).toEqual(['0%', '50%']);
+      expect(coords).not.toHaveBeenCalled();
+      for (const marker of markers) marker.click();
+      expect(select.mock.calls).toEqual([[1], [2]]);
+
+      rect.mockReturnValue(new DOMRect(10, 140, 400, 20));
+      const remeasured = { ...projection };
+      publishStripMapping(view, { projection: remeasured, contentTop: 0 });
+      expect(tops()).toEqual(['14px', '14px']);
+
+      rect.mockClear();
+      publishStripMapping(view, { projection: remeasured, contentTop: 4 });
+      ruler.layoutThumb();
+      expect(tops()).toEqual(['14px', '14px']);
+      expect(markers[0].parentElement?.style.translate).toBe('0 -4px');
+      expect(rect).not.toHaveBeenCalled();
+      expect(scrollHeight).not.toHaveBeenCalled();
+
+      publishStripMapping(view, undefined);
+      expect(tops()).toEqual(['30px', '39px']);
+      expect(markers[0].style.height).toBe('8px');
+      expect(markers[0].parentElement?.style.translate).toBe('');
+
+      ruler.root.remove();
+      await Promise.resolve();
+      publishStripMapping(view, { projection, contentTop: 0 });
+      expect(rect).not.toHaveBeenCalled();
+    } finally {
+      publishStripMapping(view, undefined);
+      scrollHeight.mockRestore();
+      ruler.root.remove();
+      editor.destroy();
+      element.remove();
     }
   });
 });

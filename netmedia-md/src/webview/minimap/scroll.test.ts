@@ -1,3 +1,4 @@
+// Minimap scroll mapping tests for slider placement, jumping and tile selection.
 import { describe, expect, it } from 'vitest';
 import { scrollForPoint, scrollFromDrag, sliderLayout, visibleTiles, type ScrollState } from './scroll';
 
@@ -21,6 +22,11 @@ describe('minimap scroll mapping', () => {
     expect(scrollFromDrag(0, 900, top)).toBe(19000);
     expect(scrollFromDrag(0, 2000, top)).toBe(19000);
     expect(scrollFromDrag(5000, -9999, top)).toBe(0);
+  });
+
+  it('keeps fitted artwork and the lens region stationary with a minimum-height slider', () => {
+    const s = state({ scrollHeight: 20000, viewportHeight: 100, minimapHeight: 400, scale: 0.02, scrollTop: 19900 });
+    expect(sliderLayout(s)).toMatchObject({ sliderTop: 396, sliderHeight: 4, contentTop: 0 });
   });
 
   it('centres the viewport on a clicked track point', () => {

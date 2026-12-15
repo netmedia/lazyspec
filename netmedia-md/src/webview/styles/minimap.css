@@ -1,16 +1,32 @@
 /* Document minimap (webview/minimap): VS Code's minimap look and slider, at the right edge left of the change ruler. */
-body { --md-minimap-width: clamp(48px, 10vw, 120px); }
-body.md-minimap-on { --md-minimap-room: var(--md-minimap-width); padding-right: var(--md-minimap-room); }
-body.md-minimap-on:has(> .md-change-ruler) { --md-minimap-room: calc(var(--md-minimap-width) + 19px); }
+/* The lane is applied only to the boxes that use its size. */
+@property --md-minimap-room {
+  syntax: "<length>"; inherits: false; initial-value: 0px;
+}
+body {
+  --md-minimap-width: clamp(48px, 10vw, 120px);
+  --md-change-ruler-width: 19px;
+}
+body[data-md-minimap-room] { padding-right: var(--md-minimap-room); }
+[data-md-minimap-room="minimap"] { --md-minimap-room: var(--md-minimap-width); }
+[data-md-minimap-room="ruler"] { --md-minimap-room: calc(var(--md-minimap-width) + var(--md-change-ruler-width)); }
 .md-minimap {
   position: fixed; z-index: var(--z-minimap); inset: 0 0 0 auto; width: var(--md-minimap-width); overflow: hidden;
-  background: var(--vscode-minimap-background, transparent); cursor: default; touch-action: none; user-select: none;
+  cursor: default; touch-action: none; user-select: none;
+  background: var(--vscode-minimap-background, var(--paper));
+  box-shadow: -6px 0 6px -6px rgb(0 0 0 / .6);
 }
-body:has(> .md-change-ruler) .md-minimap { right: 19px; }
+.md-minimap-with-ruler { right: var(--md-change-ruler-width); }
 .md-minimap[hidden] { display: none; }
 .md-minimap-content { position: absolute; inset: 0 0 auto; will-change: transform; pointer-events: none; }
 .md-minimap-tile { position: absolute; left: 0; width: 100%; }
+.md-minimap-landmarks { position: absolute; inset: 0 auto auto 0; width: 100%; }
+.md-minimap-caret {
+  position: absolute; top: 0; right: 0; width: 4px; height: 2px;
+  background: var(--vscode-editorCursor-foreground, var(--fg));
+}
 .md-minimap-probe { position: absolute; width: 0; height: 0; overflow: hidden; }
+.md-minimap-heading-probe { position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; }
 .md-minimap-slider {
   position: absolute; top: 0; left: 0; right: 0; will-change: transform; opacity: 0; transition: opacity .1s linear;
   background: var(--vscode-minimapSlider-background, rgb(121 121 121 / .2));
@@ -19,9 +35,45 @@ body:has(> .md-change-ruler) .md-minimap { right: 19px; }
 .md-minimap-slider:hover { background: var(--vscode-minimapSlider-hoverBackground, rgb(100 100 100 / .35)); }
 .md-minimap-active .md-minimap-slider { background: var(--vscode-minimapSlider-activeBackground, rgb(191 191 191 / .2)); }
 body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-minimap-slider { outline: 1px solid var(--vscode-contrastBorder, currentColor); outline-offset: -1px; }
+/* Hover lens: the hovered part at a readable scale, in a panel left of the strip; the band marks that part on the strip. */
+.md-minimap-band {
+  position: absolute; top: 0; left: 2px; right: 2px; pointer-events: none; will-change: transform;
+  box-sizing: border-box; border: 1px solid var(--vscode-focusBorder, var(--accent)); border-radius: 3px;
+  background: color-mix(in srgb, var(--vscode-focusBorder, var(--accent)) 8%, transparent);
+}
+.md-minimap-lens {
+  position: fixed; top: 0; z-index: var(--z-minimap); pointer-events: none; will-change: transform;
+  overflow: hidden; border-radius: 8px;
+  display: grid; grid-template-columns: min-content; gap: 8px; padding: 10px 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--vscode-editorWidget-border, var(--md-minimap-lens-border, var(--border-strong)));
+  box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgb(0 0 0 / .45));
+}
+body.vscode-dark .md-minimap-lens { --md-minimap-lens-border: #454545; }
+.md-minimap-lens-header {
+  display: flex; justify-content: space-between; gap: 8px; min-width: 0; white-space: nowrap;
+  font: 11px/13px var(--sans); color: var(--vscode-descriptionForeground, var(--muted));
+}
+.md-minimap-lens-path { min-width: 0; overflow: hidden; }
+.md-minimap-lens-status { flex: none; max-width: 100%; overflow: hidden; }
+.md-minimap-lens-surface { position: relative; overflow: hidden; }
+.md-minimap-lens-canvas { display: block; }
+.md-minimap-lens-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+.md-minimap-lens-viewport {
+  position: absolute; inset: 0 0 auto; box-sizing: border-box; will-change: transform;
+  border: 1px solid var(--vscode-editorOverviewRuler-border, var(--border-strong));
+}
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-minimap-lens-viewport {
+  border-color: var(--vscode-contrastBorder, var(--fg));
+}
+.md-minimap-band[hidden], .md-minimap-lens[hidden] { display: none; }
 /* The fixed header and docked outline stop at the minimap. */
-body.md-minimap-on .md-top-row { right: var(--md-minimap-room); width: auto; }
-body.md-minimap-on .md-outline:not(.md-outline-pop) { right: calc(24px + var(--md-minimap-room)); }
-body.md-minimap-on .md-outline-pop { right: calc(12px + var(--md-minimap-room)); }
+.md-top-row[data-md-minimap-room] { right: var(--md-minimap-room); width: auto; }
+.md-outline:not(.md-outline-pop) { right: calc(24px + var(--md-minimap-room, 0px)); }
+.md-outline-pop { right: calc(12px + var(--md-minimap-room, 0px)); }
 @media (prefers-reduced-motion: reduce) { .md-minimap-slider { transition: none; } }
-@media print { .md-minimap { display: none !important; } body.md-minimap-on { padding-right: 0; --md-minimap-room: 0px; } }
+@media print {
+  .md-minimap, .md-minimap-lens { display: none !important; }
+  body[data-md-minimap-room] { padding-right: 0; }
+  [data-md-minimap-room="minimap"] { --md-minimap-room: 0px; }
+}

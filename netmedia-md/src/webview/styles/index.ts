@@ -25,8 +25,11 @@ import diagramFullSize from './diagramFullSize.css';
 import diagramOverlays from './diagramOverlays.css';
 import wishlist from './wishlist.css';
 import reading from './reading.css';
-import ghostNotes from './ghostNotes.css';
 import changes from './changes.css';
+import merge from './merge.css';
 import minimap from './minimap.css';
+import external from './external.css';
+import bookmarks from './bookmarks.css';
+import annotate from './annotate.css';
 
-export const css = [tokens, documentCss, lists, callouts, code, tables, blocks, menus, preview, images, outline, props, links, backlinks, actions, pathBar, details, diagramBar, diagramCanvas, diagramPanels, diagramModes, diagramFullSize, diagramOverlays, find, wishlist, reading, ghostNotes, changes, minimap].join('\n');
+export const css = [tokens, documentCss, lists, callouts, code, tables, blocks, menus, preview, images, outline, props, links, backlinks, actions, pathBar, details, diagramBar, diagramCanvas, diagramPanels, diagramModes, diagramFullSize, diagramOverlays, find, wishlist, reading, changes, merge, minimap, external, bookmarks, annotate].join('\n');

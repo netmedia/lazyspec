@@ -1,11 +1,57 @@
 // CONTRACT between extension host and webview. Both sides import only from here.
 // The VS Code TextDocument is the single source of truth; the webview never holds state the host can't rebuild.
 
+export type ReviewAction = 'accept' | 'reject';
+/** Half-open UTF-16 offsets in the LF-normalized base and current TextDocument. */
+export interface ReviewRange { baseFrom: number; baseTo: number; from: number; to: number }
+export interface ChangesReview {
+  type: 'changesReview';
+  action: ReviewAction;
+  baseId: number;
+  sourceHash: number;
+  ranges: ReviewRange[] | 'all';
+}
+
+export type MergeChoice = 'mine' | 'external' | 'both';
+export interface MergeCard { id: number; line: number; mine: string; external: string }
+export interface ResolveMerge { type: 'resolveMerge'; version: number; id: number; choice: MergeChoice }
+export type DiskChangeAction = 'merge' | 'compare' | 'keepMine' | 'close';
+export interface RespondToDiskChange {
+  type: 'respondToDiskChange';
+  action: DiskChangeAction;
+  notice: number;
+  baseVersion: number;
+}
+
+export function isDiskChangeResponse(input: unknown): input is RespondToDiskChange {
+  if (!input || typeof input !== 'object') return false;
+  const m = input as Partial<RespondToDiskChange>;
+  return m.type === 'respondToDiskChange' && Number.isSafeInteger(m.notice) && Number.isSafeInteger(m.baseVersion) &&
+    (m.action === 'merge' || m.action === 'compare' || m.action === 'keepMine' || m.action === 'close');
+}
+
+export function isResolveMerge(input: unknown): input is ResolveMerge {
+  if (!input || typeof input !== 'object') return false;
+  const m = input as Partial<ResolveMerge>;
+  return m.type === 'resolveMerge' && Number.isSafeInteger(m.version) && Number.isSafeInteger(m.id) &&
+    (m.choice === 'mine' || m.choice === 'external' || m.choice === 'both');
+}
+
 /** Host → webview */
 export type HostMessage =
+  | { type: 'annotationEdit'; action: 'edit' | 'setType' | 'reattach'; id?: string }
+  | { type: 'annotationShowResolved'; show: boolean }
+  | { type: 'bookmarksState'; revision: number; anchors: BookmarkAnchor[]; sourceHash?: number }
+  | { type: 'suggestionDiscarded'; id: string }
+  | { type: 'bookmarkCommand'; action: BookmarkCommand }
+  | { type: 'bookmarkJump'; id: string }
+  | { type: 'bookmarkDocumentVersion'; version: number }
+  | { type: 'diskChange'; notice: number; count: number }
+  | { type: 'diskMerge'; version: number; cards: MergeCard[]; merged?: boolean }
+  | { type: 'changesReviewAll'; action: ReviewAction }
   | { type: 'compareDocument'; original: string; modified: string; originalBase: string; modifiedBase: string; syncScroll: boolean; autoJump: boolean; canOpenDocument: boolean; originalLabel?: string; modifiedLabel?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] } }
   | { type: 'compareError'; message: string }
-  | { type: 'changesBase'; source: ChangesSource; label: string; text: string | null; error?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] }; sources: ChangesSourceOption[] }
+  | { type: 'changesBase'; source: ChangesSource; label: string; text: string | null; unavailable?: ChangesBaseUnavailable; error?: string; baseId?: number; blocked?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] }; sources: ChangesSourceOption[] }
   /** Source snapshot is needed when the visual projection normalizes the original Markdown. */
   | { type: 'blame'; source: string; lines: LineAuthor[] }
   | { type: 'changesState'; enabled: boolean }
@@ -17,14 +63,10 @@ export type HostMessage =
   /** Test-only host hook for exercising real Word View selections. */
   | { type: 'testSelectText'; from: number; to: number; viaShortcut?: boolean }
   /** Full document text. Sent on load and whenever the document changes from outside the webview. */
-  | { type: 'update'; markdown: string; version: number; readingPosition?: ReadingPosition }
+  | { type: 'update'; markdown: string; version: number; external?: true; diskMerge?: true; readingPosition?: ReadingPosition }
   | { type: 'editAccepted'; revision: number }
   | { type: 'draftStored'; requestId: number }
   | { type: 'revealSourceLine'; line: number }
-  | { type: 'ghostNotes'; available: boolean; hash: number; marks: GhostMark[] }
-  | { type: 'ghostNoteResult'; requestId: number; error?: string }
-  | { type: 'ghostNoteLink' }
-  | { type: 'revealGhostSelection'; from: number; to: number; hash: number; line: number }
   /** Reply to saveImage, including failures so pending insertions can be released. */
   | { type: 'imageSaved'; requestId: number; path?: string }
   /** Map from relative image src → webview-loadable URI (asWebviewUri). Sent with/after `update`. */
@@ -69,11 +111,10 @@ export type HostMessage =
   | { type: 'croatResult'; requestId: number; result?: CroatResult; error?: string; cancelled?: boolean }
   /** Reply to `croatLive`: one validated result per answered item (by `id`), or an `error`, or `cancelled`. */
   | { type: 'croatLiveResult'; requestId: number; results?: CroatLiveResult[]; error?: string; cancelled?: boolean };
-
 export type AiChat = 'claude-code' | 'copilot' | 'clipboard';
-
 export type ChangesSource = 'save' | 'staged' | 'head' | 'commit';
-
+/** Display state when there is no usable baseline, distinct from an empty baseline. */
+export interface ChangesBaseUnavailable { label: string; detail: string }
 export interface LineAuthor {
   /** 1-based line in the text described by this author. */
   line: number;
@@ -83,25 +124,21 @@ export interface LineAuthor {
   date: string;
   summary: string;
 }
-
 export interface ChangesSourceOption {
   source: ChangesSource;
   label: string;
   detail: string;
   commit?: string;
 }
-
 /** One block for live proofreading: `id` is the webview's hash of `text` (unique within a request). */
 export interface CroatLiveItem {
   id: string;
   text: string;
 }
-
 export interface CroatLiveResult {
   id: string;
   result: CroatResult;
 }
-
 /** One correction from croat. `start`/`end` are UTF-16 offsets into the text that was sent; `original` is that slice. */
 export interface CroatEdit {
   start: number;
@@ -112,7 +149,6 @@ export interface CroatEdit {
   /** croat's stable id of this finding (the same for the same finding in the same text); used to ignore it. */
   id?: string;
 }
-
 /** A non-standard form croat found (Serbian, Bosnian, Montenegrin, ekavian, Cyrillic). Informational: only `edits` change text. */
 export interface CroatVariant {
   word: string;
@@ -122,25 +158,116 @@ export interface CroatVariant {
   start?: number;
   end?: number;
 }
-
 /** What croat answered, validated by the host (edits sorted, non-overlapping, inside the text, `original` matching). */
 export interface CroatResult {
   edits: CroatEdit[];
   variants: CroatVariant[];
 }
-
 /** A file the link box can point at. */
 export interface LinkTarget extends PageRef {
   kind: 'page' | 'image' | 'file';
 }
-
 export type OfficeExport = 'docx' | 'googleDocs' | 'googleMarkdown';
 export type PageAction = 'copyPath' | 'copyRich' | 'copyMarkdown' | 'exportPdf' | 'find' | 'toggleReadingMode' | 'backToReadingPosition' | OfficeExport;
 
 /** A rendered block, with a fingerprint for relocations and an offset within the viewport. */
 export interface ReadingPosition { block: number; fingerprint: number; offset: number }
-export type ExportWarnings = { omittedImages?: number; diagramsAsSource?: number; reducedGraphics?: number };
 
+export const MAX_BOOKMARKS = 200;
+export const ANNOTATION_TYPES = ['bookmark', 'comment', 'todo', 'bug', 'question', 'draft', 'check', 'note', 'suggestion'] as const;
+export type AnnotationType = typeof ANNOTATION_TYPES[number];
+export function annotationCanResolve(type: unknown): boolean {
+  return type === 'comment' || type === 'todo' || type === 'bug' || type === 'question';
+}
+export interface AnnotationQuote { type: 'TextQuoteSelector'; exact: string; prefix: string; suffix: string }
+export interface AnnotationPosition { type: 'TextPositionSelector'; start: number; end: number }
+export interface AnnotationElement { kind: 'image' | 'diagram' | 'table' | 'cell' | 'code' | 'callout'; block: number; key: string }
+export const MAX_SUGGESTION_TEXT = 65_536;
+export interface SuggestionSpan { from: number; to: number }
+export interface Suggestion {
+  original: string; proposed: string; selector: AnnotationQuote; position?: SuggestionSpan;
+  author?: string; current?: SuggestionSpan; stale?: boolean;
+}
+export interface AnnotationReply { author: string; date: string; text: string }
+export interface BookmarkAnchor {
+  /** Missing only on legacy anchors. Persisted annotations always have a type. */
+  type?: AnnotationType;
+  name?: string;
+  section?: string;
+  note?: string;
+  status?: 'open' | 'resolved' | 'applied' | 'discarded';
+  suggestion?: Suggestion;
+  replies?: AnnotationReply[];
+  quote?: AnnotationQuote;
+  endQuote?: AnnotationQuote;
+  lineHint?: number; // Original one-based source line from an imported mark.
+  position?: AnnotationPosition;
+  element?: AnnotationElement;
+  targetNode?: 'paragraph' | 'heading' | 'listItem' | 'taskItem';
+  detached?: boolean;
+  unanchored?: boolean;
+  id: string;
+  index: number;
+  offset: number;
+  fingerprint: { block: number; before: number | null; after: number | null };
+  preview: string;
+}
+export type BookmarkCommand = 'toggle' | 'next' | 'previous' | 'list' | 'add' | 'rename' | 'setType' | 'suggest' | 'applySuggestions' | 'copyWithNotes';
+export interface BookmarkItem {
+  name?: string;
+  id: string;
+  index: number;
+  offset: number;
+  path: string;
+  preview: string;
+}
+export type BookmarkMessage =
+  | { type: 'suggestionSave'; id: string; revision: number; proposed: string; reason?: string; target?: SuggestionSpan & { original: string; sourceHash: number } }
+  | { type: 'suggestionAction'; action: 'preview' | 'apply' | 'discard' | 'undo'; id: string; revision: number; sourceHash?: number }
+  | { type: 'suggestionApplyAll'; sourceHash: number }
+  | { type: 'annotationPut'; anchor: BookmarkAnchor; revision: number }
+  | { type: 'annotationReply'; id: string; text: string }
+  | { type: 'bookmarkPut'; anchor: BookmarkAnchor }
+  | { type: 'bookmarkRemove'; id: string }
+  | { type: 'bookmarkRelocate'; revision: number; documentVersion: number; anchors: BookmarkAnchor[] }
+  | { type: 'bookmarkItems'; items: BookmarkItem[] };
+
+export function isBookmarkAnchor(input: unknown): input is BookmarkAnchor {
+  if (!input || typeof input !== 'object') return false;
+  const { id, index, offset, preview, fingerprint } = input as Partial<BookmarkAnchor>;
+  const uint = (value: unknown, max: number) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max;
+  const neighbour = (value: unknown) => value === null || uint(value, 0xffffffff);
+  const a = input as Partial<BookmarkAnchor>;
+  const short = (v: unknown, n: number) => typeof v === 'string' && v.length <= n;
+  const quote = (q?: AnnotationQuote) => q === undefined || (q?.type === 'TextQuoteSelector' &&
+    short(q.exact, 160) && !!q.exact && short(q.prefix, 64) && short(q.suffix, 64) &&
+    [...q.prefix].length <= 32 && [...q.suffix].length <= 32);
+  const span = (r?: SuggestionSpan) => r === undefined || (r && uint(r.from, Number.MAX_SAFE_INTEGER) &&
+    uint(r.to, Number.MAX_SAFE_INTEGER) && r.from <= r.to);
+  const s = a.suggestion;
+  const suggestion = a.type === 'suggestion' ? s && short(s.original, MAX_SUGGESTION_TEXT) && !!s.original &&
+    short(s.proposed, MAX_SUGGESTION_TEXT) && s.selector?.type === 'TextQuoteSelector' &&
+    s.selector.exact === s.original && short(s.selector.prefix, 64) && short(s.selector.suffix, 64) &&
+    span(s.position) && span(s.current) && (s.author === undefined || short(s.author, 512)) &&
+    (s.stale === undefined || typeof s.stale === 'boolean') && a.status !== 'resolved' : s === undefined &&
+    a.status !== 'applied' && a.status !== 'discarded';
+  return !!suggestion && (a.type === undefined || ANNOTATION_TYPES.includes(a.type)) && (a.name === undefined || short(a.name, 60)) &&
+    (a.targetNode === undefined || ['paragraph', 'heading', 'listItem', 'taskItem'].includes(a.targetNode)) &&
+    (a.section === undefined || short(a.section, 480)) && (a.note === undefined || short(a.note, 16384)) &&
+    (a.status === undefined || ['open', 'resolved', 'applied', 'discarded'].includes(a.status)) && quote(a.quote) && quote(a.endQuote) &&
+    (a.replies === undefined || (Array.isArray(a.replies) && a.replies.length <= 256 && a.replies.every(r =>
+      r && short(r.author, 512) && short(r.date, 64) && short(r.text, 16384)))) &&
+    (a.lineHint === undefined || a.lineHint > 0 && uint(a.lineHint, Number.MAX_SAFE_INTEGER)) &&
+    (a.detached === undefined || typeof a.detached === 'boolean') && (a.unanchored === undefined || typeof a.unanchored === 'boolean') &&
+    (a.position === undefined || (a.position?.type === 'TextPositionSelector' && uint(a.position.start, MAX_BYTES) &&
+      uint(a.position.end, MAX_BYTES) && a.position.end >= a.position.start)) &&
+    (a.element === undefined || (a.element && ['image','diagram','table','cell','code','callout'].includes(a.element.kind) &&
+      uint(a.element.block, MAX_BYTES) && short(a.element.key, 4096))) && typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id) &&
+    uint(index, MAX_BYTES) && uint(offset, MAX_BYTES) && typeof preview === 'string' && preview.length <= 160 &&
+    !!fingerprint && typeof fingerprint === 'object' && uint(fingerprint.block, 0xffffffff) &&
+    neighbour(fingerprint.before) && neighbour(fingerprint.after);
+}
+export type ExportWarnings = { omittedImages?: number; diagramsAsSource?: number; reducedGraphics?: number };
 /** What a link points at. `kind` decides the card: page/file (local), web (http/https), anchor (#slug), mail. */
 export interface LinkInfo {
   kind: 'page' | 'file' | 'web' | 'anchor' | 'mail';
@@ -156,7 +283,6 @@ export interface LinkInfo {
   /** Missing local target: closest markdown files by name (≤ 3). */
   suggestions?: PageRef[];
 }
-
 /** A markdown file that links to the current document. */
 export interface Backlink {
   title: string;
@@ -167,7 +293,6 @@ export interface Backlink {
   /** The text around the link, ≤ 160 chars. */
   snippet: string;
 }
-
 /** A markdown template from a `.templates/` folder. */
 export interface TemplateRef {
   title: string;
@@ -178,15 +303,12 @@ export interface TemplateRef {
   /** Frontmatter `description:` or the first line of text. */
   description: string;
 }
-
 /** Bundled reading fonts plus two free ones (the OS UI font, the editor's monospace font). */
 export type ReadingFont = 'atkinson' | 'lexend' | 'inter' | 'andika' | 'system' | 'editor';
-
 export const PAGE_WIDTH_PRESETS = ['narrow', 'normal', 'wide', 'full'] as const;
 type PageWidthPreset = typeof PAGE_WIDTH_PRESETS[number];
 export const DIAGRAM_STYLES = ['report', 'blueprint'] as const;
 export type DiagramStyle = typeof DIAGRAM_STYLES[number];
-
 /** Personal view preferences. Display only: none of them ever changes the saved markdown. */
 export interface ViewSettings {
   font: ReadingFont;
@@ -220,14 +342,12 @@ export interface ViewSettings {
   /** Seconds the pointer must rest before showing blame. */
   blameHoverDelay: number;
 }
-
 export const DEFAULT_SETTINGS: ViewSettings = {
   font: 'atkinson', codeFont: 'editor', textSize: 0, lineSpacing: 'comfortable', pageWidth: 'normal',
   readingMode: false, paragraphFocus: true,
   diagramWidth: 'expanded', diagramViewer: 'classic', diagramStyle: 'report', diagramMotion: 'authored', diagramEditor: 'tab', uiSize: 0, outline: 'auto', minimap: true, extraSpacing: false, spellcheck: true, colors: 'theme',
   codeColors: 'github', codeLineNumbers: false, codeWrap: false, blameHoverDelay: 4,
 };
-
 /** A pickable image file. `href` is relative to the current document (POSIX, URI-encoded, ready for `![](href)`). */
 export interface ImageRef {
   /** File name, e.g. "logo.png". */
@@ -240,7 +360,6 @@ export interface ImageRef {
   /** File size in bytes. */
   size: number;
 }
-
 /** A linkable markdown file. `href` is relative to the current document, POSIX, URI-encoded (ready for `[t](href)`). */
 export interface PageRef {
   /** File name without extension, e.g. "roadmap". */
@@ -274,18 +393,12 @@ export type WishlistAction =
   | { type: 'openWish'; id: string }
   | { type: 'openWishlistFolder' };
 
-export type GhostKind = 'todo' | 'bug' | 'question';
-export type GhostAction = 'resolve' | 'delete';
-export interface GhostMark { id: string; from: number; to: number; kind: GhostKind; note: string }
-export type GhostOperation =
-  | { type: 'addGhostNote'; requestId: number; id: string; from: number; to: number; hash: number; text: string; kind: GhostKind; note: string }
-  | { type: 'updateGhostNote'; requestId: number; id: string; note: string }
-  | { type: 'actOnGhostNote'; requestId: number; id: string; action: GhostAction };
-
 export type WebviewMessage =
+  | BookmarkMessage
+  | ResolveMerge
+  | RespondToDiskChange
+  | ChangesReview
   | WishlistAction
-  | GhostOperation
-  | { type: 'goToGhostSelection' }
   | { type: 'compareScroll'; enabled: boolean }
   | { type: 'changesOpenCommit'; commit: string }
   | { type: 'changesStatus'; current: number; total: number }

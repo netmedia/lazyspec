@@ -1,12 +1,19 @@
 // ProseMirror-only display decorations and their revision-scoped state.
 import { Extension, type Editor } from '@tiptap/core';
 import { type Node as PMNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { codeInsertMark, historyWidget, inContainer, movedGhost, removedBlock, removedImage, removedWord } from './widgets';
 import type { Change } from './types';
 
 export const changesKey = new PluginKey<DecorationSet>('mdChanges');
+type ChangeRange = Readonly<Pick<Change, 'from' | 'to' | 'kind' | 'detail'>>;
+const rangesKey = new PluginKey<readonly ChangeRange[]>('mdChangeRanges');
+
+/** Current display ranges, including changes with no inline decoration. */
+export function displayedChangeRanges(state: EditorState): readonly ChangeRange[] | undefined {
+  return rangesKey.getState(state);
+}
 
 export function changeDecorations(doc: PMNode, changes: Change[], currentBody = ''): DecorationSet {
   const decorations: Decoration[] = [];
@@ -56,7 +63,8 @@ export function changeDecorations(doc: PMNode, changes: Change[], currentBody = 
 
 export function showChanges(editor: Editor, changes: Change[], _current: number | undefined, _select: (id: number) => void, currentBody = ''): void {
   const set = changes.length ? changeDecorations(editor.state.doc, changes, currentBody) : DecorationSet.empty;
-  editor.view.dispatch(editor.state.tr.setMeta(changesKey, set).setMeta('addToHistory', false));
+  const ranges = changes.map(({ from, to, kind, detail }): ChangeRange => ({ from, to, kind, detail }));
+  editor.view.dispatch(editor.state.tr.setMeta(changesKey, set).setMeta(rangesKey, ranges).setMeta('addToHistory', false));
 }
 
 export const TrackChanges = Extension.create({
@@ -69,6 +77,19 @@ export const TrackChanges = Extension.create({
         apply: (tr, previous) => tr.getMeta(changesKey) ?? (tr.docChanged ? previous.map(tr.mapping, tr.doc) : previous),
       },
       props: { decorations: state => changesKey.getState(state) },
+    }), new Plugin<readonly ChangeRange[]>({
+      key: rangesKey,
+      state: {
+        init: () => [],
+        apply: (tr, previous) => tr.getMeta(rangesKey) ?? (tr.docChanged ? previous.map(change => {
+          if (change.from === change.to) {
+            const at = tr.mapping.map(change.from);
+            return { ...change, from: at, to: at };
+          }
+          const from = tr.mapping.map(change.from, 1);
+          return { ...change, from, to: Math.max(from, tr.mapping.map(change.to, -1)) };
+        }) : previous),
+      },
     })];
   },
 });

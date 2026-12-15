@@ -8,7 +8,7 @@ interface Run {
   readonly size: number;
 }
 
-export function ghostMapping(doc: PMNode, body: string, starts: readonly number[], prefixLength: number, crlf: boolean) {
+export function sourceMapping(doc: PMNode, body: string, starts: readonly (number | undefined)[], prefixLength: number, crlf: boolean) {
   const groups = new Map<number, { visual: number; text: string }[]>();
   doc.forEach((node, at, i) => {
     const start = starts[i];
@@ -82,13 +82,4 @@ export function ghostMapping(doc: PMNode, body: string, starts: readonly number[
       return { from: visualOffset(first, Math.max(from, offsetInSource(first.offset))), to: visualOffset(last, Math.min(to, offsetInSource(last.end))) };
     },
   };
-}
-
-/** Put the card after the last text block touched by the selection. */
-export function ghostNotePosition(doc: PMNode, from: number, to: number): number {
-  const end = doc.resolve(Math.max(from, to - 1));
-  for (let depth = end.depth; depth > 0; depth--) {
-    if (end.node(depth).isTextblock) return end.end(depth);
-  }
-  return to;
 }

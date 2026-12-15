@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, type HostMessage } from '../../protocol';
 import { onBlame, onHostMessage } from '../bridge';
 import { parse, splitFrontmatter } from '../markdown/markdown';
 import { setRefDefs } from '../markdown/nodes/links';
-import { ghostProjection } from '../sync';
+import { sourceProjection } from '../sync';
 import { blameBlocks, blockAt, blockAuthors, selectionAuthors, type BlameBlock, type BlockAuthors } from './blameBlocks';
 import { isTextRange, selectionTarget, type SelectionTarget } from './selectionRange';
 import { mountBlameTooltip, positionBlameTooltip } from './blameTooltip';
@@ -77,7 +77,7 @@ export function mountBlame(editor: Editor, closeChange?: () => boolean): () => v
     const { doc } = editor.state;
     blocks = [];
     if (message?.lines.length) {
-      const projection = ghostProjection();
+      const projection = sourceProjection();
       const markdown = editor.markdown;
       if (markdown && (message.source === projection.source ||
           (splitFrontmatter(message.source).frontmatter === splitFrontmatter(projection.source).frontmatter &&
@@ -92,7 +92,7 @@ export function mountBlame(editor: Editor, closeChange?: () => boolean): () => v
     map();
     const { doc, selection } = editor.state;
     if (isTextRange(selection) && message && blocks.length) {
-      selectedText ??= selectionTarget(doc, selection, blocks, message.source, ghostProjection());
+      selectedText ??= selectionTarget(doc, selection, blocks, message.source, sourceProjection());
       if (selectedText && (pos === undefined || pos >= selectedText.from && pos <= selectedText.to))
         return { block: selectedText, pos: pos ?? selectedText.anchor, selection: true };
       if (pos === undefined) return;

@@ -51,9 +51,11 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted 
 .md-change-marker {
   position: absolute; top: 0; inset-inline: 2px; height: 4px; padding: 0;
   border: none; border-radius: 1px; cursor: pointer;
+  --change-changed: var(--vscode-minimapGutter-modifiedBackground, var(--vscode-editorGutter-modifiedBackground, var(--accent)));
   --change-added: var(--vscode-gitDecoration-addedResourceForeground, var(--tip));
   --change-removed: var(--vscode-gitDecoration-deletedResourceForeground, var(--caution));
 }
+.md-change-marker[data-tone="changed"] { background: var(--change-changed); }
 .md-change-marker[data-tone="added"] { background: var(--change-added); }
 .md-change-marker[data-tone="removed"] { background: var(--change-removed); }
 .md-change-marker[data-tone="moved"] { background: var(--important); }
@@ -161,6 +163,9 @@ body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 
 .md-blame-commit { border-top: 1px solid var(--border); padding-top: 6px; }
 .md-blame-commit .md-change-button { justify-self: start; }
 @media print { .md-blame-annotation, .md-blame-card { display: none !important; } }
+
+.md-changes-base-status { min-width: 0; max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--ui-small)/1.4 var(--sans); color: var(--ui-muted); }
+.md-pathbar:has(+ .md-changes-base-status:not([hidden])) { flex: 0 1 auto; }
 
 /* The same selector in the document top row and read-only comparison toolbar. */
 .md-change-view-switch { display: inline-flex; margin-inline-start: auto; flex: none; border: 1px solid var(--border); border-radius: 5px; padding: 2px; gap: 2px; font: var(--ui-small)/1.2 var(--sans); }

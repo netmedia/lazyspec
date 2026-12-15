@@ -1,8 +1,8 @@
-// Ordered list that starts a new list where the delimiter changes (`1.` → `1)`), as CommonMark requires.
-import { OrderedList } from '@tiptap/extension-list';
+// Markdown list tokenizers: split changed ordered delimiters and bound the cost of task-list probes.
+import { OrderedList, TaskList } from '@tiptap/extension-list';
 
 /** CommonMark: changing the delimiter (`1.` → `1)`) starts a new list. Tiptap's tokenizer ignores that, so cut there. */
-const baseOrderedTokenizer = (OrderedList as any).config.markdownTokenizer;
+const baseOrderedTokenizer = OrderedList.config.markdownTokenizer!;
 function cutAtDelimiterChange(src: string): string {
   const first = /^( *)\d{1,9}([.)])[ \t]/.exec(src);
   if (!first) return src;
@@ -15,5 +15,17 @@ function cutAtDelimiterChange(src: string): string {
   return src;
 }
 export const OrderedListSplit = OrderedList.extend({
-  markdownTokenizer: { ...baseOrderedTokenizer, tokenize: (src: string, t: any, lx: any) => baseOrderedTokenizer.tokenize(cutAtDelimiterChange(src), t, lx) },
+  markdownTokenizer: { ...baseOrderedTokenizer, tokenize: (src, t, lx) => baseOrderedTokenizer.tokenize(cutAtDelimiterChange(src), t, lx) },
+});
+
+// The upstream tokenizer splits the entire remaining document into lines on every probe.
+// Only a task item (possibly following blank lines) can start a task list.
+const taskTokenizer = TaskList.config.markdownTokenizer!;
+export const MarkdownTaskList = TaskList.extend({
+  markdownTokenizer: {
+    ...taskTokenizer,
+    tokenize(src, tokens, lexer) {
+      if (/^\s*[-+*]\s+\[[ xX]\]\s+/.test(src)) return taskTokenizer.tokenize(src, tokens, lexer);
+    },
+  },
 });

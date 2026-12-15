@@ -2,7 +2,8 @@
 // is told about every change it did not cause (echo guard: externalVersion / applying) and its edits are diff-applied.
 import * as vscode from 'vscode';
 import { markExplicitText } from './explicitText';
-import { MAX_BYTES, VIEW_TYPE, type HostMessage, type PageAction, type WebviewMessage } from '../protocol';
+import { DiskMerge, diskComparison, replaceText } from './diskMerge';
+import { MAX_BYTES, VIEW_TYPE, isDiskChangeResponse, isResolveMerge, type HostMessage, type PageAction, type WebviewMessage } from '../protocol';
 import { backlinks } from './backlinks';
 import { html } from './html';
 import { rememberDraft } from './drafts';
@@ -22,10 +23,9 @@ import { key } from './workspace';
 import { readViewSettings, setUserViewPreference } from './settings';
 import { applyReadingMessage } from './viewPrefs';
 import { WishlistController, WISHLIST_SETTING } from './wishlist';
-import { ghostSourceHash } from '../shared/ghostSource';
-import { ghostNotes } from './ghostNotes';
 import { readingPositions } from './readingPositions';
-import { changesFor } from './changes';
+import { createBookmarks, isBookmarkMessage } from './bookmarks';
+import { changesFor, isReviewUpdate } from './changes';
 
 interface Entry {
   document: vscode.TextDocument;
@@ -40,15 +40,16 @@ interface Entry {
   ready?: boolean;
   fitAvailableWidth?: boolean;
   pendingReveal?: number;
-  pendingGhostSelection?: Extract<HostMessage, { type: 'revealGhostSelection' }>;
   pendingWishlist?: boolean;
   positions: ReturnType<typeof readingPositions>;
-  ghost: ReturnType<typeof ghostNotes>;
+  bookmarks: ReturnType<ReturnType<typeof createBookmarks>>;
+  compareDisk: (disk: string) => Promise<void>;
   handle: (m: WebviewMessage) => Promise<void>;
 }
 
 const entries = new Set<Entry>();
 let activeEntry: Entry | undefined;
+const diskStates = new WeakMap<vscode.TextDocument, DiskMerge>();
 const norm = (s: string) => s.replace(/\r\n/g, '\n');
 /** Every open Word view of `uri`, oldest first (test API). */
 export const entriesFor = (uri: vscode.Uri) => [...entries].filter((x) => key(x.document.uri) === key(uri));
@@ -68,7 +69,6 @@ export function broadcastSettings() {
 }
 
 const splitEditorsOpen = () => vscode.window.tabGroups.all.filter((group) => group.activeTab).length > 1;
-
 function sendPaneLayout(en: Entry, fitAvailableWidth: boolean) {
   if (en.fitAvailableWidth === fitAvailableWidth) return;
   en.fitAvailableWidth = fitAvailableWidth;
@@ -80,33 +80,24 @@ export function broadcastPaneLayout() {
   for (const en of entries) if (en.ready) sendPaneLayout(en, fitAvailableWidth);
 }
 
-/** Reveal a live source range without switching away from the Word view. */
-export function revealGhostSelection(uri: unknown, version: unknown, from: unknown, to: unknown): boolean {
-  if (!(uri instanceof vscode.Uri) || typeof from !== 'number' || typeof to !== 'number' ||
-      !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from >= to) return false;
-  const en = entriesFor(uri).find(entry => entry.panel.active) ?? entriesFor(uri).find(entry => entry.panel.visible);
-  if (!en || en.document.version !== version) return false;
-  const source = en.document.getText();
-  if (to > source.length) return false;
-  const message: Extract<HostMessage, { type: 'revealGhostSelection' }> = {
-    type: 'revealGhostSelection', from, to, hash: ghostSourceHash(source), line: en.document.positionAt(from).line,
-  };
-  if (en.ready) post(en, message);
-  else en.pendingGhostSelection = message;
-  return true;
+function resync(en: Entry) {
+  post(en, { type: 'update', markdown: en.document.getText(), version: en.document.version });
 }
-
 function post(en: Entry, m: HostMessage) {
   if (!entries.has(en)) return;
   en.posted?.push(m);
   // async replies (backlinks, link info…) can land after the tab closed: a disposed webview is not an error
   en.panel.webview.postMessage(m).then(undefined, () => {});
 }
-
+const documentWrites = new WeakMap<vscode.TextDocument, Promise<void>>();
+function queueWrite(doc: vscode.TextDocument, run: () => Promise<void>) {
+  const job = (documentWrites.get(doc) ?? Promise.resolve()).then(run);
+  documentWrites.set(doc, job.catch(() => {}));
+  return job;
+}
 function enqueue(en: Entry, message: WebviewMessage, docDir: vscode.Uri, wishlist: WishlistController): Promise<void> {
-  if (message.type !== 'edit' && message.type !== 'saveDocument' && message.type !== 'showSource' && message.type !== 'addGhostNote' &&
-      message.type !== 'updateGhostNote' && message.type !== 'actOnGhostNote') return handle(en, message, docDir, wishlist);
-  const job = en.writes.then(() => handle(en, message, docDir, wishlist));
+  if (message.type !== 'edit' && message.type !== 'resolveMerge' && message.type !== 'respondToDiskChange' && message.type !== 'saveDocument' && message.type !== 'showSource') return handle(en, message, docDir, wishlist);
+  const job = queueWrite(en.document, () => handle(en, message, docDir, wishlist));
   en.writes = job.catch(() => {});
   return job;
 }
@@ -129,7 +120,6 @@ async function openSourceEditor(document: vscode.TextDocument, line?: number) {
   const editor = await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
   if (typeof line === 'number') revealSourceLine(editor, line);
 }
-
 /** Return from the native source to the netmedia.md editor at the same part of the document. */
 export async function showWordAtSource(source: vscode.TextEditor) {
   await showWordAtLine(source.document.uri, source.viewColumn, source.visibleRanges[0]?.start.line ?? source.selection.active.line);
@@ -151,33 +141,44 @@ export async function showWordAtLine(
     await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE, opts.sameGroup ? { viewColumn, preserveFocus: opts.preserveFocus, preview: opts.preview } : viewColumn);
     en = find();
   }
-  if (!en) return;
-  if (line === undefined) return;
+  if (!en || line === undefined) return;
   if (en.ready) post(en, { type: 'revealSourceLine', line });
   else en.pendingReveal = line;
 }
-
 /** External document changes → `update` to every Word view of that document, except its own edit being applied. */
 export function onDocumentChange(e: vscode.TextDocumentChangeEvent) {
+  const state = diskStates.get(e.document);
   for (const en of entries) {
     if (e.document !== en.document || e.contentChanges.length === 0) continue;
     if (en.applying) continue; // this webview's own edit
     en.externalVersion = e.document.version;
-    post(en, { type: 'update', markdown: e.document.getText(), version: e.document.version });
+    const markdown = e.document.getText();
+    const diskMerge = state?.editing ? true : undefined;
+    const external = !diskMerge && e.reason === undefined && !isReviewUpdate(e.document, markdown) ? true : undefined;
+    post(en, { type: 'update', markdown, version: e.document.version, external, diskMerge });
   }
+  state?.changed(e.contentChanges);
 }
 
 export class WordViewProvider implements vscode.CustomTextEditorProvider {
   private readonly wishlist: WishlistController;
   private readonly positions: ReturnType<typeof readingPositions>;
+  private readonly attachBookmarks: ReturnType<typeof createBookmarks>;
+  private readonly compareDisk: ReturnType<typeof diskComparison>;
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly openLink: OpenLink) {
     this.positions = readingPositions(context.workspaceState);
+    this.attachBookmarks = createBookmarks(context);
+    this.compareDisk = diskComparison(context);
     this.wishlist = new WishlistController(context, (message) => {
       for (const en of entries) if (en.ready) post(en, message);
     });
   }
+  openAnnotationLink(uri: vscode.Uri) { return this.attachBookmarks.openReportLink(uri); }
 
+  bookmarkCommand(action: Parameters<Entry['bookmarks']['command']>[0]) {
+    return activeEntry?.bookmarks.command(action);
+  }
   async openWishlist(): Promise<void> {
     if (!vscode.workspace.isTrusted || vscode.env.remoteName) {
       void vscode.window.showInformationMessage('Wishlist is available in trusted local VS Code windows.');
@@ -194,7 +195,6 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
     if (activeEntry.ready) post(activeEntry, { type: 'openWishlist' });
     else activeEntry.pendingWishlist = true;
   }
-
   async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {
     const webview = panel.webview;
     const docDir = vscode.Uri.joinPath(document.uri, '..');
@@ -206,7 +206,6 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
         docDir,
       ],
     };
-
     if (Buffer.byteLength(document.getText()) > MAX_BYTES) {
       webview.html = `<!doctype html><html><body style="font-family:sans-serif;padding:2em">This file is larger than 1 MB, so the netmedia.md editor is disabled. Use "Open as Text".</body></html>`;
       void vscode.window.showInformationMessage('File is too large for the netmedia.md editor.', 'Open as Text').then((a) => {
@@ -214,21 +213,30 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
       });
       return;
     }
-
-    const ghost = ghostNotes(document, panel, (message) => post(en, message));
-    const en: Entry = { document, panel, ghost, posted: this.context.extensionMode === vscode.ExtensionMode.Test ? [] : undefined, externalVersion: document.version, applying: false, writes: Promise.resolve(), positions: this.positions,
+    const bookmarks = this.attachBookmarks(document, message => post(en, message), () => panel.active);
+    const en: Entry = { document, panel, bookmarks, posted: this.context.extensionMode === vscode.ExtensionMode.Test ? [] : undefined, externalVersion: document.version, applying: false, writes: Promise.resolve(), positions: this.positions,
+      compareDisk: disk => this.compareDisk(document, disk, panel.viewColumn),
       handle: m => m.type === 'openLink' ? en.writes.then(() => this.openLink(m.href, document.uri, docDir)) : enqueue(en, m, docDir, this.wishlist) };
     entries.add(en);
-    if (panel.active) activeEntry = en;
-    panel.onDidChangeViewState(() => {
-      if (panel.active) activeEntry = en;
-    });
+    if (!document.isUntitled && !diskStates.has(document)) {
+      diskStates.set(document, new DiskMerge(document, this.context.workspaceState, job => queueWrite(document, job), message => {
+        for (const view of entriesFor(document.uri)) if (view.ready) post(view, message);
+      }));
+    }
+    const activated = () => { if (panel.active) activeEntry = en; };
+    activated();
+    panel.onDidChangeViewState(activated);
     panel.onDidDispose(() => {
+      bookmarks.dispose();
       entries.delete(en);
+      if (!entriesFor(document.uri).length) {
+        diskStates.get(document)?.dispose();
+        diskStates.delete(document);
+      }
       if (activeEntry === en) activeEntry = undefined;
     });
     webview.onDidReceiveMessage((m: unknown) => {
-      if (webviewMessage(m)) void en.handle(m).catch(() => {
+      if (isResolveMerge(m) || isDiskChangeResponse(m) || isBookmarkMessage(m) || webviewMessage(m)) void en.handle(m).catch(() => {
         void vscode.window.showWarningMessage('netmedia.md could not complete that action.');
       });
     });
@@ -238,6 +246,7 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
 
 async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist: WishlistController): Promise<void> {
   const { document } = en;
+  if (isBookmarkMessage(m)) return en.bookmarks.receive(m);
   if (m.type.startsWith('changes')) return changesFor(document, en.panel, message => post(en, message)).handle(m);
   switch (m.type) {
     case 'ready': {
@@ -253,6 +262,8 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
       const readingPosition = en.pendingReveal === undefined ? en.positions.get(key(document.uri)) : undefined;
       post(en, { type: 'update', markdown: document.getText(), version: document.version, readingPosition });
       en.ready = true;
+      en.bookmarks.start();
+      diskStates.get(document)?.publish(message => post(en, message));
       changesFor(document, en.panel, message => post(en, message)).configure();
       if (en.pendingWishlist) {
         en.pendingWishlist = false;
@@ -262,11 +273,6 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
         post(en, { type: 'revealSourceLine', line: en.pendingReveal });
         en.pendingReveal = undefined;
       }
-      if (en.pendingGhostSelection) {
-        post(en, en.pendingGhostSelection);
-        en.pendingGhostSelection = undefined;
-      }
-      void en.ghost.start().catch(() => undefined);
       return;
     }
     case 'recoverDraft':
@@ -290,49 +296,35 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
     case 'openWishlistFolder':
       if (en.panel.active) await wishlist.handle(m);
       return;
+    case 'respondToDiskChange':
+      return diskStates.get(document)?.respond(m, en.compareDisk,
+        () => entries.has(en) && (m.action === 'compare' || m.baseVersion >= en.externalVersion));
+    case 'resolveMerge': return diskStates.get(document)?.resolve(m);
     case 'edit': {
       const accepted = () => {
         if (m.revision !== undefined) post(en, { type: 'editAccepted', revision: m.revision });
+        en.bookmarks.documentAccepted();
       };
-      const resync = () => post(en, { type: 'update', markdown: document.getText(), version: document.version });
       if (typeof m.baseVersion !== 'number' || m.baseVersion < en.externalVersion || m.baseVersion > document.version) {
         if (m.revision !== undefined) await rememberDraft(document.uri, m.markdown);
-        return resync();
+        return resync(en);
       }
       const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
       const next = norm(m.markdown).replace(/\n/g, eol);
       const old = document.getText();
       if (next === old) return accepted();
-      let a = 0;
-      const max = Math.min(old.length, next.length);
-      while (a < max && old.charCodeAt(a) === next.charCodeAt(a)) a++;
-      let b = 0;
-      while (b < max - a && old.charCodeAt(old.length - 1 - b) === next.charCodeAt(next.length - 1 - b)) b++;
-      const edit = new vscode.WorkspaceEdit();
-      edit.replace(document.uri, new vscode.Range(document.positionAt(a), document.positionAt(old.length - b)), next.slice(a, next.length - b));
       en.applying = true;
       let ok = false;
-      try {
-        ok = await vscode.workspace.applyEdit(edit);
-      } catch {
-        // The recovery below also covers a failed edit after a file becomes unavailable.
-      } finally {
-        en.applying = false;
-      }
+      try { ok = await replaceText(document, old, next); }
+      catch { /* Recover the draft below if the resource has become unavailable. */ }
+      finally { en.applying = false; }
       if (!ok) {
         await rememberDraft(document.uri, m.markdown);
-        resync();
+        resync(en);
       } else accepted();
       return;
     }
-    case 'goToGhostSelection':
-      return en.ghost.goToSelection();
-    case 'addGhostNote':
-    case 'updateGhostNote':
-    case 'actOnGhostNote':
-      return en.ghost.perform(m);
-    case 'showSource':
-      return openSourceEditor(document, m.line ?? en.sourceLine);
+    case 'showSource': return openSourceEditor(document, m.line ?? en.sourceLine);
     case 'openDiagramTab':
       await en.writes;
       return openDiagramTab(document, m.index, m.text);
@@ -345,9 +337,7 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
       if (typeof m.line !== 'number') return;
       en.sourceLine = m.line;
       if (!en.panel.active) return;
-      for (const ed of vscode.window.visibleTextEditors) {
-        if (ed.document === document) revealSourceLine(ed, m.line);
-      }
+      for (const ed of vscode.window.visibleTextEditors) if (ed.document === document) revealSourceLine(ed, m.line);
       return;
     }
     case 'listLinkTargets':
@@ -372,10 +362,8 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
     case 'copyPath':
       post(en, { type: 'pathCopied', requestId: m.requestId, ...await copyDocPath(document.uri) });
       return;
-    case 'copyHeadingLink':
-      return copyHeadingLink(String(m.slug ?? ''), document);
-    case 'exportPdf':
-      return exportPdf(m.html, m.title, document, m.warnings);
+    case 'copyHeadingLink': return copyHeadingLink(String(m.slug ?? ''), document);
+    case 'exportPdf': return exportPdf(m.html, m.title, document, m.warnings);
     case 'savePageExport':
       if (m.kind !== 'docx' && m.kind !== 'googleDocs' && m.kind !== 'googleMarkdown') return;
       if (m.kind === 'googleMarkdown') await en.writes;

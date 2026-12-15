@@ -11,6 +11,8 @@ import { Popup, closeOnOutside, el } from '../menus/popup';
 import type { PopItem } from '../menus/popup';
 import { turnIntoItems } from '../menus/turnInto';
 import { blockFragment, copyItems, headingLinkItems } from '../pageActions';
+import { blockTag } from '../annotate/blockTag';
+import { toggleBookmark } from '../bookmarks/bookmarks';
 import { openMermaidViewer, renderedDiagram } from '../preview/mermaidViewer';
 
 const GRACE_MS = 300;
@@ -93,6 +95,7 @@ class HandleView {
   private menu?: Popup;
   private raf = 0;
   private drag: BlockDrag;
+  private tag?: ReturnType<typeof blockTag>;
 
   constructor(private view: EditorView, private editor: Editor) {
     this.drag = new BlockDrag(view);
@@ -107,6 +110,10 @@ class HandleView {
     this.grip.setAttribute('aria-haspopup', 'menu');
     this.grip.draggable = true;
     for (let i = 0; i < 6; i++) this.grip.append(el('span', 'md-dot'));
+    if (document.getElementById('editor')?.dataset.mode === 'edit') {
+      this.tag = blockTag(editor, b => toggleBookmark(editor, { from: b.pos, to: b.pos, node: true }));
+      this.root.append(this.tag.button);
+    }
     this.root.append(this.plus, this.grip);
     this.root.hidden = true;
     document.body.append(this.root);
@@ -154,7 +161,7 @@ class HandleView {
 
   private track(x: number, y: number, target: Node) {
     if (this.menu || this.root.classList.contains('dragging') || this.root.contains(document.activeElement)) return;
-    if (this.root.contains(target)) { clearTimeout(this.hideTimer); return; }
+    if (this.root.contains(target) || this.tag?.contains(target)) { clearTimeout(this.hideTimer); return; }
     if (!this.editor.isEditable || slashPopupOpen()) { this.hide(); return; }
     if (target instanceof Element && target.closest('.md-tbl-ui, .md-tbl-menu, table')) { this.hide(); return; }
     // A visual diagram editor spans the page width: its own toolbar sits where the grip would be.
@@ -187,18 +194,25 @@ class HandleView {
     const empty = emptyParagraph(b);
     this.plus.hidden = !empty && !this.inlineInsert;
     this.grip.hidden = empty;
-    const { offsetWidth: width, offsetHeight: height } = this.root;
     const table = b.node.type.name === 'table';
     const gutter = this.inlineInsert ? 4 : 10;
-    const left = base - width - gutter - (table ? 24 : 0);
+    const edge = base - (table ? 24 : 0);
+    const compact = !!this.tag && edge < (this.inlineInsert ? 84 : 60);
+    this.root.classList.toggle('md-handle-compact', compact);
+    if (this.tag) this.tag.button.hidden = forMenu;
+    const { offsetWidth: width, offsetHeight: height } = this.root;
+    const left = edge - width - (compact ? 2 : gutter);
     if (table && left < 2) {
       this.root.hidden = true;
+      this.tag?.hide();
       if (!forMenu) this.hide();
       return;
     }
     const top = mid - height / 2;
     this.root.style.left = `${Math.max(2, left) + window.scrollX}px`;
     this.root.style.top = `${top + window.scrollY}px`;
+    if (forMenu) this.tag?.hide();
+    else this.tag?.place(b, Math.max(2, left), mid);
   }
 
   private scheduleHide() {
@@ -211,6 +225,7 @@ class HandleView {
     if (this.menu || this.root.classList.contains('dragging')) return;
     clearTimeout(this.hideTimer);
     this.root.hidden = true;
+    this.tag?.hide();
     this.block = null;
     this.diagram = null;
   }
@@ -338,6 +353,7 @@ class HandleView {
 
   destroy() {
     this.drag.destroy();
+    this.tag?.destroy();
     this.menu?.close();
     window.removeEventListener('mousemove', this.onMove);
     document.removeEventListener('mouseleave', this.onLeave);

@@ -1,3 +1,4 @@
+// Browser harness for diagram journeys, including a renderer download held until the cold-tab test releases it.
 import type { WebviewMessage } from '../../src/protocol.ts';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -52,17 +53,15 @@ export async function withPage(browser: Browser, { width = 1380, theme = 'light'
         },
       });
     });
-    if (cold) await page.addInitScript(() => {
-      const append = HTMLHeadElement.prototype.append;
-      HTMLHeadElement.prototype.append = function (...nodes) {
-        if (nodes.some(node => node instanceof HTMLScriptElement && node.src.endsWith('/mermaid.js'))) {
-          Object.assign(window, { releaseDiagramRenderer: () => append.apply(this, nodes) });
-        } else append.apply(this, nodes);
-      };
-    });
+    if (cold) {
+      let release!: () => void;
+      const download = new Promise<void>(resolve => { release = resolve; });
+      await page.exposeFunction('releaseDiagramRenderer', release);
+      await page.route('**/mermaid.js', async route => { await download; await route.continue(); });
+    }
     const url = pathToFileURL(join(extension, 'src/webview/dev.html'));
     url.search = new URLSearchParams({ clean: '', theme, ...(diagram ? { diagram: '' } : {}) }).toString();
-    await page.goto(url.href);
+    await page.goto(url.href, { waitUntil: cold ? 'domcontentloaded' : 'load' });
     await page.locator('.ProseMirror h1').first().waitFor();
     await run(page);
     assert.deepEqual(errors, [], 'No uncaught webview errors');

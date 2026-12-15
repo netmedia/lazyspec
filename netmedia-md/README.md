@@ -10,6 +10,7 @@ Write specs, runbooks, and project notes as formatted documents in VS Code. Edit
 - **Reference a file in chat.** Click **Copy Relative Markdown Path** in the editor title bar to copy a path such as `docs/spec.md` from the file’s workspace folder.
 - **Navigate long documents.** Use Cmd+F on macOS or Ctrl+F on Windows and Linux to find text in the visual editor. Enter and Shift+Enter move between matches. The Outline highlights your current section and jumps to headings.
 - **Review revisions.** Compare jumps to the first rendered difference by default. Use the up and down arrows beside the change count, or open the native source diff. To start at the top, disable `mdEditor.compare.autoJumpToFirstChange`.
+- **Accept or reject changes in Word View.** Open a change card. **Accept** stages that hunk from the open document, including unsaved edits. Review then uses **Staged** (the Git index), so the accepted hunk disappears. When a file has no comparison base, Word View shows its Git state beside the path and leaves the document unmarked. **Reject** restores the selected base text, including when comparing with the last save. The Command Palette has **Accept All Changes** and **Reject All Changes** for the current document. One Undo reverses a rejection, including Reject All.
 - **Export and share.** Use **Export** in the editor title bar to save a Word document, print to PDF, or prepare a formatted or Markdown copy for Google Workspace. Formatted exports warn about missing assets, Mermaid source fallbacks, and graphics that need substantial scaling. Upload the copy using your browser’s Google sign-in.
 - **Read comfortably.** Standard and Narrow adapt to your reading font and text size. Wide and Full make room for tables and diagrams. Document colours follow your active VS Code theme, including high contrast.
 - **Keep your place.** Paragraph Focus highlights text as you scroll, as soon as Visual Markdown opens. Toggle **Reading Mode** with **Cmd+Alt+R** on macOS or **Ctrl+Alt+R** on Windows and Linux to read without editing and move the highlight with ↑/↓. Use **Back to reading position** after a Find, Outline, or in-page link jump. Visual Markdown restores your scroll position when you reopen the file.
@@ -27,6 +28,114 @@ Click a link in Visual Markdown or VS Code’s built-in Markdown preview to open
 
 Web links open in the browser, and app links open their registered handlers. Weblens links open Weblens when installed. Other app schemes ask for permission. **Allow** applies to the current VS Code window and **Always** remembers the choice.
 
+## Annotations
+
+Select text and click the gutter lightbulb or press **⌘.** (**Ctrl+.** on Windows and Linux). Use the arrow keys and Enter or the numbers shown in the menu to choose an action. Hover beside a block and click its bookmark tag to bookmark the whole block. Click an existing glyph to open its annotation.
+
+**netmedia.md: Add Annotation…** also works at the caret and includes Draft and Check. Names are optional (up to 60 characters), and notes can span several lines. **Toggle Bookmark** and `/bookmark` add or remove a plain bookmark.
+
+| Action | macOS | Windows / Linux |
+| --- | --- | --- |
+| Add Annotation… | ⇧⌥⌘K | Ctrl+Shift+Alt+K |
+| Toggle Bookmark | ⌥⌘K | Ctrl+Alt+K |
+| Next Annotation | ⌥⌘L | Ctrl+Alt+L |
+| Previous Annotation | ⌥⌘J | Ctrl+Alt+J |
+
+Click a gutter glyph to edit the name, type, or note, jump to the next annotation, or remove it. Comments support replies. Comments, todos, bugs, and questions can be resolved and reopened. **List Annotations** searches the current file by name, section, or preview. Next and Previous wrap around. **Clear Annotations in File** removes the file’s annotations other than suggestions.
+
+Select **netmedia.md** in the Activity Bar to open **Annotations** and browse by type or file. The badge shows the number of open annotations in the workspace. You can drag the view to the Secondary Side Bar. The view toolbar filters by type, shows or hides resolved annotations, collapses groups, and refreshes the list. Right-click an annotation to rename it, change its type, remove it, or choose **Reveal Annotation File** to open its Markdown sidecar in the text editor. Right-click a comment, todo, bug, or question to resolve or reopen it.
+
+The minimap strip, hover lens, and change ruler use the same type colours as the gutter. Bookmarks use the theme accent, comments are yellow, todos orange, bugs red, questions use a muted `?`, drafts purple, checks blue, notes grey, and suggestions use the theme’s green. Resolved annotations are hidden from these markers until you choose **Show Resolved Annotations**.
+
+Annotations travel with the selected text or element as you edit. The editor uses a position hint, a short quotation and its surrounding text, or an element key such as an image source. It displays the result as an overlay. Saving or copying the document preserves the underlying Markdown. For selector terminology, see the [W3C Web Annotation Data Model](https://www.w3.org/TR/annotation-model/#selectors).
+
+**Search Annotations** in the sidebar searches the current project by name, note, or quote. Right-click a Markdown file or folder in Explorer and choose **Open Annotation Report** for an untitled Markdown report grouped by source file. Each entry includes its status, note, quoted anchor, whether the anchor is currently attached, and a jump link. The sidebar’s report action covers the current project. If an import adds more than 200 annotations to a file, search and report links can jump to the additional annotations.
+
+### Moving from Netmedia TODO
+
+When you open a workspace, netmedia.md imports TODO, Bug, and Question notes on `.md` and `.markdown` files. It reads `.todo/todo.md`, `.todo/bug.md`, and `.todo/question.md`, older per-note files under `.todo/` or `.todo.netmedia/`, and Netmedia TODO’s private `review-marks` store. Imports preserve note text and checkbox status and use the quote and line hint to locate the anchor. Notes on code and other non-Markdown files are skipped. The import summary reports skipped notes and files in a notification and in the **netmedia.md Annotations** output channel.
+
+Run **netmedia.md: Import Netmedia TODO Notes** from the Command Palette to scan the current project again. The project’s `imported.json` records imports, so re-running keeps existing annotation edits and does not restore deleted annotations. The original TODO files stay in place. Once the import summary covers the notes you need, you can uninstall Netmedia TODO.
+
+### Personal annotation files
+
+Each workspace folder has its own directory under `~/.netmedia.md/projects/` (Windows uses `%USERPROFILE%\.netmedia.md\projects\`). Its name combines the workspace folder name with a hash of the absolute path. One `annotations` folder covers documents in all subfolders. In a multi-root workspace each root has a separate directory. A file opened outside the workspace uses `_no-workspace-<folder-hash>`.
+
+```text
+~/.netmedia.md/projects/
+  handbook-<path-hash>/
+    project.yaml
+    annotations/
+      fix-pricing-<short-id>.md
+```
+
+`project.yaml` identifies the root by name and absolute path. Each annotation file contains YAML frontmatter and an optional Markdown note. The `file` field uses a root-relative path with forward slashes. For a hand-authored file, start with `file` plus a `name` or `type`. Add `anchor.preview` to suggest a target. Without a match, a new hand-authored annotation starts at the top. If an existing target disappears, select its replacement in the document, choose the detached entry in **List Annotations**, and click **Re-attach here**.
+
+A saved comment and its reply look like this:
+
+```markdown
+---
+v: 1
+id: a317de6c
+file: docs/pricing.md
+type: comment
+motivation: commenting
+name: Fix pricing
+section: Pricing
+status: open
+anchor:
+  block: 1
+  offset: 1
+  fingerprint: { block: 6521339, before: 3031985, after: null }
+  preview: Annual price is provisional.
+  quote: { type: TextQuoteSelector, exact: Annual price, prefix: "", suffix: " is provisional." }
+  position: { type: TextPositionSelector, start: 8, end: 20 }
+created: "2026-12-13T10:00:00Z"
+updated: "2026-12-13T10:30:00Z"
+author: Alex <alex@example.org>
+updatedBy: Sam <sam@example.org>
+---
+Check the annual price against the proposal.
+
+### Reply · Sam <sam@example.org> · 2026-12-13T10:30:00Z
+
+The proposal uses the December rate.
+```
+
+The extension uses the repository’s configured Git identity, falling back to the OS username. External edits reload automatically. Unknown frontmatter fields survive edits, and invalid files are reported in the extension output.
+
+### Suggested edits
+
+In Visual Markdown, select text and choose **Suggest Edit…** from the gutter lightbulb menu or Command Palette. With the caret in a block, the command targets the whole block. Enter the proposed Markdown and an optional reason. An empty proposal deletes the selected source on Apply.
+
+The green strike-through and proposal card are editor overlays. **Preview** opens a source diff against the current buffer. **Apply** replaces the target in one native undo step, so the change appears in Git after the next save. **Discard** hides the proposal and offers **Undo**. **Show Applied Suggestions** in the Annotations sidebar reveals applied history.
+
+A change to the original passage marks the suggestion **Stale**. Apply opens the diff first and asks for confirmation when the target can still be located. **Apply All Suggestions** offers an author filter and applies the matching, non-overlapping suggestions in one undo step. The summary reports stale and overlapping suggestions that it skipped. **Copy with Notes for AI** copies the selected passage or current block with relevant notes, including short original → proposed summaries.
+
+#### Write a suggestion file from Claude Code or another agent
+
+Find the project directory by its `project.yaml` and write a new, uniquely named `.md` file in its `annotations/` folder. This minimal example targets a unique passage in the current Markdown source. The folder watcher loads the proposal as soon as the sidecar is saved.
+
+````markdown
+---
+file: docs/pricing.md
+type: suggestion
+original: "The annual price is **provisional**."
+author: Claude
+---
+## Proposed
+
+The annual price is **€120**.
+
+## Reason
+
+Use the approved rate.
+````
+
+The required fields are the project-relative `file`, `type: suggestion`, the exact original Markdown, and the `## Proposed` section. You can provide the original as `original` or as `anchor.exact` in a `TextQuoteSelector`. Use a YAML quoted string with escaped line endings for byte-exact multiline or CRLF source. The extension adds `motivation: editing` when it writes the sidecar. Omit `status` for an open proposal. The extension records `applied` or `discarded` after review.
+
+For repeated passages, add an `anchor` with `type: TextQuoteSelector`, the full `exact` original, and the immediately adjacent `prefix` and `suffix` (up to 64 characters each). Add an optional `name` for the diff title and `author` to identify the proposal in the author filter. Put the replacement inside an outer `markdown` fence when you need to preserve trailing blank lines or include a literal `## Reason` heading. Make the outer fence longer than any backtick run inside it.
+
 ## Workspace trust and recovery
 
 - Restricted Mode allows visual Markdown editing. Image file changes and unused-image cleanup require a trusted workspace. Embedded remote images are off by default. To enable HTTPS images in a trusted workspace, turn on **netmedia.md: Remote Images** and reopen the document.
@@ -34,15 +143,25 @@ Web links open in the browser, and app links open their registered handlers. Web
 - Use desktop VS Code 1.100 or later. Virtual workspaces such as vscode.dev are unavailable. Remote SSH, WSL, and Dev Containers have separate verification requirements, especially for local assets and exports.
 - On older VS Code versions without a separate diff editor setting, leave the Text Editor as the Markdown default for automatic Source Control comparisons. Use **Reopen Editor With… → Visual Markdown** for editing.
 
+## Merge changes from disk
+
+When another program changes a Markdown file with no unsaved edits, VS Code reloads it and netmedia.md briefly highlights what changed. If you have unsaved edits, a banner counts the disk changes while your draft stays as you wrote it.
+
+- **Merge** combines your edits and the disk edits in one undoable change. For each overlap, the document shows the external text and retains your version in a draft. Use the conflict card to choose **Keep mine**, **Keep external**, or **Keep both** (mine first). Unresolved cards are available when you reopen the file.
+- **Compare** opens VS Code’s side-by-side diff with the read-only disk version on the left and your unsaved buffer on the right.
+- **Keep mine** or close the banner to continue editing your draft. On the next save, VS Code handles any file-newer conflict with its standard dialog.
+
+After merging and resolving any overlaps, the buffer still has unsaved changes. If VS Code reports that the file is newer on disk, **Overwrite** safely saves the merged text, which includes changes from both sides with your conflict choices applied. If the file changed on disk again, review the new changes before overwriting.
+
 ## AI assistants and chat in VS Code
 
 The extension has no AI of its own. It hands exact source lines to the chat you already use. The Markdown file stays the single source of truth, so any assistant that reads the file sees the same text you do.
 
-- **Send a selection.** Select text in Visual Markdown, then click the **AI** button in the selection bubble, use **Send Selection to AI Chat** in the right-click menu, or run it from the Command Palette. The extension inserts a reference such as `@docs/spec.md#L12-L18` into the chat input. It does not send the text itself and does not submit the message.
+- **Send a selection.** Select text in Visual Markdown, then choose **Send Selection to AI Chat** in the right-click menu or Command Palette. The extension inserts a reference such as `@docs/spec.md#L12-L18` into the chat input. It does not send the text itself and does not submit the message.
 - **Choose the destination.** The `mdEditor.aiChat` setting picks `claude-code` (default), `copilot` or `clipboard`. Claude Code and GitHub Copilot Chat receive the reference directly. With `clipboard`, or when the chosen extension is not installed, the reference is copied instead and a message tells you so.
 - **Copy a reference.** **Copy Reference for Claude** puts the same `@path#Lx-Ly` text on the clipboard, and **Copy Relative Markdown Path** copies the file path alone.
 - **Stale references are refused.** If the source changed after you selected, the extension asks you to select again instead of pointing the assistant at the wrong lines.
-- **Edits by assistants.** When an assistant or another extension changes the `.md` file, the visual editor updates from the file. If that conflicts with an unsaved visual edit, nothing is lost: use **netmedia.md: Recover Unapplied Draft…**.
+- **Edits by assistants.** Assistant edits appear immediately. Use the conflict card to review any block you both changed.
 
 ## License
 

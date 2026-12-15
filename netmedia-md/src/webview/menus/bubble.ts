@@ -1,5 +1,4 @@
-// Selection bubble: "Turn into" dropdown + bold/italic/strike/code/link,
-// AI reference action and formatting state. Vanilla DOM; labels via textContent only.
+// Selection toolbar: block conversion, formatting and document actions.
 import { Extension } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
 import { BubbleMenu } from '@tiptap/extension-bubble-menu';
@@ -9,7 +8,7 @@ import type { PopItem } from './popup';
 import { askUrl } from './prompt';
 import { listLinkTargets, onHostMessage, post } from '../bridge';
 import { I } from './icons';
-import { ghostProjection } from '../sync';
+import { sourceProjection } from '../sync';
 import { ghostSourceHash } from '../../shared/ghostSource';
 import { splitFrontmatter } from '../markdown/markdown';
 import { isTextRange, selectionTarget, sourceBlocks } from '../changes/selectionRange';
@@ -20,13 +19,21 @@ import { toast } from '../toast';
 import { turnIntoItems } from './turnInto';
 import { bubbleMoreItems } from '../pageActions';
 
-const BUBBLE: { label: string; title: string; cls: string; active: (e: Editor) => boolean; run: (e: Editor) => void }[] = [
+type BubbleAction = {
+  label: string | (() => SVGElement);
+  title: string;
+  cls: string;
+  active?: (editor: Editor) => boolean;
+  run: (editor: Editor) => void;
+};
+
+const BUBBLE: BubbleAction[] = [
   { label: 'B', title: 'Bold (⌘B)', cls: 'b', active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
   { label: 'I', title: 'Italic (⌘I)', cls: 'i', active: (e) => e.isActive('italic'), run: (e) => e.chain().focus().toggleItalic().run() },
-  { label: 'S', title: 'Strikethrough', cls: 's', active: (e) => e.isActive('strike'), run: (e) => e.chain().focus().toggleStrike().run() },
-  { label: '<>', title: 'Code', cls: 'c', active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
+  { label: 'S', title: 'Strikethrough (⇧⌘S)', cls: 's', active: (e) => e.isActive('strike'), run: (e) => e.chain().focus().toggleStrike().run() },
+  { label: '<>', title: 'Code (⌘E)', cls: 'c', active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
   {
-    label: 'Link', title: 'Link (⌘K)', cls: 'l', active: (e) => e.isActive('link'),
+    label: I.link, title: 'Link (⌘K)', cls: 'l', active: (e) => e.isActive('link'),
     run: (e) => {
       const cur = e.getAttributes('link').href ?? '';
       askUrl(e, 'Search files, # heading, or paste a URL', cur, (v) => {
@@ -77,8 +84,11 @@ export function bubbleExtensions(): Extension[] {
   turn.append(turnLabel, el('span', 'md-caret', '▾'));
   turn.addEventListener('mousedown', (e) => e.preventDefault());
   root.append(turn, el('span', 'md-sep'));
+  const wordView = document.getElementById('editor')?.dataset.mode === 'edit';
   const items = BUBBLE.map((b) => {
-    const btn = el('button', `md-btn ${b.cls}`, b.label);
+    const btn = el('button', `md-btn ${b.cls}`);
+    if (typeof b.label === 'string') btn.textContent = b.label;
+    else btn.append(b.label());
     btn.type = 'button';
     btn.title = b.title;
     btn.setAttribute('aria-label', b.title);
@@ -86,21 +96,8 @@ export function bubbleExtensions(): Extension[] {
     root.append(btn);
     return { b, btn };
   });
-  const ai = el('button', 'md-btn md-ai');
-  ai.type = 'button';
-  const icon = I.sparkle();
-  const iconBox = el('span', 'md-ic');
-  iconBox.style.background = 'transparent';
-  iconBox.style.width = '18px';
-  iconBox.style.height = '18px';
-  iconBox.append(icon);
-  ai.append(iconBox);
-  const aiLabel = (label: string) => { ai.title = label; ai.setAttribute('aria-label', label); };
-  aiLabel('Send to Claude Code');
-  ai.addEventListener('mousedown', e => e.preventDefault());
-  const wordView = document.getElementById('editor')?.dataset.mode === 'edit';
-  if (wordView) root.append(el('span', 'md-sep'), ai);
-  const more = el('button', 'md-btn md-more', '⋯');
+  const more = el('button', 'md-btn md-more');
+  more.append(I.more());
   more.type = 'button';
   more.title = 'More: copy and export';
   more.setAttribute('aria-label', 'More: copy and export');
@@ -109,7 +106,7 @@ export function bubbleExtensions(): Extension[] {
   root.append(el('span', 'md-sep'), more);
   let drop: Popup | undefined;
   const closeDrop = () => drop?.close();
-  const buttons = [turn, ...items.map(({ btn }) => btn), ...(wordView ? [ai] : []), more];
+  const buttons = [turn, ...items.map(({ btn }) => btn), more];
   let active = turn;
   const focusButton = (button: HTMLButtonElement) => {
     active.tabIndex = -1;
@@ -124,7 +121,7 @@ export function bubbleExtensions(): Extension[] {
   const sendSelection = (editor: Editor) => {
     const selection = liveSelection(editor);
     if (!isTextRange(selection)) { toast('Select text to send a reference.'); return; }
-    const projection = ghostProjection();
+    const projection = sourceProjection();
     const { doc } = editor.state;
     const unchanged = !changed && loaded && doc.eq(loaded.doc) &&
       splitFrontmatter(loaded.source).frontmatter === splitFrontmatter(projection.source).frontmatter;
@@ -148,15 +145,16 @@ export function bubbleExtensions(): Extension[] {
           });
         } else if (message.type === 'sendSelectionToAi') sendSelection(editor);
         else if (message.type === 'aiChatResult') toast(message.message);
-        else if (message.type === 'aiChatSetting') {
-          aiLabel(message.destination === 'copilot' ? 'Send to GitHub Copilot' :
-            message.destination === 'clipboard' ? 'Copy reference to clipboard' : 'Send to Claude Code');
-        }
       });
     },
     onTransaction({ transaction }) {
       if (transaction.docChanged) changed = true;
-      for (const { b, btn } of items) { const on = b.active(this.editor); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on)); }
+      for (const { b, btn } of items) {
+        if (!b.active) continue;
+        const on = b.active(this.editor);
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-pressed', String(on));
+      }
       turnLabel.textContent = currentLabel(this.editor);
       turn.setAttribute('aria-label', `Turn into (current: ${turnLabel.textContent})`);
     },
@@ -201,7 +199,6 @@ export function bubbleExtensions(): Extension[] {
         focusButton(visible[next]);
       });
       for (const { b, btn } of items) btn.addEventListener('click', () => b.run(editor));
-      ai.addEventListener('click', () => { closeDrop(); sendSelection(editor); });
       // Both menus live inside the bubble, so focusing them doesn't blur the bubble away.
       const dropdown = (btn: HTMLElement, cls: string, label: string, items: () => PopItem[]) => () => {
         const open = drop && !drop.closed;

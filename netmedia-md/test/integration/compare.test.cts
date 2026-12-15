@@ -72,7 +72,7 @@ describe('Git Markdown comparison routing', () => {
         assert.equal(vscode.workspace.getConfiguration('mdEditor').get('trackChanges.enabled'), false, 'global track changes preference unchanged');
       };
       await openChange();
-      await verifyWord('head', before);
+      await verifyWord('staged', before);
 
       await closeAll();
       await settings.update('gitChangesOpenIn', 'compare', global);
@@ -80,14 +80,14 @@ describe('Git Markdown comparison routing', () => {
       await until(compare, 'rendered comparison');
       assert.ok(tabs().some(tab => tab.input instanceof vscode.TabInputTextDiff));
       await api._test.simulateCompareMessage({ type: 'compareOpenDocument' });
-      await verifyWord('head', before);
+      await verifyWord('staged', before);
       assert.equal(vscode.workspace.getConfiguration('mdEditor').inspect('gitChangesOpenIn')?.globalValue, 'document');
       assert.ok(!tabs().some(tab => tab.input instanceof vscode.TabInputWebview && tab.label.includes('Word Compare')));
       await api._test.simulateWebviewMessage(uri, { type: 'changesSwitchCompare' });
       await until(compare, 'switched to side-by-side');
       assert.equal(vscode.workspace.getConfiguration('mdEditor').get('gitChangesOpenIn'), 'compare');
       await api._test.simulateCompareMessage({ type: 'compareOpenDocument' });
-      await verifyWord('head', before);
+      await verifyWord('staged', before);
       assert.equal(vscode.workspace.getConfiguration('mdEditor').get('gitChangesOpenIn'), 'document');
       await vscode.commands.executeCommand('mdEditor.changes.sideBySide');
       await until(compare, 'explicit side-by-side');

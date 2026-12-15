@@ -2,12 +2,16 @@
   "name": "md",
   "displayName": "netmedia.md",
   "description": "Edit Markdown as a document, build Mermaid flowcharts visually, and compare revisions in VS Code.",
-  "version": "1.5.25",
+  "version": "1.5.45",
   "icon": "icon.png",
   "publisher": "netmedia",
   "private": true,
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/netmedia/lazyspec.git", "directory": "netmedia-md" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/netmedia/lazyspec.git",
+    "directory": "netmedia-md"
+  },
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -28,6 +32,30 @@
   ],
   "contributes": {
     "markdown.markdownItPlugins": true,
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "netmediaMd",
+          "title": "netmedia.md",
+          "icon": "icons/annotations.svg"
+        }
+      ]
+    },
+    "views": {
+      "netmediaMd": [
+        {
+          "id": "mdEditor.annotations",
+          "name": "Annotations",
+          "icon": "icons/annotations.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "mdEditor.annotations",
+        "contents": "In Visual Markdown, press ⌥⌘K (Ctrl+Alt+K) to toggle a bookmark, ⇧⌥⌘K (Ctrl+Shift+Alt+K) to add an annotation, or ⌘. (Ctrl+.) to open annotation actions."
+      }
+    ],
     "customEditors": [
       {
         "viewType": "mdEditor.word",
@@ -45,6 +73,223 @@
     ],
     "commands": [
       {
+        "command": "mdEditor.annotations.importTodo",
+        "title": "Import Netmedia TODO Notes",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.annotations.report",
+        "title": "Open Annotation Report",
+        "category": "netmedia.md",
+        "icon": "$(report)"
+      },
+      {
+        "command": "mdEditor.annotations.search",
+        "title": "Search Annotations",
+        "category": "netmedia.md",
+        "icon": "$(search)"
+      },
+      {
+        "command": "mdEditor.suggestEdit",
+        "title": "Suggest Edit…",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.applyAllSuggestions",
+        "title": "Apply All Suggestions",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.copyWithNotes",
+        "title": "Copy with Notes for AI",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.annotations.showApplied",
+        "title": "Show Applied Suggestions",
+        "category": "netmedia.md",
+        "icon": "$(eye)",
+        "enablement": "view == mdEditor.annotations"
+      },
+      {
+        "command": "mdEditor.annotations.hideApplied",
+        "title": "Hide Applied Suggestions",
+        "category": "netmedia.md",
+        "icon": "$(eye-closed)",
+        "enablement": "view == mdEditor.annotations"
+      },
+      {
+        "command": "mdEditor.toggleBookmark",
+        "title": "Toggle Bookmark",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.addAnnotation",
+        "title": "Add Annotation…",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.renameAnnotation",
+        "title": "Rename Annotation",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.setAnnotationType",
+        "title": "Set Annotation Type",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.nextBookmark",
+        "title": "Next Annotation",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.previousBookmark",
+        "title": "Previous Annotation",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.listBookmarks",
+        "title": "List Annotations",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.clearBookmarks",
+        "title": "Clear Annotations in File",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.annotations.groupByFile",
+        "title": "Group Annotations by File",
+        "category": "netmedia.md",
+        "icon": "$(files)",
+        "enablement": "view == mdEditor.annotations"
+      },
+      {
+        "command": "mdEditor.annotations.groupByType",
+        "title": "Group Annotations by Type",
+        "category": "netmedia.md",
+        "icon": "$(list-tree)",
+        "enablement": "view == mdEditor.annotations"
+      },
+      {
+        "command": "mdEditor.annotations.filter",
+        "title": "Filter Annotations by Type…",
+        "category": "netmedia.md",
+        "icon": "$(filter)",
+        "enablement": "view == mdEditor.annotations"
+      },
+      {
+        "command": "mdEditor.annotations.showResolved",
+        "title": "Show Resolved Annotations",
+        "category": "netmedia.md",
+        "icon": "$(eye)",
+        "enablement": "view == mdEditor.annotations"
+      },
+      {
+        "command": "mdEditor.annotations.hideResolved",
+        "title": "Hide Resolved Annotations",
+        "category": "netmedia.md",
+        "icon": "$(eye-closed)",
+        "enablement": "view == mdEditor.annotations"
+      },
+      {
+        "command": "mdEditor.annotations.refresh",
+        "title": "Refresh Annotations",
+        "category": "netmedia.md",
+        "icon": "$(refresh)",
+        "enablement": "view == mdEditor.annotations"
+      },
+      {
+        "command": "mdEditor.annotations.open",
+        "title": "Go to Annotation",
+        "category": "netmedia.md",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "mdEditor.annotations.rename",
+        "title": "Rename Annotation…",
+        "category": "netmedia.md",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "mdEditor.annotations.setType",
+        "title": "Set Annotation Type…",
+        "category": "netmedia.md",
+        "icon": "$(symbol-enum)"
+      },
+      {
+        "command": "mdEditor.annotations.remove",
+        "title": "Remove Annotation",
+        "category": "netmedia.md",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "mdEditor.annotations.reattach",
+        "title": "Re-attach Here",
+        "category": "netmedia.md",
+        "icon": "$(link)"
+      },
+      {
+        "command": "mdEditor.annotations.resolve",
+        "title": "Resolve Annotation",
+        "category": "netmedia.md",
+        "icon": "$(check)"
+      },
+      {
+        "command": "mdEditor.annotations.reopen",
+        "title": "Reopen Annotation",
+        "category": "netmedia.md",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "mdEditor.annotations.revealFile",
+        "title": "Open Annotation File",
+        "category": "netmedia.md",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "mdEditor.annotations.openSuggestion",
+        "title": "Go to Suggestion",
+        "category": "netmedia.md",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "mdEditor.annotations.previewSuggestion",
+        "title": "Preview Suggestion",
+        "category": "netmedia.md",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "mdEditor.annotations.applySuggestion",
+        "title": "Apply Suggestion",
+        "category": "netmedia.md",
+        "icon": "$(check)"
+      },
+      {
+        "command": "mdEditor.annotations.discardSuggestion",
+        "title": "Discard Suggestion",
+        "category": "netmedia.md",
+        "icon": "$(close)"
+      },
+      {
+        "command": "mdEditor.annotations.editSuggestion",
+        "title": "Edit Suggestion",
+        "category": "netmedia.md",
+        "icon": "$(edit)"
+      },
+      {
         "command": "mdEditor.sendSelectionToAi",
         "title": "Send Selection to AI Chat",
         "category": "netmedia.md"
@@ -59,6 +304,18 @@
         "title": "Choose Changes Source…",
         "category": "netmedia.md",
         "icon": "$(git-compare)"
+      },
+      {
+        "command": "mdEditor.changes.acceptAll",
+        "title": "Accept All Changes",
+        "category": "netmedia.md",
+        "enablement": "mdEditor.canAcceptChanges"
+      },
+      {
+        "command": "mdEditor.changes.rejectAll",
+        "title": "Reject All Changes",
+        "category": "netmedia.md",
+        "enablement": "mdEditor.hasChanges"
       },
       {
         "command": "mdEditor.changes.previous",
@@ -206,6 +463,172 @@
       }
     ],
     "menus": {
+      "explorer/context": [
+        {
+          "command": "mdEditor.annotations.report",
+          "when": "explorerResourceIsFolder || resourceExtname =~ /^\\.(md|markdown)$/i",
+          "group": "navigation"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "mdEditor.annotations.search",
+          "when": "view == mdEditor.annotations",
+          "group": "navigation@0"
+        },
+        {
+          "command": "mdEditor.annotations.report",
+          "when": "view == mdEditor.annotations",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdEditor.annotations.groupByFile",
+          "when": "view == mdEditor.annotations && !mdEditor.annotations.byFile",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdEditor.annotations.groupByType",
+          "when": "view == mdEditor.annotations && mdEditor.annotations.byFile",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdEditor.annotations.filter",
+          "when": "view == mdEditor.annotations",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdEditor.annotations.showResolved",
+          "when": "view == mdEditor.annotations && !mdEditor.annotations.showingResolved",
+          "group": "navigation@3"
+        },
+        {
+          "command": "mdEditor.annotations.hideResolved",
+          "when": "view == mdEditor.annotations && mdEditor.annotations.showingResolved",
+          "group": "navigation@3"
+        },
+        {
+          "command": "mdEditor.annotations.showApplied",
+          "when": "view == mdEditor.annotations && !mdEditor.annotations.showingApplied",
+          "group": "navigation@5"
+        },
+        {
+          "command": "mdEditor.annotations.hideApplied",
+          "when": "view == mdEditor.annotations && mdEditor.annotations.showingApplied",
+          "group": "navigation@5"
+        },
+        {
+          "command": "mdEditor.annotations.refresh",
+          "when": "view == mdEditor.annotations",
+          "group": "navigation@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "mdEditor.annotations.open",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation(?:[.](?:open|resolved))?$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "mdEditor.annotations.resolve",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation[.]open(?:[.]detached)?$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "mdEditor.annotations.reopen",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation[.]resolved(?:[.]detached)?$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "mdEditor.annotations.remove",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation(?:$|[.])/",
+          "group": "inline@3"
+        },
+        {
+          "command": "mdEditor.annotations.previewSuggestion",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.](?:open|stale)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "mdEditor.annotations.applySuggestion",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.](?:open|stale)$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "mdEditor.annotations.discardSuggestion",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.]open$/",
+          "group": "inline@3"
+        },
+        {
+          "command": "mdEditor.annotations.revealFile",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.]applied$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "mdEditor.annotations.open",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation(?:[.](?:open|resolved))?$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdEditor.annotations.openSuggestion",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.](?:open|stale)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdEditor.annotations.previewSuggestion",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.](?:open|stale)$/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdEditor.annotations.rename",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation(?:$|[.])/",
+          "group": "1_edit@1"
+        },
+        {
+          "command": "mdEditor.annotations.setType",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation(?:$|[.])/",
+          "group": "1_edit@2"
+        },
+        {
+          "command": "mdEditor.annotations.reattach",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation(?:[.](?:open|resolved))?[.]detached$/",
+          "group": "1_edit@3"
+        },
+        {
+          "command": "mdEditor.annotations.resolve",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation[.]open(?:[.]detached)?$/",
+          "group": "1_edit@4"
+        },
+        {
+          "command": "mdEditor.annotations.reopen",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation[.]resolved(?:[.]detached)?$/",
+          "group": "1_edit@4"
+        },
+        {
+          "command": "mdEditor.annotations.editSuggestion",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.](?:open|stale)$/",
+          "group": "1_edit@1"
+        },
+        {
+          "command": "mdEditor.annotations.applySuggestion",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.](?:open|stale)$/",
+          "group": "1_edit@4"
+        },
+        {
+          "command": "mdEditor.annotations.revealFile",
+          "when": "view == mdEditor.annotations && viewItem =~ /^(?:annotation(?:$|[.])|suggestion[.](?:open|stale|applied)$)/",
+          "group": "2_file"
+        },
+        {
+          "command": "mdEditor.annotations.remove",
+          "when": "view == mdEditor.annotations && viewItem =~ /^annotation(?:$|[.])/",
+          "group": "3_remove"
+        },
+        {
+          "command": "mdEditor.annotations.discardSuggestion",
+          "when": "view == mdEditor.annotations && viewItem =~ /^suggestion[.](?:open|stale)$/",
+          "group": "3_remove"
+        }
+      ],
       "editor/context": [
         {
           "command": "mdEditor.sendSelectionToAi",
@@ -312,6 +735,70 @@
       ],
       "commandPalette": [
         {
+          "command": "mdEditor.annotations.groupByFile",
+          "when": "false"
+        },
+        {
+          "command": "mdEditor.annotations.groupByType",
+          "when": "false"
+        },
+        {
+          "command": "mdEditor.annotations.filter",
+          "when": "false"
+        },
+        {
+          "command": "mdEditor.annotations.showResolved",
+          "when": "false"
+        },
+        {
+          "command": "mdEditor.annotations.hideResolved",
+          "when": "false"
+        },
+        {
+          "command": "mdEditor.annotations.showApplied",
+          "when": "false"
+        },
+        {
+          "command": "mdEditor.annotations.hideApplied",
+          "when": "false"
+        },
+        {
+          "command": "mdEditor.annotations.refresh",
+          "when": "false"
+        },
+        {
+          "command": "mdEditor.suggestEdit",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.applyAllSuggestions",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.copyWithNotes",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.toggleBookmark",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.nextBookmark",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.previousBookmark",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.listBookmarks",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.clearBookmarks",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
           "command": "mdEditor.sendSelectionToAi",
           "when": "activeCustomEditorId == mdEditor.word"
         },
@@ -322,6 +809,14 @@
         {
           "command": "mdEditor.changes.pickSource",
           "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
+        },
+        {
+          "command": "mdEditor.changes.acceptAll",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.canAcceptChanges"
+        },
+        {
+          "command": "mdEditor.changes.rejectAll",
+          "when": "activeCustomEditorId == mdEditor.word && mdEditor.hasChanges"
         },
         {
           "command": "mdEditor.changes.previous",
@@ -378,6 +873,30 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "mdEditor.toggleBookmark",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
+      {
+        "command": "mdEditor.addAnnotation",
+        "key": "ctrl+shift+alt+k",
+        "mac": "cmd+shift+alt+k",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
+      {
+        "command": "mdEditor.nextBookmark",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
+      {
+        "command": "mdEditor.previousBookmark",
+        "key": "ctrl+alt+j",
+        "mac": "cmd+alt+j",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
       {
         "command": "mdEditor.copyClaudeReference",
         "key": "alt+k",
@@ -471,7 +990,7 @@
         },
         "mdEditor.trackChanges.source": {
           "type": "string",
-          "default": "head",
+          "default": "staged",
           "enum": [
             "save",
             "staged",

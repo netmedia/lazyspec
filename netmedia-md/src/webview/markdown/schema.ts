@@ -7,16 +7,16 @@ import StarterKit from '@tiptap/starter-kit';
 import { Code } from '@tiptap/extension-code';
 import { Markdown } from '@tiptap/markdown';
 import { Table, TableKit } from '@tiptap/extension-table';
-import { TaskList, TaskItem } from '@tiptap/extension-list';
+import { TaskItem } from '@tiptap/extension-list';
 import { Placeholder } from '@tiptap/extensions';
 import { Alerts } from './decorations';
-import { CodeBlock, lowlight } from './nodes/code';
+import { CodeBlock } from './nodes/code';
 import { Details, DetailsContent, DetailsKeys, DetailsSummary } from './nodes/details';
 import { ImageLinked } from './nodes/images';
 import { LinkAll } from './nodes/links';
 import { knownExternalSchemes, linkDestination } from '../../shared/linkDestination';
 import { ManagedToc } from './nodes/managedToc';
-import { OrderedListSplit } from './nodes/lists';
+import { MarkdownTaskList, OrderedListSplit } from './nodes/lists';
 import { RawBlock, RawHtml, RawInline } from './nodes/raw';
 import { CommentDirective } from './nodes/directive';
 import { colCount, findTable, insertRow, isPlainTable, rowCount, tableTransaction } from '../tables/ops';
@@ -54,9 +54,20 @@ export function extensions(opts: { placeholder?: boolean } = {}): AnyExtension[]
       openOnClick: false, autolink: false, protocols: [...knownExternalSchemes, 'file'],
       isAllowedUri: href => !href || !!linkDestination(href),
     }),
-    CodeBlock.configure({ lowlight }),
+    CodeBlock,
     TableKit.configure({ table: false }),
     Table.extend({
+      markdownTokenizer: {
+        ...Table.config.markdownTokenizer!,
+        start(src) {
+          // The table hint inspects only the header and delimiter lines.
+          const header = src.indexOf('\n');
+          if (header < 0) return -1;
+          const end = src.indexOf('\n', header + 1);
+          const probe = Table.config.markdownTokenizer!.start;
+          return typeof probe === 'function' ? probe(src.slice(0, end < 0 ? src.length : end)) : -1;
+        },
+      },
       addKeyboardShortcuts() {
         return {
           ...this.parent?.(),
@@ -65,7 +76,7 @@ export function extensions(opts: { placeholder?: boolean } = {}): AnyExtension[]
         };
       },
     }).configure({ resizable: false, allowTableNodeSelection: true }),
-    TaskList,
+    MarkdownTaskList,
     TaskItem.configure({ nested: true }),
     ImageLinked.configure({ inline: true }),
     CommentDirective,

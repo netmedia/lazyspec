@@ -7,7 +7,7 @@ import type { LineAuthor } from '../../protocol';
 import { extensions } from '../markdown/schema';
 import { composeBody, parse, sourceMap, splitFrontmatter } from '../markdown/markdown';
 import { selectionAuthors } from './blameBlocks';
-import { caretTarget, selectionTarget, sourceBlocks } from './selectionRange';
+import { caretTarget, copySourceMapping, selectionSpans, selectionTarget, sourceBlocks, textSpan } from './selectionRange';
 
 const editors: Editor[] = [];
 afterEach(() => { editors.splice(0).forEach(editor => editor.destroy()); });
@@ -33,6 +33,36 @@ function fixture(source: string) {
 }
 
 describe('selection blame source lines', () => {
+  it('maps a partial selection to exact Markdown offsets with frontmatter and CRLF', () => {
+    const source = '---\r\nx: y\r\n---\r\n\r\nOne **two**\r\nthree four\r\n';
+    const { doc, projection, pos } = fixture(source);
+    const selection = TextSelection.create(doc, pos('One') + 1, pos('three') + 2);
+    const [range] = selectionSpans(selection);
+    const text = textSpan(doc, range.from, range.to)!;
+    const mapping = copySourceMapping(doc, source, projection);
+    const offsets = mapping.text(text.from, text.to)!;
+    expect(source.slice(offsets.from, offsets.to)).toBe('ne **two**\r\nth');
+    expect(mapping.line(offsets.from)).toBe(5);
+    expect(mapping.line(offsets.to - 1)).toBe(6);
+  });
+
+  it('keeps individual cell spans and omits the unselected column', () => {
+    const source = '| Alpha | Bravo |\n| --- | --- |\n| Charlie | Delta |\n';
+    const { doc, projection } = fixture(source);
+    const cells: number[] = [];
+    doc.descendants((node, at) => {
+      if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') cells.push(at);
+    });
+    const selection = CellSelection.create(doc, cells[0], cells[2]);
+    const mapping = copySourceMapping(doc, source, projection);
+    const markdown = selectionSpans(selection).map(({ from, to }) => {
+      const span = textSpan(doc, from, to)!;
+      const offsets = mapping.text(span.from, span.to)!;
+      return source.slice(offsets.from, offsets.to);
+    });
+    expect(markdown.sort()).toEqual(['Alpha', 'Charlie']);
+  });
+
   it('selects individual soft lines and honors CRLF, frontmatter and reverse selection', () => {
     const { pos, select } = fixture('---\r\nx: y\r\n---\r\n\r\n# Title\r\n\r\nFirst line\r\n**Second** line\r\nThird line\r\n');
     expect(select(pos('Second'), pos('Second') + 6)?.lines).toEqual({ from: 8, to: 8 });

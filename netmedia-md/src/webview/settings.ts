@@ -137,6 +137,7 @@ export function mountViewSettings(host: HTMLElement, reader?: Reader) {
 
 export function applyPaneLayout(fitAvailableWidth: boolean) {
   document.body.classList.toggle('md-fit-pane', fitAvailableWidth);
+  document.getElementById('editor')?.classList.toggle('md-fit-pane', fitAvailableWidth);
   window.dispatchEvent(new Event('md-settings'));
 }
 
@@ -173,9 +174,53 @@ export function applySettings(s: ViewSettings, reader?: Reader) {
   body.dataset.outline = s.outline;
   body.dataset.minimap = s.minimap ? 'on' : 'off';
   body.dataset.pageWidth = s.pageWidth;
+  const host = document.getElementById('editor');
+  if (host) host.dataset.pageWidth = s.pageWidth;
   body.dataset.lineSpacing = s.lineSpacing;
   body.dataset.font = s.font;
   reader?.applySettings(s.readingMode, s.paragraphFocus);
   document.querySelector('.ProseMirror')?.setAttribute('spellcheck', String(s.spellcheck));
   window.dispatchEvent(new Event('md-settings')); // the outline re-checks its mode and room
+}
+
+function setRoom(element: HTMLElement | null, room: string | undefined) {
+  if (!element || element.dataset.mdMinimapRoom === room) return;
+  if (room) element.dataset.mdMinimapRoom = room;
+  else delete element.dataset.mdMinimapRoom;
+}
+
+function setDiagramRoom(view: HTMLElement, room: string | undefined) {
+  // Mermaid's SVG has descendant selectors keyed to class and style attributes.
+  for (const part of view.querySelectorAll<HTMLElement>(':scope > .md-mermaid-block > :is(.md-preview-surface, .md-preview-actions)')) {
+    setRoom(part, room);
+  }
+}
+
+export function syncDiagramRoom(view: HTMLElement) {
+  const room = document.body.dataset.mdMinimapRoom;
+  if (room) setDiagramRoom(view, room);
+}
+
+export function mountMinimapRoom(minimap: HTMLElement) {
+  const body = document.body;
+  const top = body.querySelector<HTMLElement>('.md-top-row');
+  const outline = body.querySelector<HTMLElement>(':scope > .md-outline');
+  const view = body.querySelector<HTMLElement>('#editor > .md-page > .ProseMirror');
+  let enabled = false;
+  const apply = (enabled: boolean, hasRuler: boolean) => {
+    const room = !enabled ? undefined : hasRuler ? 'ruler' : 'minimap';
+    minimap.classList.toggle('md-minimap-with-ruler', hasRuler);
+    if (view && body.dataset.mdMinimapRoom !== room) setDiagramRoom(view, room);
+    setRoom(body, room);
+    setRoom(top, room);
+    setRoom(outline, room);
+  };
+  const update = () => apply(enabled, body.querySelector(':scope > .md-change-ruler') !== null);
+  // The controller can replace the ruler in one turn. Read its final presence only.
+  const changes = new MutationObserver(update);
+  changes.observe(body, { childList: true });
+  return {
+    update: (on: boolean) => { enabled = on; update(); },
+    dispose: () => { changes.disconnect(); apply(false, false); },
+  };
 }

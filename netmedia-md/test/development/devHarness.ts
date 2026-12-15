@@ -1,5 +1,5 @@
 // Mock VS Code bridge and sample document for the standalone browser harness.
-import type { HostMessage, WebviewMessage } from '../../src/protocol';
+import type { BookmarkAnchor, HostMessage, WebviewMessage } from '../../src/protocol';
 
 declare global {
   interface Window { acquireVsCodeApi: () => { postMessage(message: WebviewMessage): void } }
@@ -124,6 +124,12 @@ const compare = new URLSearchParams(location.search).has('compare');
 if (compare) document.getElementById('editor')!.dataset.mode = 'compare';
 const log = document.getElementById('log')!;
 let draft: { pendingMarkdown?: string } | undefined;
+const bookmarks = new Map<string, BookmarkAnchor>();
+let bookmarkRevision = 0;
+const publishBookmarks = () => {
+  const data: HostMessage = { type: 'bookmarksState', revision: bookmarkRevision++, anchors: [...bookmarks.values()] };
+  setTimeout(() => window.dispatchEvent(new MessageEvent('message', { data })), 0);
+};
 window.acquireVsCodeApi = () => ({
   ...(benchmark ? {
     getState: () => draft,
@@ -136,6 +142,14 @@ window.acquireVsCodeApi = () => ({
     if (benchmark && m.type === 'edit' && m.revision !== undefined) {
       const data: HostMessage = { type: 'editAccepted', revision: m.revision };
       setTimeout(() => window.dispatchEvent(new MessageEvent('message', { data })), 0);
+    }
+    if (m.type === 'ready' && document.getElementById('editor')?.dataset.mode === 'edit') publishBookmarks();
+    if (m.type === 'bookmarkPut') {
+      bookmarks.set(m.anchor.id, m.anchor);
+      publishBookmarks();
+    } else if (m.type === 'bookmarkRemove') {
+      bookmarks.delete(m.id);
+      publishBookmarks();
     }
     if (m.type === 'ready' && !benchmark) {
       const data: HostMessage = compare ? {

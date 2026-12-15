@@ -1,12 +1,18 @@
 // Owns the enabled review session, debounced diff computation, and navigation lifecycle.
 import type { Editor } from '@tiptap/core';
-import { onChangesBase, onChangesNavigate, onChangesState, post } from '../bridge';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import type { ChangesBaseUnavailable, ReviewRange } from '../../protocol';
+import { ghostSourceHash } from '../../shared/ghostSource';
+import { onChangesBase, onChangesNavigate, onChangesState, onHostMessage, post } from '../bridge';
 import { splitFrontmatter } from '../markdown/markdown';
-import { ghostProjection } from '../sync';
+import { sourceProjection } from '../sync';
 import { mountBlame } from './blame';
 import { mountClaudeReference } from './claudeReference';
 import { authorFor, mountChangeCard, type ChangeAuthors } from './card';
 import { computeChanges } from './diff';
+import { reviewHunks } from './reviewHunks';
+import { lf } from './reviewText';
+import { sourceBlocks } from './selectionRange';
 import { el } from '../menus/popup';
 import { mountChangeViewSwitch } from './viewSwitch';
 import { showChanges } from './plugin';
@@ -18,10 +24,24 @@ export function mountChanges(editor: Editor): () => void {
   mountClaudeReference(editor);
   const topRow = document.querySelector<HTMLElement>('.md-top-row');
   const viewSwitch = topRow && mountChangeViewSwitch(topRow, 'document');
+  const baseLabel = topRow && el('span', 'md-changes-base-status');
+  if (topRow && baseLabel) {
+    baseLabel.hidden = true;
+    baseLabel.setAttribute('role', 'status');
+    const path = topRow.querySelector('.md-pathbar');
+    if (path) path.after(baseLabel);
+    else topRow.prepend(baseLabel);
+  }
   let gitBase = false;
   let enabled = false;
   let base: string | null = null;
+  let unavailable: ChangesBaseUnavailable | undefined;
   let source = '';
+  let baseId: number | undefined;
+  let blocked: string | undefined;
+  let loaded: { doc: PMNode; body: string; version: number } | undefined;
+  let reviewText = '';
+  let hunks: ReturnType<typeof reviewHunks> = [];
   let currentBody = '';
   let authors: ChangeAuthors | undefined;
   let changes: Change[] = [];
@@ -39,6 +59,15 @@ export function mountChanges(editor: Editor): () => void {
     if (viewSwitch) viewSwitch.hidden = !enabled || !gitBase || !changes.length;
     post({ type: 'changesStatus', current: index + 1, total: changes.length });
   };
+  function showBaseStatus() {
+    if (!baseLabel) return;
+    const state = enabled ? unavailable : undefined;
+    baseLabel.hidden = !state;
+    const label = state?.label ?? '';
+    const detail = state?.detail ?? '';
+    if (baseLabel.textContent !== label) baseLabel.textContent = label;
+    if (baseLabel.title !== detail) baseLabel.title = detail;
+  }
   function clearUi() {
     propertyDiff?.remove();
     propertyDiff = undefined;
@@ -85,7 +114,7 @@ export function mountChanges(editor: Editor): () => void {
   }
 
   function queueLayout() {
-    if (frame === undefined) frame = requestAnimationFrame(layout);
+    if ((ruler || card) && frame === undefined) frame = requestAnimationFrame(layout);
   }
 
   function resize() {
@@ -129,7 +158,15 @@ export function mountChanges(editor: Editor): () => void {
       markersDirty = true;
       ruler = mountRuler(editor, changes, current?.id, authors, select);
       if (focusedMarker) ruler.root.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true });
-      if (current && cardRequested) card = mountChangeCard(editor, current, index, changes.length, authorFor(current, authors), source, closeCard, currentBody);
+      if (current && cardRequested) {
+        const { ranges } = hunks[index];
+        const unavailable = blocked ?? (baseId === undefined ? 'The comparison base is unavailable.' : undefined);
+        card = mountChangeCard(editor, current, index, changes.length, authorFor(current, authors), source, closeCard, {
+          acceptReason: unavailable ?? (gitBase ? undefined : 'Choose a Git comparison base in a Git repository to accept changes.'),
+          rejectReason: unavailable,
+          run: action => requestReview(action, ranges),
+        });
+      }
       if (jump && current) {
         const rect = changeRect(editor, current);
         window.scrollBy({ top: Math.max(rect.top - window.innerHeight / 3, rect.bottom - window.innerHeight / 2), behavior: 'instant' });
@@ -157,23 +194,54 @@ export function mountChanges(editor: Editor): () => void {
     return true;
   }
 
+  // The host may have loaded Markdown that the visual serializer normalizes.
+  // Match sync's identity check so an untouched body retains its original spelling.
+  function currentSource(projection: ReturnType<typeof sourceProjection>): string {
+    const source = loaded?.doc === editor.state.doc
+      ? splitFrontmatter(projection.source).frontmatter + loaded.body : projection.source;
+    return lf(source);
+  }
+
+  function requestReview(action: 'accept' | 'reject', ranges: ReviewRange[] | 'all') {
+    if (!enabled || base === null || baseId === undefined || blocked || (action === 'accept' && !gitBase)) return;
+    const projection = sourceProjection();
+    const text = currentSource(projection);
+    if (ranges !== 'all' && text !== reviewText) { schedule(); return; }
+    projection.flush();
+    post({ type: 'changesReview', action, baseId, sourceHash: ghostSourceHash(text), ranges });
+    closeCard();
+  }
+
   function recompute() {
     clearTimeout(timer);
     timer = undefined;
     if (!enabled) return;
-    if (base === null) changes = [];
+    if (base === null) hunks = [];
     else {
-      const current = ghostProjection().source;
-      currentBody = splitFrontmatter(current).body;
-      changes = computeChanges(editor.state.doc, base, current).changes;
+      const projection = sourceProjection();
+      reviewText = currentSource(projection);
+      currentBody = splitFrontmatter(reviewText).body;
+      const projected = computeChanges(editor.state.doc, base, reviewText).changes;
+      let anchors: ReturnType<typeof sourceBlocks> | undefined;
+      hunks = reviewHunks(base, reviewText, projected, line => {
+        anchors ??= sourceBlocks(editor, reviewText, projection);
+        let low = 0, high = anchors.length;
+        while (low < high) {
+          const mid = (low + high) >>> 1;
+          if (anchors[mid].lines.from <= line) low = mid + 1;
+          else high = mid;
+        }
+        return anchors[low - 1]?.anchor ?? 0;
+      });
     }
+    changes = hunks.map(hunk => hunk.change);
     index = changes.length ? Math.min(index, changes.length - 1) : -1;
     render();
   }
 
   function schedule() {
-    if (!enabled) return;
-    // Never let stale positions drive Restore or jump while the next diff is pending.
+    if (!enabled || base === null) return;
+    // Never let stale positions drive review actions or navigation while the next diff is pending.
     // The ruler stays (its clicks no-op with no changes) so typing does not flash it; render() replaces it.
     closeCard();
     propertyDiff?.remove();
@@ -210,6 +278,7 @@ export function mountChanges(editor: Editor): () => void {
   function toggle(next: boolean) {
     if (enabled === next) return;
     enabled = next;
+    showBaseStatus();
     if (enabled) {
       editor.on('transaction', transaction);
       window.addEventListener('scroll', queueLayout, { passive: true });
@@ -238,8 +307,10 @@ export function mountChanges(editor: Editor): () => void {
       index = -1;
       cardRequested = false;
       base = null;
+      unavailable = undefined;
       authors = undefined;
-      currentBody = '';
+      currentBody = reviewText = '';
+      hunks = [];
       clearUi();
       showChanges(editor, [], undefined, select);
       status();
@@ -247,18 +318,35 @@ export function mountChanges(editor: Editor): () => void {
   }
 
   onChangesBase(message => {
-    if (base !== message.text || source !== message.label) { index = -1; cardRequested = false; }
+    const normalized = message.text === null ? null : lf(message.text);
+    if (base !== normalized || source !== message.label) { index = -1; cardRequested = false; }
+    baseId = message.baseId;
+    blocked = message.blocked;
     gitBase = message.source !== 'save' && message.text !== null;
-    base = message.text;
+    base = normalized;
+    unavailable = message.unavailable;
     source = message.label;
     authors = message.authors;
+    showBaseStatus();
     if (enabled) recompute();
+  });
+  onHostMessage(message => {
+    if (editor.isDestroyed) return;
+    if (message.type === 'update') {
+      // Sync applies the host update in this dispatch, after our handler.
+      queueMicrotask(() => {
+        if (!editor.isDestroyed && (!loaded || message.version >= loaded.version)) {
+          loaded = { doc: editor.state.doc, body: splitFrontmatter(message.markdown).body, version: message.version };
+        }
+      });
+    } else if (message.type === 'changesReviewAll') requestReview(message.action, 'all');
   });
   onChangesState(message => toggle(message.enabled));
   onChangesNavigate(navigate);
   setChangesNavigator(navigate);
   editor.on('destroy', () => {
     viewSwitch?.remove();
+    baseLabel?.remove();
     if (!enabled) return;
     enabled = false;
     clearTimeout(timer);

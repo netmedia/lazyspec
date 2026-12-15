@@ -5,12 +5,12 @@ import { CellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../markdown/schema';
 import { composeBody, parse, sourceMap } from '../markdown/markdown';
 import { copyClaudeReference, onHostMessage } from '../bridge';
-import { ghostProjection } from '../sync';
+import { sourceProjection } from '../sync';
 import { ghostSourceHash } from '../../shared/ghostSource';
 import { mountClaudeReference } from './claudeReference';
 
 vi.mock('../bridge', () => ({ copyClaudeReference: vi.fn(async () => ({ ok: true, message: 'Copied' })), onHostMessage: vi.fn() }));
-vi.mock('../sync', () => ({ ghostProjection: vi.fn() }));
+vi.mock('../sync', () => ({ sourceProjection: vi.fn() }));
 vi.mock('../toast', () => ({ toast: vi.fn() }));
 let editor: Editor | undefined;
 afterEach(() => {
@@ -26,7 +26,7 @@ it('handles Alt+K once and passes other workbench chords through', async () => {
   const doc = editor.state.doc;
   const { text, starts } = composeBody(doc, sourceMap(source, doc));
   const flush = vi.fn();
-  vi.mocked(ghostProjection).mockReturnValue({ source, body: text, starts, prefix: 0, crlf: false, flush });
+  vi.mocked(sourceProjection).mockReturnValue({ source, body: text, starts, prefix: 0, crlf: false, flush });
   mountClaudeReference(editor);
   vi.mocked(onHostMessage).mock.calls.at(-1)![0]({ type: 'update', markdown: source, version: 1 });
   await Promise.resolve();
@@ -58,7 +58,7 @@ it('uses the live native selection across paragraphs even while the editor caret
   const { doc } = editor.state;
   const { text, starts } = composeBody(doc, sourceMap(body, doc));
   const flush = vi.fn();
-  vi.mocked(ghostProjection).mockReturnValue({ source, body: text, starts, prefix: source.length - body.length, crlf: false, flush });
+  vi.mocked(sourceProjection).mockReturnValue({ source, body: text, starts, prefix: source.length - body.length, crlf: false, flush });
   mountClaudeReference(editor);
   const receive = vi.mocked(onHostMessage).mock.calls.at(-1)![0];
   receive({ type: 'update', markdown: source, version: 1 });
@@ -97,7 +97,7 @@ it('keeps a rectangular cell selection even when the browser exposes just the he
   editor = new Editor({ element, extensions: extensions(), content: parse(source) });
   const { doc } = editor.state;
   const { text, starts } = composeBody(doc, sourceMap(source, doc));
-  vi.mocked(ghostProjection).mockReturnValue({ source, body: text, starts, prefix: 0, crlf: false, flush: vi.fn() });
+  vi.mocked(sourceProjection).mockReturnValue({ source, body: text, starts, prefix: 0, crlf: false, flush: vi.fn() });
   mountClaudeReference(editor);
   const receive = vi.mocked(onHostMessage).mock.calls.at(-1)![0];
   receive({ type: 'update', markdown: source, version: 1 });
@@ -111,4 +111,25 @@ it('keeps a rectangular cell selection even when the browser exposes just the he
   document.getSelection()!.setBaseAndExtent(head, 0, head, 3);
   receive({ type: 'copyClaudeReference' });
   expect(copyClaudeReference).toHaveBeenLastCalledWith(1, 3, ghostSourceHash(source));
+});
+
+it('leaves normal copy keys and the ProseMirror clipboard payload alone', () => {
+  const element = document.createElement('div');
+  document.body.append(element);
+  editor = new Editor({ element, extensions: extensions(), content: parse('Copy **this** text') });
+  mountClaudeReference(editor);
+  editor.commands.setTextSelection({ from: 6, to: 10 });
+  editor.isFocused = true;
+  for (const modifiers of [{ metaKey: true }, { ctrlKey: true }]) {
+    const key = new KeyboardEvent('keydown', { code: 'KeyC', key: 'c', ...modifiers, bubbles: true, cancelable: true });
+    editor.view.dom.dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(false);
+  }
+  const data = new Map<string, string>();
+  const event = new Event('copy', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: { clearData: () => data.clear(), setData: data.set.bind(data) } });
+  editor.view.dom.dispatchEvent(event);
+  expect(data.get('text/plain')).toBe('this');
+  expect(data.get('text/html')).toContain('<strong');
+  expect(copyClaudeReference).not.toHaveBeenCalled();
 });

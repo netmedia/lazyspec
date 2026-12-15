@@ -4,7 +4,7 @@ import { MAX_BYTES, PAGE_WIDTH_PRESETS, type WebviewMessage } from '../protocol'
 import { isReadingPosition } from '../shared/readingPosition';
 import { MAX_LINK_LENGTH } from '../shared/linkDestination';
 
-const simple = new Set(['ready', 'goToGhostSelection', 'saveDocument', 'closeDiagramTab', 'compareSource', 'compareOpenDocument', 'changesSwitchCompare', 'listWishes', 'addWish', 'openWishlistFolder']);
+const simple = new Set(['ready', 'saveDocument', 'closeDiagramTab', 'compareSource', 'compareOpenDocument', 'changesSwitchCompare', 'listWishes', 'addWish', 'openWishlistFolder']);
 const requested = new Set(['listPages', 'listImages', 'listLinkTargets', 'listBacklinks', 'listTemplates', 'copyPath']);
 const imageActions = new Set(['open', 'reveal', 'copyPath', 'replace', 'rename', 'deleteFile']);
 export const MAX_EDIT_BYTES = 4 * MAX_BYTES;
@@ -30,14 +30,6 @@ export function webviewMessage(input: unknown): input is WebviewMessage {
   if (simple.has(m.type)) return true;
   if (requested.has(m.type)) return integer(m.requestId);
   switch (m.type) {
-    case 'addGhostNote': return integer(m.requestId) && str(m.id, 36) &&
-      /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(m.id) &&
-      integer(m.from) && integer(m.to) && integer(m.hash) &&
-      Number(m.hash) <= 0xffffffff && Number(m.to) > Number(m.from) &&
-      str(m.text, 16384) && m.text.length === Number(m.to) - Number(m.from) &&
-      (m.kind === 'todo' || m.kind === 'bug' || m.kind === 'question') && str(m.note, 2000) && !!m.note.trim();
-    case 'updateGhostNote': return integer(m.requestId) && str(m.id, 4096) && str(m.note, 2000) && !!m.note.trim();
-    case 'actOnGhostNote': return integer(m.requestId) && str(m.id, 4096) && (m.action === 'resolve' || m.action === 'delete');
     case 'openWish': return str(m.id, 255);
     case 'edit': return markdown(m.markdown) && integer(m.baseVersion) && (m.revision === undefined || integer(m.revision));
     case 'recoverDraft': return markdown(m.markdown) && (m.requestId === undefined || integer(m.requestId));

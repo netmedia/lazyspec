@@ -1,5 +1,6 @@
+// Minimap geometry tests for scaling, wrapping, coloured runs and box placement.
 import { describe, expect, it } from 'vitest';
-import { boxRun, diagramRun, codeLines, firstFrom, leafLines, leafRuns, miniScale, MINI_LINE, wrapWords, type Leaf } from './geometry';
+import { boxRun, diagramRun, codeLines, firstFrom, FITTED_HEADING_HEIGHT, fitScale, leafBand, leafLines, leafRuns, lensScale, miniScale, MINI_LINE, textDetail, wrapWords, type Leaf } from './geometry';
 
 const leaf = (over: Partial<Leaf> = {}): Leaf => ({ top: 0, left: 0, width: 100, height: 20, text: '', kind: 'text', charPx: 10, lineHeight: 20, padTop: 0, ...over });
 
@@ -35,11 +36,51 @@ describe('minimap geometry', () => {
     expect(runs[0].h).toBeCloseTo(1.2);
   });
 
+  it('splits adjacent tokens at their source offsets on both code lines and wrapped lines', () => {
+    const s = miniScale(20, 10, 4);
+    const code = leaf({ kind: 'code', pre: true, height: 40, text: 'fn("abc")\n  // ok', colours: [
+      { start: 0, end: 2, style: { colour: 'blue' } },
+      { start: 3, end: 8, style: { colour: 'green' } },
+      { start: 12, end: 17, style: { colour: 'grey' } },
+    ] });
+    const coloured = (block: Leaf) => leafRuns(block, s).map(r => [r.x, r.w, r.colour]);
+    expect(coloured(code)).toEqual([[4, 2, 'blue'], [6, 1, undefined], [7, 5, 'green'], [12, 1, undefined],
+      [6, 2, 'grey'], [9, 2, 'grey']]);
+    expect(coloured({ ...code, pre: false, height: 80, width: 40 })).toEqual([[4, 2, 'blue'], [6, 1, undefined],
+      [7, 1, 'green'], [4, 4, 'green'], [4, 1, undefined], [6, 2, 'grey'], [4, 2, 'grey']]);
+  });
+
   it('fits oversized diagram art into the visible strip without changing its aspect ratio', () => {
     const box = { top: 100, left: -200, width: 1000, height: 400, kind: 'box' as const };
     const s = miniScale(20, 10, 6);
     const r = diagramRun(box, s, 60, 2.5);
     expect(r).toEqual({ x: 6, y: 20.4, w: 48, h: 19.2, kind: 'box' });
+  });
+
+  it('fits the whole document into the strip height, never enlarging a short one', () => {
+    const s = miniScale(20, 10, 6);
+    expect(fitScale(s, 1000, 500)).toBe(s); // 1000 px page → 100 px strip content: fits already
+    expect(fitScale(s, 10000, 500)).toEqual({ ...s, y: 0.05 });
+    expect(lensScale(s, 2)).toEqual({ x: 0.2, y: 0.2, inset: 12 });
+  });
+
+  it('fades compressed text progressively and keeps natural and lens scales at full detail', () => {
+    const natural = miniScale(20, 10);
+    expect(textDetail(natural, 20)).toBe(1);
+    expect(textDetail({ ...natural, y: 0.097 }, 20)).toBe(1);
+    expect(textDetail(lensScale(natural, 2), 20)).toBe(1);
+    expect(textDetail({ ...natural, y: 0.06 }, 20)).toBeCloseTo(0.632);
+    expect(textDetail({ ...natural, y: 0.01 }, 20)).toBe(0.28);
+  });
+
+  it('merges a compressed block and keeps a centered minimum-height heading', () => {
+    const s = { ...miniScale(20, 10), y: 0.01 };
+    const block = leaf({ top: 100, left: 20, height: 200, text: 'several words '.repeat(20) });
+    expect(leafBand(block, s)).toMatchObject({ x: 8, y: 1, w: 10, h: 2 });
+    const heading = leaf({ top: 200, height: 20, text: 'Heading', kind: 'heading' });
+    const band = leafBand(heading, s, FITTED_HEADING_HEIGHT);
+    expect(band.h).toBe(1.75);
+    expect(band.y + band.h / 2).toBeCloseTo(2.1);
   });
 
   it('maps boxes and finds the first block at a page offset', () => {

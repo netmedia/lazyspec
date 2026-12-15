@@ -105,7 +105,7 @@ async function freshPage(theme: string, width: number, markdown = current, origi
   await send(page, { type: 'settings', settings: { ...DEFAULT_SETTINGS, blameHoverDelay: 1 } });
   await send(page, { type: 'update', version: 1, markdown });
   await send(page, { type: 'changesState', enabled: true });
-  await send(page, { type: 'changesBase', source: 'head', label: 'HEAD', text: original, sources: [] });
+  await send(page, { type: 'changesBase', baseId: 1, source: 'head', label: 'HEAD', text: original, sources: [] });
   await page.locator('.md-change-marker').first().waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   assert.equal((await edits(page)).length, 0);
@@ -138,11 +138,11 @@ async function wordDiffAndRuler() {
   ].join('\n\n');
   const page = await freshPage('light', 1100, after, before);
   try {
-    await send(page, { type: 'settings', settings: { ...DEFAULT_SETTINGS, paragraphFocus: false } });
+    await send(page, { type: 'settings', settings: { ...DEFAULT_SETTINGS, minimap: false, paragraphFocus: false } });
     await page.locator('.md-focus-paragraph').waitFor({ state: 'detached' });
     const blocks = page.locator('.ProseMirror > p.md-change-block[data-kind="changed"]');
     assert.equal(await blocks.count(), 3);
-    assert.deepEqual(await blocks.nth(0).locator('.md-change-removed').allTextContents(), [' i']);
+    assert.deepEqual(await blocks.nth(0).locator('.md-change-removed-word').allTextContents(), [' i']);
     assert.deepEqual(await blocks.nth(0).locator('.md-change-inserted').allTextContents(), [',']);
     assert.equal(await blocks.nth(1).locator('.md-change-removed').count(), 0);
     // Mark boundaries split DOM spans, but the combined highlight must contain only new text.
@@ -174,29 +174,27 @@ async function wordDiffAndRuler() {
       }).sort((a, b) => a.top - b.top);
     });
     const markers = await geometry();
-    assert.deepEqual(markers.map(marker => marker.id), [1, 1, 2, 3, 3, 4, 5, 6]);
-    assert.deepEqual(markers.map(marker => marker.tone), ['removed', 'added', 'added', 'removed', 'added', 'removed', 'added', 'moved']);
-    const insertion = markers[2];
+    assert.deepEqual(markers.map(marker => marker.id), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(markers.map(marker => marker.tone), ['changed', 'changed', 'changed', 'removed', 'added', 'moved']);
+    const insertion = markers[1];
     assert.ok(Math.abs(insertion.top - insertion.expectedTop) < 3, JSON.stringify(insertion));
     for (const marker of markers) {
       assert.equal(marker.solid, true);
-      assert.equal(marker.height, 4);
+      assert.ok(marker.height >= 4);
       assert.equal(marker.width, marker.railWidth - 4);
       assert.ok(marker.railWidth >= 14 && marker.railWidth <= 18);
     }
     for (let i = 1; i < markers.length; i++) {
       assert.ok(markers[i].top >= markers[i - 1].bottom + .9, JSON.stringify(markers));
     }
-    assert.ok(Math.abs(markers[1].top - markers[0].bottom - 1) < .1);
-    assert.ok(Math.abs(markers[4].top - markers[3].bottom - 1) < .1);
     await page.locator('.md-change-marker[data-change-id="2"]').hover();
     assert.match(await page.locator('.md-change-marker[data-change-id="2"] .md-change-tooltip').innerText(), /\+\d+ \/ −\d+ characters/);
     const card = page.locator('.md-change-card:not(.md-blame-card)');
     await page.locator('.md-change-marker[data-change-id="2"]').click();
     await card.waitFor();
-    await page.waitForFunction(() => document.querySelector<HTMLElement>('.md-change-marker[aria-current="true"]')?.style.height === '8px');
+    await page.waitForFunction(() => parseFloat(document.querySelector<HTMLElement>('.md-change-marker[aria-current="true"]')?.style.height ?? '') >= 8);
     const selected = (await geometry()).find(marker => marker.id === 2);
-    assert.ok(selected?.current && selected.height === 8 && selected.outline === '2px');
+    assert.ok(selected?.current && selected.height === Math.max(8, insertion.height) && selected.outline === '2px');
     const cardBounds = await card.boundingBox();
     const changeBounds = await blocks.nth(1).boundingBox();
     assert.ok(cardBounds && changeBounds && (cardBounds.x >= changeBounds.x + changeBounds.width || cardBounds.x + cardBounds.width <= changeBounds.x || cardBounds.y >= changeBounds.y + changeBounds.height), 'Card stays in the available margin');
@@ -222,19 +220,23 @@ async function rulerOrder() {
   const markdown = (text: string) => header + '```ts\n' + text + '\n```\n\nEnd of document.';
   const page = await freshPage('light', 1100, markdown(newBlock), markdown(oldBlock));
   try {
-    await send(page, { type: 'settings', settings: { ...DEFAULT_SETTINGS, paragraphFocus: false } });
+    await send(page, { type: 'settings', settings: { ...DEFAULT_SETTINGS, minimap: false, paragraphFocus: false } });
     await page.locator('.md-focus-paragraph').waitFor({ state: 'detached' });
     await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLElement>('.md-change-marker')).every(marker => marker.style.height));
     const removed = await page.locator('.md-change-code-removed').first().boundingBox();
     const inserted = await page.locator('.md-change-inserted').first().boundingBox();
     assert.ok(removed && inserted && removed.y < inserted.y, 'Removed text appears above inserted text');
-    const red = await page.locator('.md-change-marker[data-tone="removed"]').boundingBox();
-    const green = await page.locator('.md-change-marker[data-tone="added"]').boundingBox();
-    assert.ok(red && green && Math.abs(green.y - red.y - 5) < .1, 'Red tick precedes green with a 1px gap');
+    const marker = page.locator('.md-change-marker');
+    assert.equal(await marker.count(), 1);
+    assert.equal(await marker.getAttribute('data-tone'), 'changed');
+    await marker.click();
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    const request = await page.evaluate(() => (window as unknown as Harness).observed.filter(message => message.type === 'changesReview').at(-1));
+    assert.ok(request?.action === 'accept' && request.baseId === 1 && Array.isArray(request.ranges) && request.ranges.length);
     const shot = process.env.MD_RULER_ORDER_SHOT;
     if (shot) await page.screenshot({ path: shot });
     assert.equal((await edits(page)).length, 0);
-    console.log('Passed removed-before-inserted ruler order');
+    console.log('Passed single replacement marker and Accept request');
   } finally { await page.close(); }
 }
 

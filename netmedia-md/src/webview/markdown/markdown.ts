@@ -14,9 +14,9 @@ export function splitFrontmatter(md: string): { frontmatter: string; body: strin
 }
 
 let headless: Editor | undefined;
-/** A detached editor used only for its MarkdownManager (needs a DOM, e.g. jsdom in tests). */
+/** A detached editor used only for its MarkdownManager. */
 function manager() {
-  headless ??= new Editor({ element: null as any, extensions: extensions(), content: '' });
+  headless ??= new Editor({ element: null, extensions: extensions(), content: { type: 'doc', content: [{ type: 'paragraph' }] } });
   return headless.markdown!;
 }
 
@@ -224,17 +224,25 @@ function normalize(slice: string): string[] {
 }
 
 /** Match each loaded group, in order, to the run of top-level marked tokens it came from. Stops at the first miss. */
-function build(map: SourceMap): NonNullable<SourceMap['built']> {
+function* build(map: SourceMap): Generator<void, NonNullable<SourceMap['built']>> {
   const { body } = map;
   const tokens: { type: string; raw: string }[] = manager().instance.lexer(body);
   const off = [0];
   for (const t of tokens) off.push(off[off.length - 1] + t.raw.length);
   const entries: Entry[] = [];
-  const { groups, pre, blocks } = serializeGroups(map.doc, true);
+  yield;
+  const groups = groupLists(map.doc);
+  const pre: string[] = [];
+  for (const group of groups) {
+    pre.push(serializeGroup(group, true));
+    yield;
+  }
+  const blocks = alternateDelimiters(groups, pre);
   let complete = off[off.length - 1] === body.length;
   let t = 0;
   let empties = 0;
   for (let i = 0; complete && i < groups.length; i++) {
+    yield;
     if (blocks[i] === '') { empties++; continue; }
     while (t < tokens.length && tokens[t].type === 'space') t++;
     const from = off[t];
@@ -256,6 +264,24 @@ function build(map: SourceMap): NonNullable<SourceMap['built']> {
     empties = 0;
   }
   return { entries, byFirst: new Map(entries.map((e, k) => [e.nodes[0], k])), complete };
+}
+
+const building = new WeakMap<SourceMap, ReturnType<typeof build>>();
+
+/** Idle preparation and a synchronous save/reveal share the same cursor. */
+export function prepareSourceMap(map: SourceMap, hasTime: () => boolean): boolean {
+  if (map.built) return true;
+  let cursor = building.get(map);
+  if (!cursor) building.set(map, cursor = build(map));
+  do {
+    const next = cursor.next();
+    if (next.done) {
+      map.built = next.value;
+      building.delete(map);
+      return true;
+    }
+  } while (hasTime());
+  return false;
 }
 
 const sameNodes = (a: PMNode[], b: PMNode[]) => a.length === b.length && a.every((n, x) => n === b[x] || n.eq(b[x]));
@@ -283,7 +309,8 @@ function editedSpelling(raw: string, before: string, after: string): string {
  */
 export function composeBody(doc: PMNode, map?: SourceMap, cached = true): { text: string; starts: number[] } {
   const { groups, blocks } = serializeGroups(doc, cached);
-  const built = map ? (map.built ??= build(map)) : undefined;
+  if (map && !map.built) prepareSourceMap(map, () => true);
+  const built = map?.built;
   const entries = built?.entries ?? [];
   // Non-empty groups, each with the count of empty ones before it and the entry it still matches (node identity, or
   // structural equality after an undo, plus the same serialization in context).

@@ -4,7 +4,6 @@ import { Node } from '@tiptap/core';
 import type { PageRef } from '../../../protocol';
 
 const LINE = /^ {0,3}<!--\s*(?:child:\s*([a-z0-9][a-z0-9-]*)|(children)|(more))\s*-->[ \t]*(?:\n|$)/;
-const START = /(^|\n) {0,3}<!--\s*(?:child:|children\s*-->|more\s*-->)/;
 
 type Pages = () => Promise<PageRef[]>;
 let source: Pages | undefined;
@@ -142,7 +141,7 @@ export const CommentDirective = Node.create({
   markdownTokenizer: {
     name: 'commentDirective',
     level: 'block',
-    start: (src: string) => { const m = START.exec(src); return m ? m.index + (m[1] ? 1 : 0) : -1; },
+    start: () => -1, // marked already interrupts a paragraph at an HTML comment
     tokenize(src: string) {
       const m = LINE.exec(src);
       return m ? { type: 'commentDirective', raw: m[0], text: m[0].replace(/\n+$/, '') } : undefined;
