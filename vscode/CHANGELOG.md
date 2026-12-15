@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.5
+
+- **Your Markdown editor choice stays:** LazySpec sets the formatted editor for `**/openspec/**/*.md` only while no
+  editor is set for it, and no longer writes it back over another editor you chose (for example netmedia.md).
+
 ## 0.19.4
 
 - **Long texts in three lines:** a group's description, a change's *Why* and a spec's *Purpose* show three lines in

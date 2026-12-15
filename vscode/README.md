@@ -65,7 +65,8 @@ Markdown is edited as formatted text, like a word processor: no `**` or `#` to t
   moment.
 - **Wherever openspec's Markdown is opened from** (the Explorer, `Ctrl+P`, a link), it opens formatted:
   LazySpec sets `workbench.editorAssociations` for `**/openspec/**/*.md` in your user settings. Turn
-  `lazyspec.openMarkdownFormatted` off to take that out again.
+  `lazyspec.openMarkdownFormatted` off to take that out again. An editor you chose for these files yourself
+  (*Configure Default Editor*, e.g. netmedia.md) is kept: LazySpec only sets the association while none is set.
 - The **formatting bar** on top has a heading level (H1-H6, text), bold, italic, strikethrough, inline code,
   bullet, numbered and task lists, link, table, code block, quote and a rule. Selected text gets a small bar
   too. Markdown shortcuts work as you type: `**bold**`, `# ` for a heading, `- [ ] ` for a task.
