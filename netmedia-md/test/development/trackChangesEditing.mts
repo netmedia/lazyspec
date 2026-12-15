@@ -164,22 +164,22 @@ async function wordDiffAndRuler() {
         const style = getComputedStyle(marker);
         const tone = marker.dataset.tone;
         const probe = document.createElement('span');
-        probe.style.backgroundColor = tone === 'moved' ? 'var(--important)' : `var(--change-${tone})`;
+        probe.style.backgroundColor = `var(--change-${tone?.split('-')[0]})`;
         marker.append(probe);
         const colour = getComputedStyle(probe).backgroundColor;
         probe.remove();
-        return { id, tone, solid: style.backgroundImage === 'none' && style.backgroundColor === colour,
+        return { id, tone, solid: tone?.includes('-') ? style.backgroundImage.startsWith('linear-gradient') : style.backgroundImage === 'none' && style.backgroundColor === colour,
           top: actual.top, bottom: actual.bottom, height: actual.height, width: actual.width,
           expectedTop, railWidth: ruler.clientWidth, current: marker.hasAttribute('aria-current'), outline: style.outlineWidth };
       }).sort((a, b) => a.top - b.top);
     });
     const markers = await geometry();
     assert.deepEqual(markers.map(marker => marker.id), [1, 2, 3, 4, 5, 6]);
-    assert.deepEqual(markers.map(marker => marker.tone), ['changed', 'changed', 'changed', 'removed', 'added', 'moved']);
+    assert.deepEqual(markers.map(marker => marker.tone), ['removed-added', 'added', 'removed-added', 'removed', 'added', 'moved']);
     const insertion = markers[1];
     assert.ok(Math.abs(insertion.top - insertion.expectedTop) < 3, JSON.stringify(insertion));
     for (const marker of markers) {
-      assert.equal(marker.solid, true);
+      assert.equal(marker.solid, true, JSON.stringify(marker));
       assert.ok(marker.height >= 4);
       assert.equal(marker.width, marker.railWidth - 4);
       assert.ok(marker.railWidth >= 14 && marker.railWidth <= 18);
@@ -228,7 +228,7 @@ async function rulerOrder() {
     assert.ok(removed && inserted && removed.y < inserted.y, 'Removed text appears above inserted text');
     const marker = page.locator('.md-change-marker');
     assert.equal(await marker.count(), 1);
-    assert.equal(await marker.getAttribute('data-tone'), 'changed');
+    assert.equal(await marker.getAttribute('data-tone'), 'removed-added');
     await marker.click();
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
     const request = await page.evaluate(() => (window as unknown as Harness).observed.filter(message => message.type === 'changesReview').at(-1));

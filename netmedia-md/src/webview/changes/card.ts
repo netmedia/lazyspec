@@ -20,7 +20,8 @@ export function description(change: Change): string {
   return change.blockCount ? `${change.blockCount} blocks` : change.note ?? (change.detail === 'text' || change.detail === 'block' || !change.detail ? '1 paragraph' : change.detail);
 }
 
-export function authorLabel(author?: LineAuthor): string {
+export function authorLabel(author?: LineAuthor, origin?: Change['origin']): string {
+  if (origin === 'branch') return 'Committed on the branch' + (author?.commit ? ' · ' + author.author + ' · ' + author.commit.slice(0, 7) : '');
   return author?.commit ? author.author + ' · ' + author.commit.slice(0, 7) : author ? 'Not committed yet · you' : 'Author unavailable';
 }
 
@@ -40,6 +41,7 @@ export function closeButton(close: () => void): HTMLButtonElement {
 
 export function mountChangeCard(editor: Editor | undefined, change: Change, index: number, total: number, author: LineAuthor | undefined, source: string, close: () => void, review?: ReviewActions | ''): HTMLElement {
   const card = el('div', 'md-pop md-change-card');
+  if (change.origin === 'branch') card.classList.add('md-change-branch');
   card.setAttribute('role', 'region');
   card.setAttribute('aria-label', 'Current change');
   const head = el('div', 'md-change-head');
@@ -49,12 +51,16 @@ export function mountChangeCard(editor: Editor | undefined, change: Change, inde
   const name = author?.commit ? author.author : author ? 'you' : 'Unknown';
   identity.append(el('span', 'md-change-avatar', name.split(/\s+/).slice(0, 2).map(part => part[0] ?? '').join('').toUpperCase()));
   const details = el('div', '');
-  details.append(el('div', '', authorLabel(author)));
+  details.append(el('div', '', authorLabel(author, change.origin)));
   if (author?.commit) details.append(el('div', 'md-change-description', [author.date.slice(0, 10), author.summary].filter(Boolean).join(' · ')));
   identity.append(details);
-  if (change.previousValue !== undefined && change.currentValue !== undefined) {
+  const { previousValue, currentValue } = change;
+  const hasBothValues = previousValue !== undefined && currentValue !== undefined;
+  if (hasBothValues || change.origin === 'branch' && (previousValue !== undefined || currentValue !== undefined)) {
     const values = el('div', 'md-change-description');
-    values.append(el('span', 'md-change-removed', change.previousValue), document.createTextNode(' → '), el('span', 'md-change-inserted', change.currentValue));
+    if (previousValue !== undefined) values.append(el('span', 'md-change-removed', previousValue));
+    if (hasBothValues) values.append(document.createTextNode(' → '));
+    if (currentValue !== undefined) values.append(el('span', 'md-change-inserted', currentValue));
     card.append(values);
   }
   if (!editor && change.kind === 'moved' && change.baseLines) {
@@ -86,19 +92,22 @@ export function mountChangeCard(editor: Editor | undefined, change: Change, inde
   if (author?.commit) button('Open commit', ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M3 12h5', 'M16 12h5'], () => post({ type: 'changesOpenCommit', commit: author.commit! }));
   const oldText = change.removedMarkdown ?? change.removed.map(word => word.text).join(' ');
   button('Copy old text', ['M8 8h11v12H8z', 'M5 16V4h11'], () => post({ type: 'copyText', text: oldText }), !oldText);
-  const decisions = el('div', 'md-change-actions');
-  for (const action of ['accept', 'reject'] as const) {
-    const label = action === 'accept' ? 'Accept' : 'Reject';
-    const reason = review ? (action === 'accept' ? review.acceptReason : review.rejectReason)
-      : 'Open the document in Word View to review this change.';
-    const control = el('button', 'md-change-button', label);
-    control.type = 'button';
-    control.disabled = !!reason;
-    control.title = reason ?? (action === 'accept' ? 'Stage this change in Git' : 'Restore this change from the comparison base');
-    control.addEventListener('click', () => { if (review && !reason) review.run(action); });
-    decisions.append(control);
+  if (change.origin !== 'branch') {
+    const decisions = el('div', 'md-change-actions');
+    for (const action of ['accept', 'reject'] as const) {
+      const label = action === 'accept' ? 'Accept' : 'Reject';
+      const reason = review ? (action === 'accept' ? review.acceptReason : review.rejectReason)
+        : 'Open the document in Word View to review this change.';
+      const control = el('button', 'md-change-button', label);
+      control.type = 'button';
+      control.disabled = !!reason;
+      control.title = reason ?? (action === 'accept' ? 'Stage this change in Git' : 'Restore this change from the comparison base');
+      control.addEventListener('click', () => { if (review && !reason) review.run(action); });
+      decisions.append(control);
+    }
+    card.append(decisions);
   }
-  card.append(decisions, closeButton(close));
+  card.append(closeButton(close));
   card.addEventListener('keydown', event => {
     if (!event.metaKey && !event.ctrlKey && !event.altKey && ['Enter', ' ', 'Tab'].includes(event.key)) event.stopPropagation();
   });

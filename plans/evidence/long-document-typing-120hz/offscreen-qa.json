@@ -1,0 +1,146 @@
+{
+  "fixtureBytes": 128739,
+  "rows": [
+    {
+      "stage": "passiveBeforeFocus",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 0,
+      "skippedPre": 0,
+      "deviceScale": 1
+    },
+    {
+      "stage": "initial",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 2497,
+      "skippedPre": 48,
+      "deviceScale": 1
+    },
+    {
+      "stage": "deepEdit",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 2497,
+      "skippedPre": 47,
+      "deviceScale": 1
+    },
+    {
+      "stage": "undoFromDistantViewport",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 2497,
+      "skippedPre": 47,
+      "deviceScale": 1
+    },
+    {
+      "stage": "hostReplacement",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 2497,
+      "skippedPre": 48,
+      "deviceScale": 1
+    },
+    {
+      "stage": "sourceReveal",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 2497,
+      "skippedPre": 47,
+      "deviceScale": 1
+    },
+    {
+      "stage": "deepNarrowFont",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 2497,
+      "skippedPre": 47,
+      "deviceScale": 1
+    },
+    {
+      "stage": "deviceScale2",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 2497,
+      "skippedPre": 47,
+      "deviceScale": 2
+    },
+    {
+      "stage": "deepFullSystem",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 2497,
+      "skippedPre": 47,
+      "deviceScale": 1
+    },
+    {
+      "stage": "print",
+      "blocks": 2547,
+      "maxTop": 0,
+      "maxHeight": 0,
+      "maxLeft": 0,
+      "maxWidth": 0,
+      "documentHeightDelta": 0,
+      "scrollDelta": 0,
+      "auto": 0,
+      "skippedPre": 0,
+      "deviceScale": 1
+    }
+  ],
+  "clipboard": {
+    "textLength": 35359,
+    "htmlLength": 41834
+  },
+  "errors": [],
+  "print": {
+    "pages": 127,
+    "matchingTextOnEveryPage": true,
+    "characters": 126258,
+    "normalizedTextSha256": "f414fb1b2b034885ae0f0896c9bff21d173dbc6e2e610cedd60d6c3445713865"
+  }
+}

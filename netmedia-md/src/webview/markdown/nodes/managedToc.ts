@@ -1,4 +1,5 @@
 // Markdown storage for an explicitly managed table of contents.
+import { measureBuild } from '../../buildTiming';
 import { Node } from '@tiptap/core';
 
 const OPEN = '<!-- netmedia.md:toc -->';
@@ -28,12 +29,12 @@ export const ManagedToc = Node.create({
       const body = rest.slice(0, end.index);
       // A damaged region must fall back to ordinary Markdown, preserving its contents.
       if (START.test(body)) return;
-      const children = lexer.blockTokens(body).filter(({ type }) => type !== 'space');
+      const children = measureBuild('toc', () => lexer.blockTokens(body).filter(({ type }) => type !== 'space'));
       if (children.length && (children.length !== 1 || children[0].type !== 'list' || children[0].ordered)) return;
       return { type: 'managedToc', raw: src.slice(0, start[0].length + end.index + end[0].length), tokens: children };
     },
   },
-  parseMarkdown: (token, helpers) => ({ type: 'managedToc', content: helpers.parseChildren(token.tokens ?? []) }),
+  parseMarkdown: (token, helpers) => ({ type: 'managedToc', content: measureBuild('toc', () => helpers.parseChildren(token.tokens ?? [])) }),
   renderMarkdown: (node, helpers) => {
     const list = helpers.renderChildren(node.content ?? []).trimEnd();
     return `${OPEN}\n\n${list ? `${list}\n\n` : ''}${CLOSE}`;

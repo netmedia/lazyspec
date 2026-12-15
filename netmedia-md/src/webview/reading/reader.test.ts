@@ -7,6 +7,7 @@ import { ParagraphFocus } from '../blocks/paragraphFocus';
 import { extensions } from '../markdown/schema';
 import { applyPaneLayout, applySettings } from '../settings';
 import { mountReader } from './reader';
+import { rememberReadingJump } from './anchors';
 
 vi.mock('../bridge', () => ({ post: vi.fn() }));
 
@@ -92,6 +93,57 @@ it('coalesces focus updates and leaves an unchanged viewport paragraph alone', (
   mutations.disconnect();
 });
 
+it('switches from caret focus to accurate viewport focus during delayed observer registration', () => {
+  vi.useFakeTimers();
+  type Entry = Pick<IntersectionObserverEntry, 'target' | 'isIntersecting' | 'intersectionRect'>;
+  const instances: { targets: Set<Element>; deliver(entries: Entry[]): void }[] = [];
+  vi.stubGlobal('IntersectionObserver', class {
+    targets = new Set<Element>();
+    constructor(deliver: (entries: Entry[]) => void) { instances.push({ targets: this.targets, deliver }); }
+    observe(target: Element) { this.targets.add(target); }
+    unobserve(target: Element) { this.targets.delete(target); }
+    disconnect() { this.targets.clear(); }
+  });
+  const element = document.body.appendChild(document.createElement('div'));
+  editor = new Editor({ element, extensions: [...extensions(), ParagraphFocus], content: '<p>A</p><p>B</p>' });
+  const reader = mountReader(editor, vi.fn());
+  reader.load(undefined);
+  const dom = editor.view.dom;
+  const [a, b] = dom.querySelectorAll('p');
+  vi.spyOn(a, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -20, 100, 15));
+  const rect = new DOMRect(0, 60, 100, 15);
+  vi.spyOn(b, 'getBoundingClientRect').mockReturnValue(rect);
+  dom.focus();
+  editor.commands.setTextSelection(2);
+  expect(instances[0].targets.size).toBe(0);
+  expect(dom.querySelector('.md-focus-paragraph')).toBe(a);
+  window.dispatchEvent(new Event('scroll'));
+  vi.advanceTimersToNextFrame();
+  expect(dom.querySelector('.md-focus-paragraph')).toBe(b);
+  editor.commands.setTextSelection(1);
+  vi.advanceTimersByTime(600);
+  expect(instances).toHaveLength(1);
+  expect(dom.querySelector('.md-focus-paragraph')).toBe(a);
+  window.dispatchEvent(new Event('scroll'));
+  vi.advanceTimersByTime(300);
+  expect(instances[1].targets).toEqual(new Set([a, b, dom]));
+  const entry = (target: Element) => ({ target, isIntersecting: true, intersectionRect: rect });
+  instances[1].deliver([entry(a)]); // Partial membership cannot supersede viewport geometry.
+  window.dispatchEvent(new Event('scroll'));
+  vi.advanceTimersToNextFrame();
+  expect(dom.querySelector('.md-focus-paragraph')).toBe(b);
+  instances[1].deliver([entry(dom)]);
+  vi.advanceTimersToNextFrame();
+  expect(dom.querySelector('.md-focus-paragraph')).toBe(a);
+  editor.commands.setTextSelection(2);
+  window.dispatchEvent(new Event('scroll'));
+  vi.advanceTimersByTime(220); // Registration is queued and awaiting its first post-paint slice.
+  editor.destroy();
+  vi.advanceTimersByTime(500);
+  expect(instances[2].targets.size).toBe(0);
+  element.remove();
+});
+
 describe('reading view preferences', () => {
   it('applies saved values before load and does not echo host settings or steal focus', () => {
     const onUpdate = vi.fn();
@@ -138,4 +190,36 @@ describe('reading view preferences', () => {
     expect(reader.paragraphFocusEnabled()).toBe(false);
     expect(post).toHaveBeenCalledTimes(2);
   });
+});
+
+it.each(['MacIntel', 'Win32'])('handles reading shortcuts on %s and lets AltGr through', platform => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+  const mac = platform === 'MacIntel';
+  const mod = mac ? { metaKey: true } : { ctrlKey: true };
+  const wrongMod = mac ? { ctrlKey: true } : { metaKey: true };
+  editor = new Editor({ element: document.createElement('div'), extensions: extensions(), content: '<p>Text</p>' });
+  const reader = mountReader(editor, vi.fn());
+  reader.load(undefined);
+  const press = (init: KeyboardEventInit, altGraph = false) => {
+    const event = new KeyboardEvent('keydown', { altKey: true, cancelable: true, ...init });
+    if (altGraph) vi.spyOn(event, 'getModifierState').mockImplementation(name => name === 'AltGraph');
+    document.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(press({ ...wrongMod, key: 'r', code: 'KeyR' })).toBe(false);
+  expect(press({ ...mod, key: 'x', code: 'KeyR' })).toBe(false);
+  expect(press({ ...mod, key: '®', code: 'KeyR' }, true)).toBe(false);
+  expect(reader.isReading()).toBe(false);
+  expect(press({ ...mod, key: 'r', code: 'KeyX' })).toBe(true);
+  expect(reader.isReading()).toBe(true);
+
+  rememberReadingJump(editor.view);
+  expect(reader.canGoBack()).toBe(true);
+  expect(press({ ...wrongMod, key: 'b', code: 'KeyB' })).toBe(false);
+  expect(press({ ...mod, key: 'x', code: 'KeyB' })).toBe(false);
+  expect(press({ ...mod, key: '∫', code: 'KeyB' }, true)).toBe(false);
+  expect(reader.canGoBack()).toBe(true);
+  expect(press({ ...mod, key: mac ? '∫' : 'b', code: mac ? 'KeyB' : 'KeyX' })).toBe(true);
+  expect(reader.canGoBack()).toBe(false);
 });

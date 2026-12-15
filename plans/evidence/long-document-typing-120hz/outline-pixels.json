@@ -1,0 +1,66 @@
+[
+  {
+    "theme": "light",
+    "reference": "before/3s",
+    "referenceX": 852,
+    "finalX": 852,
+    "differingPixels": 0,
+    "pixelsCompared": 1024
+  },
+  {
+    "theme": "light",
+    "reference": "before/open",
+    "referenceX": 912,
+    "finalX": 852,
+    "differingPixels": 0,
+    "pixelsCompared": 1024
+  },
+  {
+    "theme": "light",
+    "reference": "after/3s",
+    "referenceX": 852,
+    "finalX": 852,
+    "differingPixels": 0,
+    "pixelsCompared": 1024
+  },
+  {
+    "theme": "light",
+    "reference": "after/open",
+    "referenceX": 852,
+    "finalX": 852,
+    "differingPixels": 229,
+    "pixelsCompared": 1024
+  },
+  {
+    "theme": "dark",
+    "reference": "before/3s",
+    "referenceX": 852,
+    "finalX": 852,
+    "differingPixels": 0,
+    "pixelsCompared": 1024
+  },
+  {
+    "theme": "dark",
+    "reference": "before/open",
+    "referenceX": 912,
+    "finalX": 852,
+    "differingPixels": 0,
+    "pixelsCompared": 1024
+  },
+  {
+    "theme": "dark",
+    "reference": "after/3s",
+    "referenceX": 852,
+    "finalX": 852,
+    "differingPixels": 0,
+    "pixelsCompared": 1024
+  },
+  {
+    "theme": "dark",
+    "reference": "after/open",
+    "referenceX": 852,
+    "finalX": 852,
+    "differingPixels": 229,
+    "pixelsCompared": 1024
+  }
+]

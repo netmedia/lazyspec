@@ -5,7 +5,7 @@ import { extensions } from '../markdown/schema';
 import { composeBody, parse, sourceMap } from '../markdown/markdown';
 import { computeChanges } from './diff';
 import { changesKey, showChanges, TrackChanges } from './plugin';
-import { authorFor } from './card';
+import { authorFor, mountChangeCard } from './card';
 import { fragmentMarkdown, richHtml } from '../pageActions';
 
 vi.mock('../bridge', () => ({ post: vi.fn() }));
@@ -25,6 +25,53 @@ describe('track changes decorations', () => {
     expect(changesKey.getState(editor.state)?.find().length).toBeGreaterThan(0);
     expect(editor.view.dom.querySelector('.md-change-deletion')?.textContent).toContain('Removed paragraph.');
     expect(composeBody(editor.state.doc, map).text).toBe(current);
+  });
+
+  it('marks individual branch insertions and removals alongside working text', () => {
+    const current = 'New and fresh.';
+    const editor = new Editor({ element: document.createElement('div'), extensions: [...extensions(), TrackChanges], content: parse(current) });
+    editors.push(editor);
+    const { changes } = computeChanges(editor.state.doc, 'Old and stale.', current);
+    const change = changes[0];
+    change.inserted[0].origin = 'branch';
+    change.removed[0].origin = 'branch';
+    showChanges(editor, changes, undefined, () => {});
+    const dom = editor.view.dom;
+    expect(dom.querySelector('.md-change-inserted.md-change-branch')?.textContent?.trim()).toBe('New');
+    expect(dom.querySelector('.md-change-removed.md-change-branch, .md-change-removed-word.md-change-branch .md-change-removed')?.textContent?.trim()).toBe('Old');
+    expect(dom.querySelector('.md-change-inserted:not(.md-change-branch)')?.textContent?.trim()).toBe('fresh');
+  });
+
+  it('shows committed blocks and a read-only card with blame', () => {
+    const editor = new Editor({ element: document.createElement('div'), extensions: [...extensions(), TrackChanges], content: parse('Keep.') });
+    editors.push(editor);
+    const { changes } = computeChanges(editor.state.doc, 'Keep.\n\nOld block.', 'Keep.');
+    const change = changes[0];
+    change.origin = 'branch';
+    showChanges(editor, [change], change.id, () => {});
+    expect(editor.view.dom.querySelector('.md-change-deletion.md-change-branch')?.textContent).toBe('Old block.');
+    const author = { line: 3, commit: 'abc1234', author: 'Ana', date: '2026-11-01', summary: 'Update' };
+    const card = mountChangeCard(editor, change, 0, 1, author, 'Branch · main', () => {}, { run: vi.fn() });
+    try {
+      expect(card.textContent).toContain('Committed on the branch · Ana · abc1234');
+      expect(card.textContent).toContain('2026-11-01 · Update');
+      expect([...card.querySelectorAll('button')].some(button => ['Accept', 'Reject'].includes(button.textContent ?? ''))).toBe(false);
+    } finally { card.remove(); }
+  });
+
+  it.each([
+    { previousValue: 'old target', currentValue: undefined },
+    { previousValue: undefined, currentValue: 'new target' },
+  ])('shows the committed side of a mixed metadata change', ({ previousValue, currentValue }) => {
+    const card = mountChangeCard(undefined, {
+      id: 1, kind: 'changed', detail: 'link', from: 1, to: 5, lines: { from: 1, to: 1 },
+      inserted: [], removed: [], origin: 'branch', previousValue, currentValue,
+    }, 0, 1, undefined, 'Branch · main', () => {});
+    try {
+      expect(card.querySelector('.md-change-removed')?.textContent).toBe(previousValue);
+      expect(card.querySelector('.md-change-inserted')?.textContent).toBe(currentValue);
+      expect(card.textContent).not.toContain('→');
+    } finally { card.remove(); }
   });
 
   it('keeps the deleted table structural and maps decorations across subsequent edits', () => {

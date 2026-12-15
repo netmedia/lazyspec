@@ -10,7 +10,7 @@ import type { BookmarkAnchor } from '../protocol';
 import { AnnotationProject } from './bookmarks';
 import type { AnnotationViewApi } from './bookmarksView';
 
-const api = vi.hoisted(() => ({ roots: [] as string[], pick: vi.fn(), log: vi.fn(), rootsChanged: vi.fn(), setup: vi.fn(), open: vi.fn(), document: vi.fn(), apply: vi.fn(), content: vi.fn(), info: vi.fn(), warning: vi.fn(), changed: vi.fn() }));
+const api = vi.hoisted(() => ({ roots: [] as string[], nativeDocuments: [] as TextDocument[], commands: new Map<string, (...args: unknown[]) => Promise<void>>(), pick: vi.fn(), log: vi.fn(), rootsChanged: vi.fn(), renamed: vi.fn(), opened: vi.fn(), setup: vi.fn(), open: vi.fn(), document: vi.fn(), apply: vi.fn(), content: vi.fn(), info: vi.fn(), warning: vi.fn(), changed: vi.fn() }));
 export { api };
 vi.mock('./bookmarksView', async importOriginal => ({
   ...await importOriginal<typeof import('./bookmarksView')>(),
@@ -18,12 +18,22 @@ vi.mock('./bookmarksView', async importOriginal => ({
 }));
 vi.mock('./bookmarksCommands', () => ({ setupAnnotationCommands: () => vi.fn() }));
 vi.mock('vscode', () => ({
-  Uri: { parse: (value: string) => uri(fileURLToPath(value)), file: (value: string) => uri(value) },
+  FileType: { File: 1, Directory: 2 },
+  Uri: { joinPath: (base: Uri, ...parts: string[]) => uri(path.join(base.fsPath, ...parts)), parse: (value: string) => uri(fileURLToPath(value)), file: (value: string) => uri(value) },
   EndOfLine: { LF: 1, CRLF: 2 },
   WorkspaceEdit: class { edits: { range: { from: number; to: number }; text: string }[] = [];
     replace(_uri: Uri, range: { from: number; to: number }, text: string) { this.edits.push({ range, text }); } },
   Range: class { constructor(readonly from: number, readonly to: number) {} },
   workspace: {
+    get textDocuments() { return api.nativeDocuments; },
+    decode: (bytes: Uint8Array) => new TextDecoder().decode(bytes),
+    fs: { stat: async (target: Uri) => {
+      const stat = await fs.stat(target.fsPath);
+      return { type: stat.isFile() ? 1 : 2, size: stat.size, mtime: stat.mtimeMs, ctime: stat.ctimeMs };
+    }, readFile: (target: Uri) => fs.readFile(target.fsPath), readDirectory: async (target: Uri) =>
+      (await fs.readdir(target.fsPath, { withFileTypes: true })).map(entry => [entry.name, entry.isDirectory() ? 2 : 1]) },
+    onDidRenameFiles: (cb: () => void) => { api.renamed.mockImplementation(cb); return { dispose() {} }; },
+    onDidOpenTextDocument: (cb: () => void) => { api.opened.mockImplementation(cb); return { dispose() {} }; },
     openTextDocument: api.document,
     registerTextDocumentContentProvider: (_scheme: string, provider: { provideTextDocumentContent: (uri: Uri) => string }) => {
       api.content.mockImplementation(provider.provideTextDocumentContent);
@@ -39,7 +49,10 @@ vi.mock('vscode', () => ({
     onDidChangeWorkspaceFolders: (cb: () => void) => { api.rootsChanged.mockImplementation(cb); return { dispose() {} }; }, onDidDeleteFiles: () => ({ dispose() {} }),
   },
   window: { showQuickPick: api.pick, showInformationMessage: api.info, showWarningMessage: api.warning, setStatusBarMessage: vi.fn(), createOutputChannel: () => ({ appendLine: api.log, dispose() {} }) },
-  commands: { executeCommand: api.open },
+  commands: { executeCommand: api.open, registerCommand: (key: string, command: (...args: unknown[]) => Promise<void>) => {
+    api.commands.set(key, command);
+    return { dispose() { api.commands.delete(key); } };
+  } },
 }));
 
 export let temp: string, root: string, base: string, sidebar: AnnotationViewApi;
@@ -49,9 +62,11 @@ beforeEach(async () => {
   base = path.join(temp, 'home', '.netmedia.md');
   root = path.join(temp, 'writing');
   api.roots = [root];
+  api.nativeDocuments = [];
   await fs.mkdir(root);
   vi.clearAllMocks();
   api.info.mockReset();
+  api.warning.mockReset();
   api.setup.mockImplementation((_ctx, value) => { sidebar = value; return { changed: vi.fn() }; });
 });
 afterEach(async () => {
@@ -60,7 +75,7 @@ afterEach(async () => {
 });
 
 export function uri(filename: string): Uri {
-  return { with: ({ scheme, query }: { scheme: string; query: string }) => ({ toString: () => scheme + filename + query }), path: pathToFileURL(filename).pathname, fsPath: filename, scheme: 'file', authority: '', toString: () => pathToFileURL(filename).toString() } as Uri;
+  return { with: ({ scheme, query }: { scheme: string; query: string }) => ({ toString: () => scheme + filename + query }), path: decodeURIComponent(pathToFileURL(filename).pathname), fsPath: filename, scheme: 'file', authority: pathToFileURL(filename).host, toString: () => pathToFileURL(filename).toString() } as Uri;
 }
 function memento() {
   const values = new Map<string, unknown>();
@@ -83,7 +98,7 @@ export function project(name: string | undefined = 'writing', directory = root) 
 export const mark = (id: string, index = 1): BookmarkAnchor => ({
   id, index, offset: 0, preview: `Preview ${id}`, fingerprint: { block: 11, before: 12, after: 13 },
 });
-export const textDocument = (filename: string) => ({ uri: uri(filename), version: 8 } as TextDocument);
+export const textDocument = (filename: string, text = '') => ({ uri: uri(filename), version: 8, getText: () => text } as TextDocument);
 export const author = async () => 'Ada <ada@example.org>';
 export const markdown = async (dir: string) => (await fs.readdir(dir)).filter(f => f.endsWith('.md'));
 export function metadata(raw: string) { return load(raw.split(/^---\s*$/m)[1]) as Record<string, unknown>; }

@@ -3,26 +3,31 @@
 // wheel scrolls the page. The whole document always fits the strip's height; hovering it shows a zoom lens of the part
 // under the pointer. Display only: it reads the editor's layout and scrolls the window, never the document.
 import type { Editor, EditorEvents } from '@tiptap/core';
+import { scheduleWork } from '../deferredWork';
+import { patchTile } from './tileBand';
+import { ParagraphMeasurements } from './textEdits';
 import { changesKey } from '../changes/plugin';
 import { mountBookmarks } from '../bookmarks/bookmarks';
 import { el } from '../menus/popup';
 import { mountMinimapRoom } from '../settings';
-import { fitScale, miniScale, type MiniScale } from './geometry';
+import { fitScale, miniScale, textDetail, type MiniScale } from './geometry';
 import { stripColumn } from './lens';
 import { mountLens } from './lensView';
 import { paintStripMarkers, sameStripMarkers } from './markerPaint';
-import { measureDocument, type DocLayout } from './measure';
+import { measureDocumentSteps, type DocLayout } from './measure';
 import { MARKER_SELECTOR, measureSelection, type Marker, type SelectionMarkers } from './measureMarkers';
 import { createCachedThumbnails } from './cachedThumbnails';
 import { createThumbnails } from './thumbnail';
-import { paintTile, readPalette, type Palette } from './paint';
+import { paintRegionSteps, readPaletteSteps, type Palette } from './paint';
 import { scrollForPoint, scrollFromDrag, sliderLayout, visibleTiles, type ScrollState, type SliderLayout } from './scroll';
 import { getStripMapping, publishStripMapping, type StripProjection } from './stripMapping';
 
 const QUICK = 150; // ms of quiet after an edit before re-measuring
-const SLOW = 600; // … when the last measurement was expensive (very large documents)
+const SLOW = 600; // … when rebuilding large layouts; stable paragraph patches stay on QUICK
 
-interface Tile { canvas: HTMLCanvasElement; index: number }
+const LARGE_LAYOUT = 1_000;
+
+interface Tile { canvas: HTMLCanvasElement; index: number; cancel?: () => void }
 interface Drag { pointerId: number; startY: number; startScroll: number; layout: SliderLayout }
 
 const pulseSurfaces = new WeakMap<HTMLElement, HTMLElement>();
@@ -44,6 +49,10 @@ export function mountMinimap(editor: Editor): () => void {
   root.append(strip, slider, probe);
   document.body.append(root);
   const room = mountMinimapRoom(root);
+  const enabled = () => document.body.dataset.minimap !== 'off';
+  root.hidden = !enabled();
+  if (enabled()) root.setAttribute('aria-busy', 'true');
+  room.update(enabled());
 
   let layout: DocLayout | undefined;
   let scale: MiniScale | undefined;
@@ -55,14 +64,17 @@ export function mountMinimap(editor: Editor): () => void {
   let selection: SelectionMarkers = { ranges: [] };
   let selectionTimer: ReturnType<typeof setTimeout> | undefined;
   let stripMarkers: Marker[] = [];
+  let documentMarkers: Marker[] = [];
   let maxMarkerHeight = 0;
   let size = { width: 0, height: 0, dpr: 1 };
-  let slow = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let frame = 0;
   let contentTop = 0;
   let drag: Drag | undefined;
-  const enabled = () => document.body.dataset.minimap !== 'off';
+  let cancelMeasure: (() => void) | undefined;
+  let measured = new ParagraphMeasurements();
+  const dirtyParagraphs = new Set<Element>();
+  let fullMeasurement = true;
 
   const state = (scrollTop = window.scrollY): ScrollState => ({
     scrollTop, scrollHeight: layout?.scrollHeight ?? 0, viewportHeight: window.innerHeight,
@@ -87,9 +99,23 @@ export function mountMinimap(editor: Editor): () => void {
     for (const index of visibleTiles(l.contentTop, size.height, size.height)) {
       const tile = tiles[index % 2];
       if (tile.index === index) continue;
+      tile.cancel?.();
       tile.index = index;
-      tile.canvas.style.top = `${index * size.height}px`;
-      paintTile(tile.canvas, index, size.height, layout, scale, palette, size.dpr, thumbnails, cachedThumbnails.lookup);
+      const buffer = document.createElement('canvas');
+      const height = size.height;
+      buffer.width = Math.max(1, Math.round(size.width * size.dpr));
+      buffer.height = Math.max(1, Math.round(height * size.dpr));
+      const painting = paintRegionSteps(buffer, index * height, height, layout, scale, palette, size.dpr, thumbnails, cachedThumbnails.lookup);
+      tile.cancel = scheduleWork((function* () {
+        yield* painting;
+        buffer.className = tile.canvas.className;
+        buffer.style.top = `${index * height}px`;
+        buffer.style.height = `${height}px`;
+        tile.canvas.replaceWith(buffer);
+        tile.canvas = buffer;
+        tile.cancel = undefined;
+        root.removeAttribute('aria-busy');
+      })(), 'minimap');
     }
     const published = getStripMapping(view);
     if (published?.projection !== projection || published.contentTop !== contentTop) {
@@ -135,29 +161,65 @@ export function mountMinimap(editor: Editor): () => void {
   };
 
   /** Re-measure and repaint: all layout reads first, then canvas writes. */
-  const redraw = () => {
-    timer = undefined;
+  function* redraw() {
     const on = enabled();
     root.hidden = !on;
     room.update(on);
-    if (!on) { layout = undefined; cachedThumbnails.clear(); lens.hide(); publishStripMapping(view, undefined); bookmarks.layout(); return; }
-    const started = performance.now();
+    if (!on) {
+      root.removeAttribute('aria-busy');
+      for (const tile of tiles) tile.cancel?.();
+      layout = undefined;
+      cachedThumbnails.clear();
+      lens.hide();
+      publishStripMapping(view, undefined);
+      bookmarks.layout();
+      return;
+    }
+    if (!layout) root.setAttribute('aria-busy', 'true');
     const previousScale = scale?.y;
     const previousDpr = size.dpr;
-    layout = measureDocument(view);
+    if (paletteDirty || !palette) {
+      const nextPalette = yield* readPaletteSteps(probe);
+      palette = nextPalette;
+    }
+    yield;
+    let nextLayout = layout;
+    let nextParagraphs: ParagraphMeasurements | undefined;
+    const patch = !fullMeasurement && layout ? measured.update(dirtyParagraphs, view, layout) : undefined;
+    if (!patch || !layout) {
+      dirtyParagraphs.clear();
+      nextParagraphs = new ParagraphMeasurements();
+      nextLayout = yield* measureDocumentSteps(view, nextParagraphs);
+    }
+    if (!nextLayout) return;
+    yield;
     const bookmarkMarkers = bookmarks.layout();
-    if (bookmarkMarkers.length) layout.markers = [...layout.markers, ...bookmarkMarkers].sort((a, b) => a.top - b.top);
+    const nextRect = root.getBoundingClientRect();
+    const nextSize = { width: root.clientWidth, height: root.clientHeight, dpr: window.devicePixelRatio || 1 };
+    yield;
+    if (nextParagraphs) {
+      // Ordinary keystrokes while scanning can reuse this geometry if their paragraph stayed put.
+      if (dirtyParagraphs.size && !nextParagraphs.update(dirtyParagraphs, view, nextLayout)) {
+        dirtyParagraphs.clear();
+        schedule();
+        return;
+      }
+      documentMarkers = nextLayout.markers;
+      measured = nextParagraphs;
+    }
+    layout = nextLayout;
+    fullMeasurement = false;
+    dirtyParagraphs.clear();
+    layout.markers = bookmarkMarkers.length ? [...documentMarkers, ...bookmarkMarkers].sort((a, b) => a.top - b.top) : documentMarkers;
     readSelection();
-    stripRect = root.getBoundingClientRect();
-    size = { width: root.clientWidth, height: root.clientHeight, dpr: window.devicePixelRatio || 1 };
+    stripRect = nextRect;
+    size = nextSize;
     natural = miniScale(layout.bodyLineHeight, layout.bodyCharPx);
     scale = fitScale(stripColumn(natural, layout.columnWidth, size.width), layout.scrollHeight, size.height);
     if (projection?.scaleY !== scale.y || projection.pageHeight !== layout.scrollHeight || projection.dpr !== size.dpr) {
       projection = { scaleY: scale.y, pageHeight: layout.scrollHeight, dpr: size.dpr };
     }
     const themeChanged = paletteDirty || !palette;
-    if (paletteDirty || !palette) palette = readPalette(probe);
-    lens.measure(palette.text);
     paletteDirty = false;
     const width = Math.max(1, Math.round(size.width * size.dpr));
     const height = Math.max(1, Math.round(size.height * size.dpr));
@@ -170,22 +232,47 @@ export function mountMinimap(editor: Editor): () => void {
     }
     maxMarkerHeight = layout.markers.reduce((max, mark) => Math.max(max, mark.height), 0);
     positionNotch();
+    const currentLayout = layout, currentScale = scale, currentPalette = palette;
     for (const tile of tiles) {
-      tile.index = -1;
-      tile.canvas.width = width;
-      tile.canvas.height = height;
-      tile.canvas.style.height = `${size.height}px`;
+      if (patch && tile.index >= 0 && !tile.cancel && !resized && !themeChanged &&
+        previousScale === scale.y && previousDpr === size.dpr && textDetail(scale, layout.bodyLineHeight) <= 0.5) {
+        const dpr = size.dpr;
+        const paint = (buffer: HTMLCanvasElement, top: number, height: number) =>
+          paintRegionSteps(buffer, top, height, currentLayout, currentScale, currentPalette, dpr, thumbnails, cachedThumbnails.lookup);
+        tile.cancel = scheduleWork((function* () {
+          yield* patchTile(tile.canvas, patch, currentScale.y, dpr, tile.index * size.height, paint);
+          tile.cancel = undefined;
+        })(), 'minimap');
+      } else {
+        tile.cancel?.();
+        tile.index = -1;
+      }
     }
     cancelAnimationFrame(frame);
     place();
     cachedThumbnails.update(layout.diagrams);
     lens.refresh();
-    slow = performance.now() - started > 40;
+  }
+  const enqueue = () => {
+    cancelMeasure?.();
+    clearTimeout(timer);
+    timer = undefined;
+    const start = () => {
+      timer = undefined;
+      cancelMeasure = scheduleWork(redraw(), 'minimap');
+    };
+    if (layout) timer = setTimeout(start, fullMeasurement && layout.leaves.length > LARGE_LAYOUT ? SLOW : QUICK);
+    else start();
   };
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(redraw, slow ? SLOW : QUICK); };
+  const schedule = () => { fullMeasurement = true; enqueue(); };
   const bookmarks = mountBookmarks(editor, schedule);
   const changesUpdated = ({ transaction }: EditorEvents['transaction']) => {
-    if (transaction.getMeta(changesKey)) schedule();
+    if (transaction.docChanged && transaction.getMeta('preventUpdate') && !layout?.leaves.length) {
+      root.setAttribute('aria-busy', 'true');
+      for (const tile of tiles) tile.cancel?.();
+      layout = undefined;
+      schedule();
+    } else if (transaction.getMeta(changesKey)) schedule();
   };
   editor.on('transaction', changesUpdated);
   editor.on('selectionUpdate', scheduleSelection);
@@ -233,7 +320,7 @@ export function mountMinimap(editor: Editor): () => void {
   const scrolled = () => {
     schedulePlace();
     // Lazy node views may change layout while scrolling. Re-measure once the gesture settles.
-    if (timer !== undefined) schedule();
+    if (timer !== undefined) enqueue();
     if (selectionTimer !== undefined) scheduleSelection();
   };
   window.addEventListener('scroll', scrolled, { passive: true });
@@ -243,10 +330,25 @@ export function mountMinimap(editor: Editor): () => void {
   resize.observe(root);
   const decorated = /(?:^|\s)(?:md-find-hit|md-link-broken)(?:\s|$)/;
   const mutations = new MutationObserver(records => {
-    if (records.some(r => r.type !== 'attributes' || (r.target instanceof Element &&
-      (r.target.matches('.md-preview-artwork svg, .md-preview-artwork svg *, pre > code span, blockquote, .md-props, .md-props *') ||
-        r.target.matches(MARKER_SELECTOR) || (r.attributeName === 'class' && decorated.test(r.oldValue ?? '')) ||
-        r.attributeName === 'data-collapsed' || (r.attributeName === 'alt' && r.target.matches('img')))))) schedule();
+    let editedText = false;
+    for (const r of records) {
+      const target = r.target instanceof Element ? r.target : r.target.parentElement;
+      if (!target) continue;
+      if (r.type === 'attributes' && !(
+        target.matches('.md-preview-artwork svg, .md-preview-artwork svg *, pre > code span, blockquote, .md-props, .md-props *') ||
+        target.matches(MARKER_SELECTOR) || (r.attributeName === 'class' && decorated.test(r.oldValue ?? '')) ||
+        r.attributeName === 'data-collapsed' || (r.attributeName === 'alt' && target.matches('img')))) continue;
+      if (target.tagName === 'P' && (r.type === 'characterData' || (r.type === 'childList' &&
+        Array.from(r.removedNodes).every(node => node.nodeType === Node.TEXT_NODE) &&
+        Array.from(r.addedNodes).every(node => node.nodeType === Node.TEXT_NODE)))) {
+        dirtyParagraphs.add(target);
+        editedText = true;
+      } else {
+        schedule();
+        return;
+      }
+    }
+    if (editedText && (layout || !cancelMeasure)) enqueue();
   });
   mutations.observe(view, { childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true });
   const props = document.querySelector('.md-props');
@@ -278,6 +380,8 @@ export function mountMinimap(editor: Editor): () => void {
   schedule();
 
   const dispose = () => {
+    cancelMeasure?.();
+    for (const tile of tiles) tile.cancel?.();
     bookmarks.dispose();
     editor.off('transaction', changesUpdated);
     editor.off('selectionUpdate', scheduleSelection);

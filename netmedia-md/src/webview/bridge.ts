@@ -12,7 +12,13 @@ declare global {
   };
 }
 const vscode = acquireVsCodeApi();
-export const post = (m: WebviewMessage) => vscode.postMessage(m);
+type MenuMessage = Extract<HostMessage, { type: 'changesBase' | 'changesState' }> | Extract<WebviewMessage, { type: 'changesStatus' }>;
+let menuHandler: ((message: MenuMessage) => void) | undefined;
+export function onChangesMenu(handler: (message: MenuMessage) => void) { menuHandler = handler; }
+export function post(m: WebviewMessage) {
+  if (m.type === 'changesStatus') menuHandler?.(m);
+  vscode.postMessage(m);
+}
 
 export const canCheckpoint = !!vscode.setState;
 export function loadCheckpoint() {
@@ -93,6 +99,7 @@ export function onHostMessage(handler: (m: Unanswered) => void) {
     if (e.isTrusted && document.getElementById('editor')?.dataset.mode === 'drive') return;
     const m = e.data;
     if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
+    if (m.type === 'changesBase' || m.type === 'changesState') menuHandler?.(m);
     if (m.type === 'pages') waiters.get(m.requestId)?.(m.pages);
     else if (m.type === 'images') waiters.get(m.requestId)?.(m.images);
     else if (m.type === 'imageResult') waiters.get(m.requestId)?.({ src: m.src, cancelled: m.cancelled });

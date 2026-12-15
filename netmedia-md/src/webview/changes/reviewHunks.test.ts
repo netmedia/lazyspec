@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewRange } from '../../protocol';
 import { docFromJSON, parse, splitFrontmatter } from '../markdown/markdown';
+import { classifyBranch } from './branchTone';
+import { acceptedText, rejectedEdits } from './reviewText';
 import { computeChanges } from './diff';
 import { reviewHunks } from './reviewHunks';
 
@@ -112,4 +114,34 @@ describe('review source hunks', () => {
     expect(hunks).toHaveLength(1);
     expect(hunks[0].change.note).toMatch(/source · line 3/);
   });
+});
+
+it('keeps the committed half of a mixed paragraph out of individual and bulk review', () => {
+  const base = 'Start.';
+  const head = 'Start. Committed. End.';
+  const current = 'New start. Committed. New end.';
+  const doc = docFromJSON(parse(current));
+  const classified = classifyBranch(computeChanges(doc, base, current), computeChanges(doc, head, current));
+  const cards = reviewHunks(head, current, classified.changes);
+  const committed = cards.filter(card => card.change.origin === 'branch');
+  expect(committed).toHaveLength(1);
+  expect(committed[0].ranges).toEqual([]);
+  const working = cards.filter(card => card.change.origin === 'working');
+  expect(working).toHaveLength(1);
+  const all = cards.flatMap(card => card.ranges);
+  expect(all).toEqual(working[0].ranges);
+  const committedWord = current.indexOf('Committed');
+  expect(all.every(r => r.to <= committedWord || r.from >= committedWord + 'Committed'.length)).toBe(true);
+  expect(acceptedText(head, current, all)).toBe(current);
+  const restored = rejectedEdits(head, current, all, '\n').reverse()
+    .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), current);
+  expect(restored).toBe(head);
+});
+
+it('reviews only the working suffix of a word completed in two revisions', () => {
+  const base = 'cat', head = 'catalog', current = 'catalogs';
+  const doc = docFromJSON(parse(current));
+  const classified = classifyBranch(computeChanges(doc, base, current), computeChanges(doc, head, current));
+  expect(reviewHunks(head, current, classified.changes).flatMap(card => card.ranges))
+    .toEqual([{ from: 7, to: 8, baseFrom: 7, baseTo: 7 }]);
 });

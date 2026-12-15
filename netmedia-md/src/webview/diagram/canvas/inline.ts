@@ -1,12 +1,13 @@
 // In-place rename: one text input laid over a label on the canvas stage. Reads and writes the label through `value` only
 // (never markup). `<br/>` in a label shows as " / " while editing and is restored on commit. Enter/blur commit, Escape cancels;
 // every key stops here so neither ProseMirror nor the VS Code workbench sees it (⌘S excepted, so saving still works).
+import { matchesLetter } from '../../shortcuts';
 
 export const toEditable = (label: string) => label.replace(/<br\s*\/?>/gi, ' / ');
 export const fromEditable = (text: string) => text.trim().replace(/ \/ /g, '<br/>');
 
 /** ⌘S / Ctrl+S: text fields commit and let it through to the document save (sync.ts) instead of stopping it. */
-export const isSaveKey = (e: KeyboardEvent): boolean => (e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyS';
+export const isSaveKey = (e: KeyboardEvent): boolean => (e.metaKey || e.ctrlKey) && !e.altKey && matchesLetter(e, 'S');
 
 export interface InlineBox { left: number; top: number; width: number; height: number }
 

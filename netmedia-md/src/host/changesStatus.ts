@@ -26,21 +26,23 @@ export function updateChangesStatus(session: Changes | undefined) {
   status.show();
 }
 
+export async function toggleChanges(c: Changes) {
+  if (c.forceEnabled) {
+    c.forceEnabled = false;
+    c.configure();
+    if (!c.enabled) return;
+  }
+  const settings = config(c.document);
+  const scope = settings.inspect<boolean>(enabledSetting);
+  const target = scope?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder
+    : scope?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+  await settings.update(enabledSetting, !enabled(c.document), target);
+}
+
 export function registerChangesUi(active: () => Changes | undefined, sessions: () => Iterable<Changes>): vscode.Disposable {
-  const toggle = async () => {
-    const c = active();
-    if (c) {
-      if (c.forceEnabled) {
-        c.forceEnabled = false;
-        c.configure();
-        if (!c.enabled) return;
-      }
-      const settings = config(c.document);
-      const scope = settings.inspect<boolean>(enabledSetting);
-      const target = scope?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder
-        : scope?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-      await settings.update(enabledSetting, !enabled(c.document), target);
-    }
+  const toggle = () => {
+    const session = active();
+    if (session) return toggleChanges(session);
   };
   const subscriptions = [
     vscode.commands.registerCommand('mdEditor.changes.acceptAll', () => active()?.reviewAll('accept')),

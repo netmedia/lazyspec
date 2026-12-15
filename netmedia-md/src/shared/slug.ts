@@ -15,9 +15,9 @@ export function anchorSlug(href: string): string {
 }
 
 /** Slugs for headings in document order; repeats get `-1`, `-2`, … like GitHub (github-slugger's occurrence counting). */
-export function slugs(texts: string[]): string[] {
+export function createSlugger() {
   const seen = new Map<string, number>();
-  return texts.map((t) => {
+  return (t: string) => {
     const base = slugify(t);
     let slug = base;
     let n = seen.get(base) ?? 0;
@@ -25,5 +25,9 @@ export function slugs(texts: string[]): string[] {
     seen.set(base, n);
     seen.set(slug, 0);
     return slug;
-  });
+  };
+}
+
+export function slugs(texts: string[]): string[] {
+  return texts.map(createSlugger());
 }

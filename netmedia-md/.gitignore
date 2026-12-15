@@ -1,7 +1,8 @@
 node_modules/
 dist/
 *.vsix
-!netmedia.md.vsix
-releases/
+# The newest three versioned builds are kept in git as a short history.
+!releases/*.vsix
+releases/.package-*/
 .vscode-test/
 test/.compiled-*/

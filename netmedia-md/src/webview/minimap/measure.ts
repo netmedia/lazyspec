@@ -1,13 +1,12 @@
 // Reads the editor's rendered block layout for the minimap in one pass (rects, text, cached font metrics): text blocks,
 // images and diagrams, structure marks (quotes, callouts, tables, lists, tasks, toggles, properties, raw blocks), and
 // track-changes marks. Read only: never writes to the editor DOM or the document.
-import type { ChangeKind } from '../changes/types';
+import type { ParagraphMeasurements } from './textEdits';
 import type { Bounds, Box, ColourRange, Leaf, LeafKind, Mark, RunColour, Tone } from './geometry';
 import { headingPaths, type HeadingPath, type SectionHeading } from './lens';
 import { diagramLabel, firstLabelLine } from './artworkLabels';
-import { measureMarkers, type Marker } from './measureMarkers';
-
-export interface ChangeBand extends Bounds { kind: ChangeKind; block?: true; inline?: number }
+import { measureChanges, type ChangeBand } from './measureChanges';
+import { measureMarkerSteps, type Marker } from './measureMarkers';
 
 export interface DocLayout {
   leaves: Leaf[];
@@ -82,8 +81,6 @@ function toneOf(el: Element): Tone {
   for (const c of el.classList) if (c.startsWith('md-alert-') && TONES.has(c.slice(9))) return c.slice(9) as Tone;
   return 'note';
 }
-const BLOCK_CHANGE = '.md-change-block[data-kind], .md-change-deletion';
-const INLINE_CHANGE = '.md-change-inserted, .md-change-removed';
 
 /** Average glyph width per px of font size, per font family (measured once). */
 const glyphRatio = new Map<string, number>();
@@ -149,11 +146,17 @@ function rawKind(text: string): Mark['kind'] {
 
 /** Measure the editor content (`root` = the ProseMirror element). Font metrics are cached per tag and kind for one pass. */
 export function measureDocument(root: HTMLElement): DocLayout {
-  const scrollY = window.scrollY;
+  const steps = measureDocumentSteps(root);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+export function* measureDocumentSteps(root: HTMLElement, paragraphs?: ParagraphMeasurements): Generator<void, DocLayout> {
   const column = root.getBoundingClientRect();
   const left = column.left;
   const inColumn = (r: DOMRect) => r.width > 0 && r.height > 0 && r.right > left && r.left < column.right;
-  const page = (r: DOMRect) => ({ top: r.top + scrollY, left: r.left - left, width: r.width, height: r.height });
+  const page = (r: DOMRect) => ({ top: r.top + window.scrollY, left: r.left - left, width: r.width, height: r.height });
   const metrics = new Map<string, Metrics>();
   const tokenStyles = new Map<string, TextStyle>();
   const tokenStyle = (el: Element, inherited?: TextStyle) => {
@@ -182,6 +185,7 @@ export function measureDocument(root: HTMLElement): DocLayout {
   };
   const body = metricsOf(root);
   for (const el of root.querySelectorAll(LEAF + ', ' + LOOSE)) {
+    yield;
     if (el.closest('.md-preview-surface')) continue;
     if (el.tagName === 'P' && el.parentElement?.closest('td, th, pre')) continue;
     const kind = kindOf(el);
@@ -218,10 +222,13 @@ export function measureDocument(root: HTMLElement): DocLayout {
     }
     const pre = kind === 'raw' || (kind === 'code' && !document.body.classList.contains('md-code-wrap'));
     const faded = !!el.closest('li[data-checked="true"]') || undefined;
-    addLeaf({ ...box, ...content, kind, ...(heading && m.heading && { heading: { text: heading, level, ...m.heading } }),
-      charPx: m.charPx, lineHeight: m.lineHeight, padTop: m.padTop, padLeft: el.tagName === 'PRE' ? m.padLeft : 0, pre, faded });
+    const leaf: Leaf = { ...box, ...content, kind, ...(heading && m.heading && { heading: { text: heading, level, ...m.heading } }),
+      charPx: m.charPx, lineHeight: m.lineHeight, padTop: m.padTop, padLeft: el.tagName === 'PRE' ? m.padLeft : 0, pre, faded };
+    addLeaf(leaf);
+    paragraphs?.remember(el, leaf);
   }
   for (const el of root.querySelectorAll(BOX)) {
+    yield;
     if (el.parentElement?.closest(BOX) || el.closest('.md-mermaid-block')) continue;
     const r = el.getBoundingClientRect();
     if (!inColumn(r)) continue;
@@ -238,6 +245,7 @@ export function measureDocument(root: HTMLElement): DocLayout {
     }
   }
   for (const block of root.querySelectorAll('.md-mermaid-block')) {
+    yield;
     const surface = block.querySelector(':scope > .md-preview-surface');
     const svg = surface?.querySelector<SVGSVGElement>('.md-preview-artwork > svg') ?? null;
     const bounds = surface?.getBoundingClientRect();
@@ -251,13 +259,16 @@ export function measureDocument(root: HTMLElement): DocLayout {
         ...(source && { source }), ...(art && { surface: art }) });
     }
   }
-  const context = { scrollY, left, inColumn, page, charPx: body.charPx, lineHeight: body.lineHeight };
-  const { changes, maxChangeHeight } = measureChanges(root, context);
-  measureMarks(root, context, marks, addLeaf);
+  const context = { get scrollY() { return window.scrollY; }, left, inColumn, page, charPx: body.charPx, lineHeight: body.lineHeight };
+  const { changes, maxChangeHeight } = yield* measureChanges(root, context, LEAF, el => metricsOf(el).lineHeight);
+  yield* measureMarks(root, context, marks, addLeaf);
+  yield;
+  const markers = yield* measureMarkerSteps(root, context, brokenImages);
+  yield;
   const byTop = (a: { top: number }, b: { top: number }) => a.top - b.top;
   return {
     leaves: leaves.sort(byTop), boxes: boxes.sort(byTop), diagrams: diagrams.sort(byTop), marks: marks.sort(byTop), changes: changes.sort(byTop), maxChangeHeight,
-    markers: measureMarkers(root, context, brokenImages),
+    markers,
     headings: headingPaths(headings.sort(byTop)), title,
     scrollHeight: document.documentElement.scrollHeight,
     columnWidth: column.width, columnLeft: left + window.scrollX,
@@ -271,72 +282,42 @@ interface MarkContext {
   page: (r: DOMRect) => Bounds;
 }
 
-/** Use visual fragments for wrapped inline edits and their containing block for line height and width. */
-function measureChanges(root: HTMLElement, c: MarkContext): Pick<DocLayout, 'changes' | 'maxChangeHeight'> {
-  const changes: ChangeBand[] = [];
-  let maxChangeHeight = 0;
-  const add = (band: ChangeBand) => {
-    maxChangeHeight = Math.max(maxChangeHeight, band.height);
-    changes.push(band);
-  };
-  const properties = root.closest('.md-page')?.previousElementSibling;
-  const blocks = root.querySelectorAll<HTMLElement>(BLOCK_CHANGE);
-  const propertyBlocks = properties?.matches('.md-change-properties') ? properties.querySelectorAll<HTMLElement>(BLOCK_CHANGE) : [];
-  for (const el of [...blocks, ...propertyBlocks]) {
-    const kind = el.classList.contains('md-change-deletion') ? 'removed' : el.dataset.kind;
-    if (kind !== 'added' && kind !== 'removed' && kind !== 'changed' && kind !== 'moved') continue;
-    const r = el.getBoundingClientRect();
-    if (c.inColumn(r)) add({ ...c.page(r), kind, block: true });
-  }
-  const owners = new Map<Element, { bounds: Bounds; lineHeight: number }>();
-  let inline = 0;
-  for (const el of root.querySelectorAll(INLINE_CHANGE)) {
-    if (el.closest(BLOCK_CHANGE)) continue;
-    const owner = el.parentElement?.closest(LEAF) ?? root;
-    let line = owners.get(owner);
-    if (!line) {
-      line = { bounds: c.page(owner.getBoundingClientRect()), lineHeight: metricsOf(owner).lineHeight };
-      owners.set(owner, line);
-    }
-    const kind = el.classList.contains('md-change-inserted') ? 'added' : 'removed';
-    for (const r of el.getClientRects()) {
-      if (r.height <= 0) continue;
-      const y = r.top + c.scrollY;
-      const height = Math.max(r.height, line.lineHeight);
-      const centred = y - (height - r.height) / 2;
-      const { top, left, width, height: blockHeight } = line.bounds;
-      add({ top: Math.max(top, Math.min(centred, top + blockHeight - height)), left, width, height, kind, inline });
-    }
-    inline++;
-  }
-  return { changes, maxChangeHeight };
-}
-
 /** Marks for containers, rules, list items and properties. */
-function measureMarks(root: HTMLElement, c: MarkContext, marks: Mark[], addLeaf: (leaf: Leaf) => void) {
+function* measureMarks(root: HTMLElement, c: MarkContext, marks: Mark[], addLeaf: (leaf: Leaf) => void) {
   const add = (el: Element | null | undefined, kind: Mark['kind'], extra?: Partial<Mark>) => {
     const r = el?.getBoundingClientRect();
     if (!r || !c.inColumn(r) || el?.closest(PREVIEW)) return;
     const box = c.page(r);
     marks.push({ ...box, kind, ...extra });
   };
+  yield;
   for (const q of root.querySelectorAll('blockquote')) {
+    yield;
     if (q.classList.contains('md-alert')) {
       const tone = toneOf(q);
       add(q, 'callout', { tone });
     } else add(q, 'quote');
   }
+  yield;
   for (const table of root.querySelectorAll('table')) {
-    const rows = Array.from(table.rows);
-    const first = rows[0];
+    yield;
+    const first = table.rows[0];
+    const rows: number[] = [];
+    for (let i = 1; i < table.rows.length; i++) {
+      yield;
+      rows.push(table.rows[i].getBoundingClientRect().top + c.scrollY);
+    }
     add(table, 'table', {
       cols: first ? Array.from(first.cells).slice(0, -1).map(cell => cell.getBoundingClientRect().right - c.left) : [],
-      rows: rows.slice(1).map(row => row.getBoundingClientRect().top + c.scrollY),
+      rows,
       head: first?.querySelector('th') ? first.getBoundingClientRect().height : 0,
     });
   }
-  for (const list of root.querySelectorAll('ul, ol')) add(list, 'list');
+  yield;
+  for (const list of root.querySelectorAll('ul, ol')) { yield; add(list, 'list'); }
+  yield;
   for (const li of root.querySelectorAll('li')) {
+    yield;
     if (li.closest(PREVIEW)) continue;
     if (li.hasAttribute('data-checked')) {
       add(li.querySelector(':scope > label'), li.getAttribute('data-checked') === 'true' ? 'taskDone' : 'task');
@@ -347,23 +328,27 @@ function measureMarks(root: HTMLElement, c: MarkContext, marks: Mark[], addLeaf:
     const kind = li.parentElement?.tagName === 'OL' ? 'number' : 'bullet';
     marks.push({ top: r.top + c.scrollY, left: r.left - c.left - c.charPx * 2, width: c.charPx, height: Math.min(r.height, c.lineHeight), kind });
   }
-  for (const hr of root.querySelectorAll('hr')) add(hr, 'hr');
-  for (const toc of root.querySelectorAll('nav[data-managed-toc]')) add(toc, 'toc');
-  for (const directive of root.querySelectorAll('.md-directive')) add(directive, 'directive');
-  for (const chevron of root.querySelectorAll('.md-details-chevron')) add(chevron, 'chevron');
+  yield;
+  for (const hr of root.querySelectorAll('hr')) { yield; add(hr, 'hr'); }
+  yield;
+  for (const toc of root.querySelectorAll('nav[data-managed-toc]')) { yield; add(toc, 'toc'); }
+  yield;
+  for (const directive of root.querySelectorAll('.md-directive')) { yield; add(directive, 'directive'); }
+  yield;
+  for (const chevron of root.querySelectorAll('.md-details-chevron')) { yield; add(chevron, 'chevron'); }
   const props = root.ownerDocument.querySelector('.md-props');
   if (props && !props.hasAttribute('hidden')) {
     const r = props.getBoundingClientRect();
     if (c.inColumn(r)) {
       const box = c.page(r);
       marks.push({ ...box, kind: 'props' });
-      measureProperties(props, c, addLeaf);
+      yield* measureProperties(props, c, addLeaf);
     }
   }
 }
 
 /** The header and visible key/value controls sit outside ProseMirror. Measure their text in place. */
-function measureProperties(props: Element, c: MarkContext, addLeaf: (leaf: Leaf) => void) {
+function* measureProperties(props: Element, c: MarkContext, addLeaf: (leaf: Leaf) => void) {
   const metrics = new Map<string, Metrics>();
   const add = (el: Element | null, kind: 'muted' | 'text', text?: string) => {
     if (!el || el.closest('[hidden]')) return;
@@ -383,6 +368,7 @@ function measureProperties(props: Element, c: MarkContext, addLeaf: (leaf: Leaf)
   add(props.querySelector('.md-props-sum'), 'muted');
   const body = props.querySelector('.md-props-body:not([hidden])');
   for (const row of body?.querySelectorAll('.md-prow') ?? []) {
+    yield;
     add(row.querySelector('[data-part="key"]'), 'muted');
     const value = row.querySelector('[data-part="value"]');
     if (value?.matches('.md-ptags')) {

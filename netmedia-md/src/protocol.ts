@@ -39,6 +39,7 @@ export function isResolveMerge(input: unknown): input is ResolveMerge {
 
 /** Host → webview */
 export type HostMessage =
+  | { type: 'annotationReattachRequest'; requestId: number; id: string }
   | { type: 'annotationEdit'; action: 'edit' | 'setType' | 'reattach'; id?: string }
   | { type: 'annotationShowResolved'; show: boolean }
   | { type: 'bookmarksState'; revision: number; anchors: BookmarkAnchor[]; sourceHash?: number }
@@ -51,7 +52,8 @@ export type HostMessage =
   | { type: 'changesReviewAll'; action: ReviewAction }
   | { type: 'compareDocument'; original: string; modified: string; originalBase: string; modifiedBase: string; syncScroll: boolean; autoJump: boolean; canOpenDocument: boolean; originalLabel?: string; modifiedLabel?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] } }
   | { type: 'compareError'; message: string }
-  | { type: 'changesBase'; source: ChangesSource; label: string; text: string | null; unavailable?: ChangesBaseUnavailable; error?: string; baseId?: number; blocked?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] }; sources: ChangesSourceOption[] }
+  /** `head` is the HEAD file text, sent only for the branch source. */
+  | { type: 'changesBase'; source: ChangesSource; label: string; text: string | null; head?: string | null; unavailable?: ChangesBaseUnavailable; error?: string; baseId?: number; blocked?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] }; sources: ChangesSourceOption[] }
   /** Source snapshot is needed when the visual projection normalizes the original Markdown. */
   | { type: 'blame'; source: string; lines: LineAuthor[] }
   | { type: 'changesState'; enabled: boolean }
@@ -112,7 +114,7 @@ export type HostMessage =
   /** Reply to `croatLive`: one validated result per answered item (by `id`), or an `error`, or `cancelled`. */
   | { type: 'croatLiveResult'; requestId: number; results?: CroatLiveResult[]; error?: string; cancelled?: boolean };
 export type AiChat = 'claude-code' | 'copilot' | 'clipboard';
-export type ChangesSource = 'save' | 'staged' | 'head' | 'commit';
+export type ChangesSource = 'save' | 'staged' | 'head' | 'commit' | 'branch';
 /** Display state when there is no usable baseline, distinct from an empty baseline. */
 export interface ChangesBaseUnavailable { label: string; detail: string }
 export interface LineAuthor {
@@ -129,6 +131,8 @@ export interface ChangesSourceOption {
   label: string;
   detail: string;
   commit?: string;
+  target?: string;
+  pr?: { number: number; title: string; head: string; base: string };
 }
 /** One block for live proofreading: `id` is the webview's hash of `text` (unique within a request). */
 export interface CroatLiveItem {
@@ -212,7 +216,7 @@ export interface BookmarkAnchor {
   fingerprint: { block: number; before: number | null; after: number | null };
   preview: string;
 }
-export type BookmarkCommand = 'toggle' | 'next' | 'previous' | 'list' | 'add' | 'rename' | 'setType' | 'suggest' | 'applySuggestions' | 'copyWithNotes';
+export type BookmarkCommand = 'toggle' | 'next' | 'previous' | 'list' | 'add' | 'comment' | 'rename' | 'setType' | 'suggest' | 'applySuggestions' | 'copyWithNotes';
 export interface BookmarkItem {
   name?: string;
   id: string;
@@ -222,6 +226,7 @@ export interface BookmarkItem {
   preview: string;
 }
 export type BookmarkMessage =
+  | { type: 'annotationReattachTarget'; requestId: number; anchor: BookmarkAnchor; sourceHash: number }
   | { type: 'suggestionSave'; id: string; revision: number; proposed: string; reason?: string; target?: SuggestionSpan & { original: string; sourceHash: number } }
   | { type: 'suggestionAction'; action: 'preview' | 'apply' | 'discard' | 'undo'; id: string; revision: number; sourceHash?: number }
   | { type: 'suggestionApplyAll'; sourceHash: number }
@@ -401,6 +406,9 @@ export type WebviewMessage =
   | WishlistAction
   | { type: 'compareScroll'; enabled: boolean }
   | { type: 'changesOpenCommit'; commit: string }
+  /** Webview source menu selection, handled by the host through the same path as its QuickPick. */
+  | { type: 'changesPickSource'; source: ChangesSource; commit?: string; target?: string; pr?: number }
+  | { type: 'changesToggle' }
   | { type: 'changesStatus'; current: number; total: number }
   | { type: 'compareSource' }
   | { type: 'compareOpenDocument' }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { fitScale, miniScale } from './geometry';
 import { fitLens, headingPathAt, headingPaths, lensAnnotationLabel, lensChangeCount, lensPosition, lensPositionLabel, lensRegion, lensViewport, stripColumn } from './lens';
-import type { ChangeBand } from './measure';
+import type { ChangeBand } from './measureChanges';
 import type { AnnotationMarker } from '../bookmarks/annotationMarker';
 
 describe('minimap lens', () => {
@@ -74,11 +74,12 @@ describe('minimap lens', () => {
   it('counts intersecting blocks and wrapped inline changes once each', () => {
     const band = { left: 0, width: 100, height: 20, kind: 'added' } as const;
     const changes: ChangeBand[] = [
-      { ...band, top: 0, block: true },
+      { ...band, top: 0, block: 'full' },
       { ...band, top: 20, inline: 0 },
       { ...band, top: 40, inline: 0 },
-      { ...band, top: 50, block: true },
-      { ...band, top: 60, inline: 1 },
+      { ...band, top: 50, kind: 'changed', block: 'gutter' },
+      { ...band, top: 50, inline: 1, withinChangedBlock: true },
+      { ...band, top: 60, inline: 2 },
     ];
     expect(lensChangeCount(changes, 20, 20, 60)).toBe(2);
     expect(lensChangeCount(changes, 20, 60, 65)).toBe(2);

@@ -114,7 +114,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.window.registerUriHandler({ handleUri }),
     vscode.window.registerCustomEditorProvider(VIEW_TYPE, withAiSelection(provider, executeMention), { webviewOptions: { retainContextWhenHidden: true } }),
     registerComparison(context, openLink),
-    registerChanges(),
+    registerChanges(context.workspaceState),
     registerAlwaysOpen(),
     ...BOOKMARK_COMMANDS.map(([id, action]) => vscode.commands.registerCommand(id, () => provider.bookmarkCommand(action))),
     vscode.commands.registerCommand('mdEditor.showSource', () => showSource()),

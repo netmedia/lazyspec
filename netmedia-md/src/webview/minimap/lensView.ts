@@ -94,10 +94,29 @@ export function mountLens(root: HTMLElement, editor: HTMLElement, read: () => Le
       }
     }
   };
+  const measureStyles = (editorForeground: string) => {
+    const css = getComputedStyle(header);
+    font = { family: css.fontFamily, header: `${css.fontSize} ${css.fontFamily}`, gap: parseFloat(css.columnGap) };
+    const primary = getComputedStyle(h1);
+    const paper = getComputedStyle(lens).backgroundColor;
+    const key = [paper, primary.color, css.color, editorForeground].join('\n');
+    let colours = heading?.colours;
+    if (!colours || key !== colourKey) {
+      const editorInk = readColour(editorForeground, [0, 0, 0, 1]);
+      const documentInk = readColour(primary.color, editorInk);
+      colours = resolveHeadingColours(readColour(paper, [255, 255, 255, 1]), documentInk,
+        readColour(css.color, documentInk), editorInk);
+      colourKey = key;
+    }
+    heading = { family: primary.fontFamily || font.family, colours,
+      sizes: [parseFloat(primary.fontSize), parseFloat(getComputedStyle(h2).fontSize), parseFloat(getComputedStyle(h3).fontSize)] };
+  };
   const paint = () => {
     frame = 0;
     const data = read();
-    if (hoverY === undefined || !data || !heading) return;
+    if (hoverY === undefined || !data) return;
+    if (dirty || !heading) measureStyles(data.palette.text);
+    if (!heading) return;
     const { layout, scale, natural, palette, dpr, stripRect, contentTop } = data;
     const { innerWidth, innerHeight, scrollY } = window;
     const { width, height } = lensViewport(innerWidth, innerHeight);
@@ -144,23 +163,7 @@ export function mountLens(root: HTMLElement, editor: HTMLElement, read: () => Le
       schedule();
     },
     hide() { hoverY = undefined; crop = undefined; lens.hidden = true; band.hidden = true; },
-    measure(editorForeground: string) {
-      const css = getComputedStyle(header);
-      font = { family: css.fontFamily, header: `${css.fontSize} ${css.fontFamily}`, gap: parseFloat(css.columnGap) };
-      const primary = getComputedStyle(h1);
-      const paper = getComputedStyle(lens).backgroundColor;
-      const key = [paper, primary.color, css.color, editorForeground].join('\n');
-      let colours = heading?.colours;
-      if (!colours || key !== colourKey) {
-        const editorInk = readColour(editorForeground, [0, 0, 0, 1]);
-        const documentInk = readColour(primary.color, editorInk);
-        colours = resolveHeadingColours(readColour(paper, [255, 255, 255, 1]), documentInk,
-          readColour(css.color, documentInk), editorInk);
-        colourKey = key;
-      }
-      heading = { family: primary.fontFamily || font.family, colours,
-        sizes: [parseFloat(primary.fontSize), parseFloat(getComputedStyle(h2).fontSize), parseFloat(getComputedStyle(h3).fontSize)] };
-    },
+
     fontsReady() { measure = cacheTextMetrics(textCtx); },
     invalidateTheme: thumbnails.invalidateTheme,
     refresh,

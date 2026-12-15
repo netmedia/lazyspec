@@ -8,6 +8,7 @@ import { copyClaudeReference, onHostMessage } from '../bridge';
 import { splitFrontmatter } from '../markdown/markdown';
 import { sourceProjection } from '../sync';
 import { toast } from '../toast';
+import { isMac, matchesShortcut } from '../shortcuts';
 import { caretTarget, isTextRange, selectionTarget, sourceBlocks } from './selectionRange';
 
 /** Reading Mode and a just-completed drag can leave the PM selection at the old caret. */
@@ -61,8 +62,7 @@ export function mountClaudeReference(editor: Editor) {
 
   function key(event: KeyboardEvent) {
     const focused = editor.isFocused || (event.target instanceof Node && editor.view.dom.contains(event.target));
-    if (event.defaultPrevented || event.isComposing || !focused ||
-        !event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.code !== 'KeyK') return;
+    if (!focused || !matchesShortcut(event, 'copyClaudeReference')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     void copy();
@@ -82,7 +82,8 @@ export function mountClaudeReference(editor: Editor) {
         if (message.viaShortcut) editor.view.focus();
         editor.commands.setTextSelection({ from: message.from, to: message.to });
         if (message.viaShortcut) editor.view.dom.dispatchEvent(new KeyboardEvent('keydown',
-          { code: 'KeyK', altKey: true, bubbles: true, cancelable: true }));
+          { key: 'k', code: 'KeyK', ...(isMac() ? { ctrlKey: true, metaKey: true } : { altKey: true }),
+            bubbles: true, cancelable: true }));
       }
     }
   });

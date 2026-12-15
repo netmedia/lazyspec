@@ -11,7 +11,7 @@ import { annotationProjection } from './bookmarksProjection';
 
 const mocks = vi.hoisted(() => ({
   commands: new Map<string, (uri?: Uri) => Promise<void>>(), pick: vi.fn(), open: vi.fn(), show: vi.fn(),
-  source: vi.fn(), info: vi.fn(), warn: vi.fn(), importTodo: vi.fn(),
+  source: vi.fn(), stat: vi.fn(), info: vi.fn(), warn: vi.fn(), importTodo: vi.fn(),
 }));
 const root = file(path.resolve('workspace-a'));
 const other = file(path.resolve('workspace-b'));
@@ -24,7 +24,7 @@ const folderA = { name: 'workspace-a', uri: root };
 const folderB = { name: 'workspace-b', uri: other };
 
 function file(fsPath: string): Uri {
-  return { fsPath, scheme: 'file', authority: '', path: fsPath, toString: () => 'file:' + fsPath } as Uri;
+  return { fsPath, scheme: 'file', authority: '', path: fsPath.split(path.sep).join('/'), toString: () => 'file:' + fsPath } as Uri;
 }
 
 function appUri({ scheme, authority, path, query }: Parameters<typeof import('vscode').Uri.from>[0]): Uri {
@@ -40,7 +40,9 @@ vi.mock('vscode', () => ({
       return { dispose() {} };
     },
   },
+  FileType: { File: 1, Directory: 2 },
   workspace: {
+    fs: { stat: mocks.stat },
     get workspaceFolders() { return [folderA, folderB]; },
     getWorkspaceFolder: (uri: Uri) => uri.fsPath.startsWith(other.fsPath) ? folderB : folderA,
     asRelativePath: (uri: Uri) => path.relative(root.fsPath, uri.fsPath).split(path.sep).join('/'),
@@ -84,6 +86,7 @@ async function fixture() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.commands.clear();
+  mocks.stat.mockResolvedValue({ type: 1, size: 50 });
   mocks.source.mockResolvedValue('Top\n\nAdded paragraph\n\nAnchor needle is here.\n');
   mocks.open.mockResolvedValue({ isUntitled: true });
 });
@@ -127,6 +130,26 @@ it('searches names, note bodies and quotes across the current project and jumps 
   ]), { title: 'Search Annotations', matchOnDescription: true, matchOnDetail: true });
   expect(mocks.pick.mock.calls[0][0]).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: 'outside' })]));
   expect(api.open).toHaveBeenCalledWith(first, 'anchor', 'jump');
+});
+
+it('shows missing sources and their stored quotes in reports and search', async () => {
+  await fixture();
+  mocks.stat.mockImplementation(async (uri: Uri) => {
+    if (uri === first) throw Object.assign(Error(), { code: 'FileNotFound' });
+    if (uri.fsPath === manual.fsPath) return { type: 2 };
+    return { type: 1, size: 50 };
+  });
+  await run('report', first);
+  const report: string = mocks.open.mock.lastCall?.[0].content;
+  expect(report).toContain('## manual/guide (v2).md · file missing');
+  expect(report).toContain('**Anchor** file missing');
+  expect(report).toContain('**Quoted anchor**\n\n```\nAnchor needle\n```');
+  expect(report).not.toContain('Jump to annotation');
+  expect(mocks.source).not.toHaveBeenCalled();
+  await run('search');
+  expect(mocks.pick.mock.lastCall?.[0]).toContainEqual(expect.objectContaining({
+    id: 'anchor', description: expect.stringContaining('file missing'), detail: expect.stringContaining('Anchor needle'),
+  }));
 });
 
 it('opens the private sibling store and reports skipped marks in both channels', async () => {

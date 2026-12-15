@@ -95,3 +95,19 @@ describe('soft line breaks', () => {
     ed.destroy();
   });
 });
+
+it('keeps fenced-code labels on the live node as the language changes', () => {
+  const editor = new Editor({ element: document.createElement('div'), extensions: extensions(), content: parse('```ts\nconst n = 1\n```') });
+  try {
+    expect(editor.view.dom.querySelector('pre')?.dataset.lang).toBe('TypeScript');
+    expect(editor.getHTML()).toContain('<pre><code class="language-ts">');
+    expect(editor.getHTML()).not.toContain('data-lang');
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(0, undefined, {language: 'sh'}));
+    const pre = editor.view.dom.querySelector('pre')!;
+    expect(pre.dataset.lang).toBe('Bash');
+    expect(pre.querySelector('.md-lines')?.textContent).toBe('1');
+    expect(pre.querySelector('button.md-copy')?.textContent).toBe('Copy');
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(0, undefined, {language: null}));
+    expect(editor.view.dom.querySelector('pre')?.hasAttribute('data-lang')).toBe(false);
+  } finally { editor.destroy(); }
+});

@@ -6,35 +6,49 @@ import { mountAnnotationLightbulb } from '../annotate/lightbulb';
 import { toast } from '../toast';
 import { annotationTarget, bookmarkShortcut, type AnnotationTarget } from './navigation';
 
-export type BookmarkTask = { action: BookmarkCommand | 'remove' | 'undo' | 'jump' | 'reattach'; target?: AnnotationTarget; annotationType?: AnnotationType; id?: string; reveal?: boolean };
+export type BookmarkTask = { action: Exclude<BookmarkCommand, 'comment'> | 'remove' | 'undo' | 'jump' | 'reattach'; target?: AnnotationTarget; annotationType?: AnnotationType; id?: string; reveal?: boolean; requestId?: number };
 const controllers = new WeakMap<Editor, (task: BookmarkTask) => void>();
+
+export function bookmarkCommandTask(action: BookmarkCommand): BookmarkTask {
+  return action === 'comment' ? { action: 'add', annotationType: 'comment' } : { action };
+}
 
 export function suggestEdit(editor: Editor, from: number, to: number) {
   controllers.get(editor)?.({ action: 'suggest', target: { from, to, node: false } });
 }
 
 export function toggleBookmark(editor: Editor, at?: number | AnnotationTarget): void {
+  runAt(editor, 'toggle', at);
+}
+
+export function addComment(editor: Editor, at?: number): void {
+  runAt(editor, 'comment', at);
+}
+
+function runAt(editor: Editor, action: 'toggle' | 'comment', at?: number | AnnotationTarget): void {
   const enqueue = controllers.get(editor);
   if (!enqueue) return;
-  if (typeof at === 'object') { enqueue({ action: 'toggle', target: at }); return; }
+  const task = bookmarkCommandTask(action);
+  if (typeof at === 'object') { enqueue({ ...task, target: at }); return; }
   const selected = annotationTarget(editor);
   const target = at === undefined || (at >= selected.from && at <= selected.to)
     ? selected : { from: at, to: at, node: false };
-  enqueue({ action: 'toggle', target });
+  enqueue({ ...task, target });
 }
 
 export function wireBookmarkCommands(editor: Editor, enqueue: (task: BookmarkTask) => void,
     ready: () => boolean, hasAnnotations: () => boolean) {
   const { dom } = editor.view;
-  const mac = /Mac/i.test(navigator.platform);
   const keydown = (event: KeyboardEvent) => {
-    const action = bookmarkShortcut(event, mac);
-    if (!ready() || !action || (event.target instanceof Element && event.target.closest('input, textarea, select, button'))) return;
-    if (event.repeat && (action === 'toggle' || action === 'add')) { event.preventDefault(); event.stopPropagation(); return; }
-    if (action !== 'toggle' && action !== 'add' && !hasAnnotations()) return;
+    if (!ready() || (event.target instanceof Element && event.target.closest('input, textarea, select, button'))) return;
+    const command = bookmarkShortcut(event);
+    if (!command) return;
+    const task = bookmarkCommandTask(command);
+    const navigation = task.action === 'next' || task.action === 'previous';
+    if (navigation && !hasAnnotations()) return;
     event.preventDefault();
     event.stopPropagation();
-    enqueue({ action });
+    if (navigation || !event.repeat) enqueue(task);
   };
   dom.addEventListener('keydown', keydown, true);
   controllers.set(editor, enqueue);

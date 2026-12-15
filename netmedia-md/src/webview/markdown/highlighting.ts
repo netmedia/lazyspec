@@ -2,6 +2,7 @@
 import type { ElementContent, Root } from 'hast';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Mapping, type StepMap } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 
@@ -11,18 +12,62 @@ interface Grammar {
   highlightAuto(value: string): Root;
 }
 interface Fence { node: PMNode; pos: number }
-interface Highlights { set: DecorationSet; pending: Fence[]; finished: Fence[] }
+interface Highlights { set: DecorationSet; pending: Fence[] }
 const key = new PluginKey<Highlights>('syntaxHighlighting');
 
-function fences(doc: PMNode) {
-  const result: Fence[] = [];
-  doc.descendants((node, pos) => {
-    if (node.type.name === 'codeBlock' && node.content.size && String(node.attrs.language).trim().toLowerCase() !== 'mermaid') {
-      result.push({ node, pos });
-    }
+function isFence(node: PMNode): boolean {
+  return node.type.name === 'codeBlock' && node.content.size > 0 && String(node.attrs.language).trim().toLowerCase() !== 'mermaid';
+}
+
+function collectFences(doc: PMNode, from: number, to: number, result: Map<number, Fence>) {
+  const start = doc.resolve(from);
+  if (start.parent.isTextblock && to <= start.end()) {
+    if (isFence(start.parent)) result.set(start.before(), { node: start.parent, pos: start.before() });
+    return;
+  }
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (isFence(node)) result.set(pos, { node, pos });
     return !node.isTextblock;
   });
-  return result;
+}
+
+function initialHighlights(doc: PMNode): Highlights {
+  const fences = new Map<number, Fence>();
+  collectFences(doc, 0, doc.content.size, fences);
+  return { set: DecorationSet.empty, pending: [...fences.values()] };
+}
+
+/** Remove tokens owned by changed fences before mapping. A split or join can move them into a different block. */
+function updateStep(previous: Highlights, before: PMNode, after: PMNode, step: StepMap): Highlights {
+  const oldFences = new Map<number, Fence>(), newFences = new Map<number, Fence>();
+  let mapped = false, replaced = false;
+  step.forEach((from, to, newFrom, newTo) => {
+    mapped = true;
+    if (from === 0 && to === before.content.size && newFrom === 0 && newTo === after.content.size) {
+      replaced = true;
+    } else {
+      collectFences(before, from, to, oldFences);
+      collectFences(after, newFrom, newTo, newFences);
+    }
+  });
+  if (replaced) return initialHighlights(after);
+  if (!mapped) {
+    // Attribute steps (including a fence language change) have an empty position map.
+    const from = before.content.findDiffStart(after.content), end = before.content.findDiffEnd(after.content);
+    if (from === null || !end) return previous;
+    collectFences(before, from, end.a, oldFences);
+    collectFences(after, from, end.b, newFences);
+  }
+  let set = previous.set;
+  for (const { pos, node } of oldFences.values()) {
+    set = set.remove(set.find(pos + 1, pos + node.nodeSize - 1));
+  }
+  set = set.map(new Mapping([step]), after);
+  const pending = previous.pending.filter(fence => !oldFences.has(fence.pos))
+    .map(fence => ({ node: fence.node, pos: step.map(fence.pos, 1) }));
+  for (const fence of newFences.values()) pending.push(fence);
+  if (newFences.size) pending.sort((a, b) => a.pos - b.pos);
+  return { set, pending };
 }
 
 function highlight({ node, pos }: Fence, grammar: Grammar, into: Decoration[]) {
@@ -33,7 +78,7 @@ function highlight({ node, pos }: Fence, grammar: Grammar, into: Decoration[]) {
   function visit(child: ElementContent, classes: string) {
     if (child.type === 'text') {
       const end = at + child.value.length;
-      if (classes && end > at) into.push(Decoration.inline(at, end, { class: classes }, { owner: node }));
+      if (classes && end > at) into.push(Decoration.inline(at, end, { class: classes }));
       at = end;
     } else if (child.type === 'element') {
       const names = child.properties.className;
@@ -45,32 +90,18 @@ function highlight({ node, pos }: Fence, grammar: Grammar, into: Decoration[]) {
 }
 
 export function syntaxHighlighting(grammar: Grammar): Plugin {
-  // Keep the positions of finished fences, including fences without any coloured spans.
-  // Remapping an intact fence costs no tokenization or DOM work on an unrelated edit.
   return new Plugin<Highlights>({
     key,
     state: {
-      init: (_, { doc }) => ({ set: DecorationSet.empty, pending: fences(doc), finished: [] }),
+      init: (_, { doc }) => initialHighlights(doc),
       apply(tr, previous) {
         const batch: { count: number; decorations: Decoration[] } | undefined = tr.getMeta(key);
         if (batch) return {
           set: previous.set.add(tr.doc, batch.decorations), pending: previous.pending.slice(batch.count),
-          finished: previous.finished.concat(previous.pending.slice(0, batch.count)),
         };
-        if (!tr.docChanged) return previous;
-        let set = previous.set.map(tr.mapping, tr.doc);
-        const finished: Fence[] = [];
-        for (const fence of previous.finished) {
-          const pos = tr.mapping.map(fence.pos, 1);
-          if (tr.doc.nodeAt(pos) === fence.node) finished.push({ node: fence.node, pos });
-          else {
-            const from = tr.mapping.map(fence.pos + 1, -1), to = tr.mapping.map(fence.pos + fence.node.nodeSize - 1, 1);
-            // Decorations that survived a split, join or replacement no longer describe the changed code.
-            if (from <= to) set = set.remove(set.find(from, to, spec => spec.owner === fence.node));
-          }
-        }
-        const ready = new Set(finished.map(f => f.pos));
-        return { set, finished, pending: fences(tr.doc).filter(f => !ready.has(f.pos)) };
+        let next = previous;
+        tr.mapping.maps.forEach((step, i) => { next = updateStep(next, tr.docs[i], tr.docs[i + 1] ?? tr.doc, step); });
+        return next;
       },
     },
     props: { decorations: state => key.getState(state)?.set },

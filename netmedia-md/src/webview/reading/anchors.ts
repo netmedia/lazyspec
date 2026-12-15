@@ -2,6 +2,7 @@
 import type { Node as MarkdownNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import type { ReadingPosition } from '../../protocol';
+import { scheduleWork } from '../deferredWork';
 
 /** A min-heap in DOM order. Each intersection change costs O(log visible paragraphs), even for a wide table. */
 export class VisibleParagraphs {
@@ -48,7 +49,7 @@ export class VisibleParagraphs {
 }
 
 /** Use the browser's completed layout for scroll focus, including overlapping cells and collapsed lists. */
-export function observeVisibleParagraphs(root: HTMLElement, top: number, changed: () => void) {
+export function observeVisibleParagraphs(root: HTMLElement, top: number, changed: () => void, deferred = false) {
   if (typeof IntersectionObserver === 'undefined') return;
   const visible = new VisibleParagraphs();
   const options = {
@@ -57,13 +58,22 @@ export function observeVisibleParagraphs(root: HTMLElement, top: number, changed
     scrollMargin: '0px 1000000px',
     threshold: [0, 1e-10], // Distinguish edge contact from a positive intersection.
   };
+  let ready = !deferred;
+  let active = true;
   const observer = new IntersectionObserver(entries => {
+    if (!active) return;
+    const wasReady = ready;
     const previous = visible.first;
     for (const entry of entries) {
+      if (entry.target === root) {
+        ready = true; // All paragraphs have now had their first intersection delivered.
+        observer.unobserve(root);
+        continue;
+      }
       const p = entry.target as HTMLElement;
       visible.set(p, entry.isIntersecting && entry.intersectionRect.height > 0 && root.contains(p));
     }
-    if (visible.first !== previous) changed();
+    if (ready && (!wasReady || visible.first !== previous)) changed();
   }, options);
   const enroll = (p: HTMLElement) => observer.observe(p);
   const remove = (p: HTMLElement) => {
@@ -77,19 +87,29 @@ export function observeVisibleParagraphs(root: HTMLElement, top: number, changed
       else node.querySelectorAll('p').forEach(visit);
     }
   };
-  root.querySelectorAll('p').forEach(enroll);
+  function* enrollAfterPaint() {
+    // A live iterator tolerates removals and insertions while this scan is suspended.
+    const iterator = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
+    for (let node = iterator.nextNode(); node; node = iterator.nextNode()) {
+      if (node instanceof HTMLParagraphElement) enroll(node);
+      yield;
+    }
+    observer.observe(root); // Wait for the browser to deliver the final batch before using the heap.
+  }
+  const cancel = deferred ? scheduleWork(enrollAfterPaint()) : undefined;
+  if (!deferred) root.querySelectorAll('p').forEach(enroll);
   const mutations = new MutationObserver(records => {
     const previous = visible.first;
     for (const record of records) {
       walk(record.removedNodes, remove);
       walk(record.addedNodes, enroll);
     }
-    if (visible.first !== previous) changed();
+    if (ready && visible.first !== previous) changed();
   });
   mutations.observe(root, { subtree: true, childList: true });
   return {
-    first: () => visible.first,
-    disconnect() { mutations.disconnect(); observer.disconnect(); },
+    first: () => ready ? visible.first : undefined,
+    disconnect() { active = false; cancel?.(); mutations.disconnect(); observer.disconnect(); },
   };
 }
 
@@ -110,6 +130,30 @@ export function visibleBlockIndex(blocks: HTMLCollection, top = 4): number {
     else low = middle + 1;
   }
   return low;
+}
+
+/** Immediate viewport focus while the browser is registering intersections after a caret edit. */
+export function firstViewportParagraph(root: HTMLElement, top: number, bottom: number): HTMLParagraphElement | null {
+  function search(parent: Element, inFlow: boolean): HTMLParagraphElement | null {
+    const children = parent.children;
+    for (let i = inFlow ? visibleBlockIndex(children, top) : 0; i < children.length; i++) {
+      const child = children[i];
+      if (inFlow && child.getBoundingClientRect().top >= bottom) break;
+      if (child instanceof HTMLParagraphElement) {
+        const rect = child.getBoundingClientRect();
+        if (rect.height > 0 && rect.bottom > top && rect.top < bottom) return child;
+      } else if (child.querySelector('p')) {
+        // List items and table rows are in vertical order. Cells can overlap vertically.
+        // A cell spanning earlier rows can still contain the first visible paragraph.
+        const ordered = child.matches('ul, ol') || (child.matches('tbody, thead, tfoot')
+          && !child.querySelector('[rowspan]:not([rowspan="1"])'));
+        const paragraph = search(child, ordered);
+        if (paragraph) return paragraph;
+      }
+    }
+    return null;
+  }
+  return search(root, true);
 }
 
 export function captureReadingPosition(view: EditorView): ReadingPosition | undefined {

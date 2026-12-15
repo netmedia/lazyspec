@@ -5,12 +5,13 @@ import type { AnnotationType } from '../../protocol';
 import { annotationTarget, type AnnotationTarget } from '../bookmarks/navigation';
 import { I } from '../menus/icons';
 import { Popup, closeOnOutside, el } from '../menus/popup';
+import { ariaShortcut, matchesShortcut, shortcutLabel } from '../shortcuts';
 
 type SelectionAction = { action: 'add'; annotationType: Exclude<AnnotationType, 'bookmark' | 'suggestion'> }
   | { action: 'toggle' | 'suggest' | 'copyWithNotes' };
-const ACTIONS: ReadonlyArray<SelectionAction & { title: string; icon: () => SVGElement }> = [
-  { title: 'Comment', action: 'add', annotationType: 'comment', icon: I.comment },
-  { title: 'Bookmark', action: 'toggle', icon: I.bookmark },
+const ACTIONS: ReadonlyArray<SelectionAction & { title: string; icon: () => SVGElement; shortcut?: 'comment' | 'toggle' }> = [
+  { title: 'Comment', action: 'add', annotationType: 'comment', icon: I.comment, shortcut: 'comment' },
+  { title: 'Bookmark', action: 'toggle', icon: I.bookmark, shortcut: 'toggle' },
   { title: 'Todo', action: 'add', annotationType: 'todo', icon: I.todo },
   { title: 'Bug', action: 'add', annotationType: 'bug', icon: I.bug },
   { title: 'Question', action: 'add', annotationType: 'question', icon: I.question },
@@ -22,13 +23,12 @@ const ACTIONS: ReadonlyArray<SelectionAction & { title: string; icon: () => SVGE
 export function mountAnnotationLightbulb(editor: Editor, run: (action: SelectionAction, target: AnnotationTarget) => void) {
   const view = editor.view;
   const { dom } = view;
-  const mac = /Mac/i.test(navigator.platform);
-  const label = `Annotation actions (${mac ? '⌘.' : 'Ctrl+.'})`;
+  const label = `Annotation actions (${shortcutLabel('lightbulb')})`;
   const button = el('button', 'md-annotation-bulb');
   button.type = 'button';
   button.title = label;
   button.setAttribute('aria-label', label);
-  button.setAttribute('aria-keyshortcuts', mac ? 'Meta+.' : 'Control+.');
+  button.setAttribute('aria-keyshortcuts', ariaShortcut('lightbulb'));
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
   button.append(I.lightbulb());
@@ -92,10 +92,10 @@ export function mountAnnotationLightbulb(editor: Editor, run: (action: Selection
       },
     });
     menu = popup;
-    popup.setItems(ACTIONS.map(({ title, icon, ...action }, index) => {
+    popup.setItems(ACTIONS.map(({ title, icon, shortcut, ...action }, index) => {
       const hint = String(index + 1);
       return {
-        title, icon: icon(), hint, tip: `${title} (${hint})`,
+        title, icon: icon(), hint, tip: `${title} (${shortcut ? shortcutLabel(shortcut) : hint})`,
         run: () => {
           popup.close();
           view.focus();
@@ -158,9 +158,7 @@ export function mountAnnotationLightbulb(editor: Editor, run: (action: Selection
   });
   button.addEventListener('click', requestMenu);
   dom.addEventListener('keydown', event => {
-    if (event.target !== dom || !view.hasFocus() || event.defaultPrevented || event.isComposing ||
-        event.altKey || event.shiftKey || event.metaKey !== mac || event.ctrlKey === mac ||
-        (event.code !== 'Period' && event.key !== '.')) return;
+    if (event.target !== dom || !view.hasFocus() || !matchesShortcut(event, 'lightbulb')) return;
     if (event.repeat ? !range() || scrolling : !requestMenu()) return;
     event.preventDefault();
     event.stopPropagation();

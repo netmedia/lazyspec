@@ -22,9 +22,17 @@ function collapsedSummary(el: Element): DOMRect | undefined {
 }
 
 export function measureMarkers(root: HTMLElement, geometry: MarkerGeometry, brokenImages: Bounds[]): Marker[] {
+  const steps = measureMarkerSteps(root, geometry, brokenImages);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+export function* measureMarkerSteps(root: HTMLElement, geometry: MarkerGeometry, brokenImages: Bounds[]): Generator<void, Marker[]> {
   const markers: Marker[] = brokenImages.map(box => ({ ...box, kind: 'broken' }));
   const links = new Set<Element>();
   for (const el of root.querySelectorAll<HTMLElement>(MARKER_SELECTOR)) {
+    yield;
     if (el.closest('.md-change-deletion, .md-preview-surface')) continue;
     const link = el.classList.contains('md-link-broken') ? (el.closest('a') ?? el) : undefined;
     const rects = Array.from(el.getClientRects()).filter(geometry.inColumn);

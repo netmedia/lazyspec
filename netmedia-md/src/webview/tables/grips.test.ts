@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { parse } from '../markdown/markdown';
 import { extensions } from '../markdown/schema';
 import { tableGrips } from './grips';
+import { columnItems, rowItems } from './menu';
 
 let editor: Editor;
 afterEach(() => {
@@ -94,4 +95,16 @@ it('reuses hidden controls and opens the menu for the current cell after the tab
   const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
   expect(menu.getAttribute('aria-label')).toBe('Column 1');
   menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+});
+
+it.each([
+  ['MacIntel', '⌥⌘→', '⌥⇧⌘←', '⌥⌘↑'],
+  ['Win32', 'Ctrl+Alt+→', 'Ctrl+Shift+Alt+←', 'Ctrl+Alt+↑'],
+])('shows table insertion and movement shortcuts on %s', (platform, insertRight, moveLeft, insertAbove) => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  mount();
+  const columns = columnItems(editor, 0, 1);
+  expect(columns.find(item => item.title === 'Insert right')?.hint).toBe(insertRight);
+  expect(columns.find(item => item.title === 'Move left')?.hint).toBe(moveLeft);
+  expect(rowItems(editor, 0, 1).find(item => item.title === 'Insert above')?.hint).toBe(insertAbove);
 });

@@ -1,25 +1,25 @@
 // Persist, watch and recover per-project annotation sidecars.
 import * as vscode from 'vscode';
 import * as fs from 'node:fs/promises';
-import { watch, writeFileSync, renameSync, type FSWatcher } from 'node:fs';
+import { watch, type FSWatcher } from 'node:fs';
 import * as path from 'node:path';
 import { userInfo } from 'node:os';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { isDeepStrictEqual, promisify } from 'node:util';
-import { dump, load } from 'js-yaml';
-import { annotationCanResolve, isBookmarkAnchor, MAX_BYTES, type BookmarkAnchor } from '../protocol';
+import { isBookmarkAnchor, MAX_BYTES, type BookmarkAnchor } from '../protocol';
 
-import { suggestionBody, suggestionFromFile, suggestionTarget } from './bookmarksSuggestionFile';
+import { encode, hash, object, readRow, slug, yaml, type Row, type SavedAnnotation } from './bookmarksStorageFormat';
+export type { Row } from './bookmarksStorageFormat';
+import { publishAnnotationMove } from './bookmarksStorageMove';
+import { atomic, missing, projectFolder, removeFile, restoreAnnotationRows, retry, saveAnchor, withLock } from './bookmarksStorageIO';
+export { missing } from './bookmarksStorageIO';
+import { mergeAnnotation } from './bookmarksStorageMerge';
+import { journalPending, pendingJournals, replayAnnotationWrite } from './bookmarksStorageRecovery';
+import { inside, pathKey } from './workspace';
+import { pathKey as fileKey } from '../shared/imageRefs';
 
-const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const short = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 const id = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9-]{1,64}$/.test(v);
-const slug = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-|-$/g, '') || 'annotation';
-const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 12);
-const motivation = { bookmark: 'bookmarking', comment: 'commenting', todo: 'assessing', bug: 'assessing', question: 'questioning', draft: 'editing', check: 'assessing', note: 'describing', suggestion: 'editing' };
-export const missing = (e: unknown) => object(e) && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
-const yaml = (value: unknown) => dump(value, { noRefs: true, lineWidth: -1 });
 const git = promisify(execFile);
 export async function identity(filename: string) {
   const cwd = path.dirname(filename);
@@ -31,73 +31,6 @@ export async function identity(filename: string) {
   return name ? (email ? `${name} <${email}>` : name) : userInfo().username;
 }
 export const TODO_IMPORT_AUTHOR = 'Netmedia TODO import';
-export type Row = { source: string; anchor?: BookmarkAnchor; filename?: string; stamp?: string; raw?: string; meta: Record<string, unknown>; dirty?: boolean };
-const fields = ['offset', 'fingerprint', 'preview', 'quote', 'endQuote', 'lineHint', 'position', 'element', 'targetNode', 'detached', 'unanchored'] as const;
-function readRow(raw: string, filename: string, root: string): Row {
-  const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(raw);
-  if (!match) throw Error('missing YAML frontmatter');
-  const meta: unknown = load(match[1], { maxAliases: 0 });
-  if (!object(meta) || (meta.v !== undefined && meta.v !== 1) || typeof meta.file !== 'string' ||
-      !meta.file || /[\\\0]/.test(meta.file) || /^[a-z]:\//i.test(meta.file) || path.isAbsolute(meta.file) || meta.file.split('/').includes('..')) throw Error('invalid version or source path');
-  if (meta.anchor !== undefined && !object(meta.anchor)) throw Error('invalid anchor');
-  const source = path.resolve(root, meta.file);
-  const relative = path.relative(root, source);
-  if (!relative || path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) throw Error('source outside project');
-  for (const field of ['created', 'updated']) {
-    const value = meta[field];
-    if (value !== undefined && !(typeof value === 'string' && /(Z|[+-]\d\d:\d\d)$/i.test(value) && Number.isFinite(Date.parse(value)))) throw Error('invalid timestamp');
-  }
-  for (const field of ['author', 'updatedBy']) if (meta[field] !== undefined && !short(meta[field], 512)) throw Error('invalid author');
-  const target = meta.anchor ?? {};
-  const type = meta.type ?? 'bookmark';
-  if (type === 'suggestion') {
-    const { suggestion, reason } = suggestionFromFile(meta, target, match[2]);
-    const anchor = { id: meta.id ?? hash(path.basename(filename)), type, index: 0, offset: 0,
-      fingerprint: { block: 0, before: null, after: null }, status: meta.status ?? 'open', name: meta.name,
-      note: reason, preview: typeof suggestion.original === 'string' ? suggestion.original.replace(/\s+/g, ' ').slice(0, 80) : '',
-      suggestion };
-    if (!isBookmarkAnchor(anchor)) throw Error('invalid suggestion fields');
-    return { filename, raw, meta, source, anchor };
-  }
-  const parts = match[2].trim().split(/^### Reply · (.+) · (\d{4}-\d\d-\d\dT[^\s]+)[ \t]*\r?$/gm);
-  const replies: NonNullable<BookmarkAnchor['replies']> = [];
-  for (let i = 1; i < parts.length; i += 3) replies.push({ author: parts[i], date: parts[i + 1], text: parts[i + 2].trim() });
-  const anchor = { ...Object.fromEntries(fields.filter(k => target[k] !== undefined).map(k => [k, target[k]])),
-    id: meta.id ?? hash(path.basename(filename)), index: target.block ?? 0, offset: target.offset ?? 0,
-    fingerprint: target.fingerprint ?? { block: 0, before: null, after: null }, preview: target.preview ?? '',
-    unanchored: target.unanchored ?? (!target.fingerprint || undefined), name: typeof meta.name === 'string' ? meta.name.trim() || undefined : meta.name,
-    type, section: meta.section, status: annotationCanResolve(type) ? meta.status ?? 'open' : undefined,
-    note: parts[0].trimEnd() || undefined, replies: replies.length ? replies : undefined };
-  if (!isBookmarkAnchor(anchor)) throw Error('invalid annotation fields');
-  return { filename, raw, meta, source, anchor };
-}
-function encode(row: Row, anchor: BookmarkAnchor, root: string, author: string) {
-  const type = anchor.type ?? 'bookmark';
-  const date = new Date().toISOString();
-  const previous = object(row.meta.anchor) ? row.meta.anchor : {};
-  const target: Record<string, unknown> = anchor.suggestion ? suggestionTarget(anchor.suggestion, previous) : { ...previous, block: anchor.index };
-  if (!anchor.suggestion) for (const field of fields) {
-    const value = anchor[field];
-    target[field] = object(value) && object(previous[field]) ? { ...previous[field], ...value } : value;
-  }
-  if (!anchor.suggestion) target.preview = anchor.preview.slice(0, 80);
-  const meta = { ...row.meta, v: 1, id: anchor.id, file: path.relative(root, row.source).split(path.sep).join('/'), type,
-    motivation: motivation[type], name: anchor.name?.trim() || undefined, section: anchor.section, anchor: target,
-    original: anchor.suggestion?.original, status: annotationCanResolve(type) || type === 'suggestion' ? anchor.status ?? 'open' : undefined, created: row.meta.created ?? date,
-    author: row.meta.author ?? anchor.suggestion?.author ?? author, updated: date, updatedBy: author };
-  const thread = (anchor.replies ?? []).map(r => `### Reply · ${r.author} · ${r.date}\n\n${r.text}`);
-  const body = anchor.suggestion ? suggestionBody(anchor.suggestion.proposed, anchor.note) : [anchor.note, ...thread].filter(Boolean).join('\n\n');
-  return { meta, raw: `---\n${yaml(meta)}---\n${body ? '\n' + body + '\n' : ''}` };
-}
-async function atomic(filename: string, text: string, create: boolean) {
-  const tmp = path.join(path.dirname(filename), `.${randomUUID()}.tmp`);
-  try {
-    await fs.writeFile(tmp, text, { flag: 'wx', mode: 0o600 });
-    // A hard link publishes a new, complete file exclusively. Rename atomically replaces an existing version.
-    if (create) await fs.link(tmp, filename);
-    else await fs.rename(tmp, filename);
-  } finally { await fs.unlink(tmp).catch(e => { if (!missing(e)) throw e; }); }
-}
 export class AnnotationProject {
   readonly rows = new Map<string, Row>();
   readonly dir: string;
@@ -106,12 +39,15 @@ export class AnnotationProject {
   private polling?: ReturnType<typeof setTimeout>;
   private readonly recovery = new Set<string>();
   private readonly skipped = new Map<string, string>();
+  private readonly movedFrom = new Map<string, Map<string, BookmarkAnchor>>();
+  private readonly exactRemovals = new Set<string>();
   private timer?: ReturnType<typeof setTimeout>;
   private scanTimer?: ReturnType<typeof setTimeout>;
   private chain = Promise.resolve();
   private closed = false;
-  constructor(readonly root: string, name: string | undefined, base: string, private changed: () => void, private warn: (s: string) => void, readonly author = identity) {
-    const project = path.join(base, 'projects', `${name ? slug(name) : '_no-workspace'}-${hash(root)}`);
+  constructor(readonly root: string, name: string | undefined, base: string, private changed: () => void, private warn: (s: string) => void,
+      readonly author = identity, private peers: () => Iterable<AnnotationProject> = () => []) {
+    const project = projectFolder(base, root, name ? slug(name) : '_no-workspace');
     this.dir = path.join(project, 'annotations');
     this.ready = this.run(async () => {
       await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
@@ -136,19 +72,11 @@ export class AnnotationProject {
         } catch { fallback(); }
       }
       await this.scan();
-      for (const name of await fs.readdir(project)) {
-        if (!/^\.pending-[a-f0-9-]+\.json$/.test(name)) continue;
-        const filename = path.join(project, name);
+      for await (const journal of pendingJournals(project)) {
         try {
-          const entries: unknown = JSON.parse(await fs.readFile(filename, 'utf8'));
-          if (!Array.isArray(entries)) throw Error('invalid recovery journal');
-          for (const entry of entries) {
-            if (!object(entry) || !id(entry.id) || typeof entry.file !== 'string' || path.isAbsolute(entry.file) ||
-                entry.file.split(/[\\/]/).some(s => !s || s === '..') || (entry.anchor !== null && (!isBookmarkAnchor(entry.anchor) || entry.anchor.id !== entry.id))) throw Error('invalid recovery entry');
-            const prior = this.rows.get(entry.id);
-            if ((prior?.raw ? hash(prior.raw) : null) === entry.base) this.put(path.join(root, entry.file), entry.id, entry.anchor ?? undefined);
-          }
-          this.recovery.add(filename);
+          for (const entry of await journal.read()) replayAnnotationWrite(entry, root, this.rows, this.exactRemovals,
+            (source, key, anchor, meta) => this.put(source, key, anchor, true, meta));
+          this.recovery.add(journal.filename);
         } catch (e) { this.warn(String(e)); }
       }
       if (this.recovery.size) void this.flush().catch(() => {});
@@ -159,7 +87,7 @@ export class AnnotationProject {
     this.chain = next.then(() => undefined, e => this.warn(String(e)));
     return next;
   }
-  private async scan() {
+  private async diskRows() {
     const loaded = new Map<string, Row>();
     const previous = new Map<string, Row>();
     for (const row of this.rows.values()) if (row.filename && !row.dirty) previous.set(row.filename, row);
@@ -182,7 +110,26 @@ export class AnnotationProject {
         this.skipped.set(filename, reason);
       }
     }
-    for (const [key, row] of this.rows) if (row.dirty) loaded.set(key, row);
+    return loaded;
+  }
+  private rememberMove(key: string, previous: Row, source: string) {
+    if (!previous.anchor || fileKey(previous.source) === fileKey(source)) return;
+    const history = this.movedFrom.get(key) ?? new Map<string, BookmarkAnchor>();
+    history.set(fileKey(previous.source), previous.anchor);
+    this.movedFrom.set(key, history);
+  }
+  private forget(key: string) {
+    this.rows.delete(key);
+    this.movedFrom.delete(key);
+    this.exactRemovals.delete(key);
+  }
+  private async scan() {
+    const loaded = await this.diskRows();
+    for (const [key, row] of this.rows) {
+      if (row.dirty) loaded.set(key, row);
+      else if (loaded.has(key)) this.rememberMove(key, row, loaded.get(key)!.source);
+      else this.movedFrom.delete(key);
+    }
     const changed = loaded.size !== this.rows.size || [...loaded].some(([key, row]) =>
       !this.rows.has(key) || this.rows.get(key)?.raw !== row.raw || this.rows.get(key)?.filename !== row.filename);
     this.rows.clear();
@@ -193,7 +140,19 @@ export class AnnotationProject {
   refresh() { return this.run(() => this.scan()); }
   put(source: string, key: string, anchor?: BookmarkAnchor, publish = true, priorMeta: Row['meta'] = {}) {
     const row = this.rows.get(key) ?? { source, meta: priorMeta };
-    if (row.source !== source || isDeepStrictEqual(row.anchor, anchor)) return;
+    if (fileKey(row.source) !== fileKey(source)) {
+      const base = this.movedFrom.get(key)?.get(fileKey(source));
+      if (!base || !anchor || !row.anchor) return;
+      const merged = mergeAnnotation(base, anchor, row.anchor);
+      if (!merged) {
+        const copy = { ...anchor, id: randomUUID() };
+        this.put(row.source, copy.id, copy, publish, row.meta);
+        return;
+      }
+      anchor = merged;
+    }
+    if (isDeepStrictEqual(row.anchor, anchor)) return;
+    this.exactRemovals.delete(key);
     row.anchor = anchor;
     row.dirty = true;
     this.rows.set(key, row);
@@ -201,50 +160,166 @@ export class AnnotationProject {
     this.timer = setTimeout(() => { void this.flush().catch(() => {}); }, 300);
     if (publish) this.changed();
   }
-  private async withLock<T>(lock: string, task: () => Promise<T>): Promise<T> {
-    const deadline = Date.now() + 2500;
-    for (;;) {
-      try { await fs.mkdir(lock, { mode: 0o700 }); break; }
-      catch (e) {
-        if (!object(e) || e.code !== 'EEXIST') throw e;
-        const age = await fs.stat(lock).then(s => Date.now() - s.mtimeMs, () => 0);
-        if (age > 60000) { await fs.rmdir(lock).catch(() => {}); continue; }
-        if (Date.now() > deadline) throw Error('Another window is writing this annotation. Refresh to retry.');
-        await new Promise(resolve => setTimeout(resolve, 25));
-      }
-    }
-    try { return await task(); }
-    finally { await fs.rmdir(lock); }
+  removeExact(saved: SavedAnnotation) {
+    const key = saved.anchor.id;
+    const row = this.rows.get(key);
+    if (!row || row.dirty || row.anchor !== saved.anchor || row.raw !== saved.raw || row.filename !== saved.filename) return;
+    this.put(row.source, key, undefined, false);
+    this.exactRemovals.add(key);
+    // The writer clears the filename only after this tombstone removes its sidecar.
+    return () => {
+      if (row.filename === undefined) return true;
+      if (this.rows.get(key) === row && this.exactRemovals.delete(key)) this.rows.set(key, saved);
+      return false;
+    };
   }
-  private write(key: string, row: Row, by: string) {
+
+  restoreRemoved(rows: readonly SavedAnnotation[], onError: (reason: unknown) => void) {
+    return this.run(async () => {
+      await this.scan();
+      if (await restoreAnnotationRows(this.dir, this.rows, rows, async key => (await this.diskRows()).has(key), onError)) this.changed();
+    });
+  }
+  private async write(key: string, row: Row, by: string) {
     // All windows acquire the same per-ID lock before comparing and replacing the previous bytes.
-    return this.withLock(path.join(this.dir, '.' + hash(key) + '.lock'), () => this.writeLocked(key, row, by));
-  }
-  private async writeLocked(key: string, row: Row, by: string) {
-    const anchor = row.anchor;
-    const target = anchor?.suggestion && row.filename ? row.filename : anchor ? path.join(this.dir, `${slug(anchor.name || anchor.preview || anchor.type || 'bookmark')}-${hash(key)}.md`) : undefined;
-    if (row.filename) {
-      const current = await fs.readFile(row.filename, 'utf8').catch(e => { if (!missing(e)) throw e; });
-      if (current !== row.raw) {
-        row.dirty = false;
-        this.warn('An annotation changed on disk before saving. Reloading the external edit.');
-        await this.scan();
+    const lock = '.' + hash(key) + '.lock';
+    const base = await withLock(path.join(this.dir, lock), () => this.writeLocked(key, row, by));
+    if (!base) return;
+    // Cross-project moves use both locks. Release the old one before looking in the
+    // other open projects, then verify the destination again under its own lock.
+    const matches: AnnotationProject[] = [];
+    for (const project of this.peers()) {
+      if (project.dir === this.dir) continue;
+      await project.ready;
+      if ((await project.diskRows()).has(key)) matches.push(project);
+    }
+    const edit = row.anchor;
+    const destination = matches.length === 1 && matches[0];
+    if (edit && destination) {
+      const saved = await withLock(path.join(destination.dir, lock), async () => {
+        const disk = (await destination.diskRows()).get(key);
+        if (!disk?.anchor || !base.meta.created || disk.meta.created !== base.meta.created || disk.meta.author !== base.meta.author) return false;
+        const anchor = mergeAnnotation(base.anchor!, edit, disk.anchor);
+        if (anchor) await saveAnchor(destination.dir, destination.root, { ...disk }, anchor, by);
+        else await destination.saveCopy(disk, edit, by);
+        return true;
+      });
+      if (saved) {
+        void destination.refresh().catch(() => {});
+        if (row.anchor === edit) this.forget(key);
+        this.changed();
         return;
       }
     }
-    if (anchor && target) {
-      const { raw, meta } = encode(row, anchor, this.root, by);
-      if (Buffer.byteLength(raw) > MAX_BYTES) throw Error('Annotation exceeds the file size limit');
-      await atomic(target, raw, target !== row.filename);
-      if (row.filename && row.filename !== target) await fs.unlink(row.filename);
-      Object.assign(row, { filename: target, raw, meta, stamp: undefined });
+    if (edit) await this.saveCopy(row, edit, by);
+    if (row.anchor === edit) this.forget(key);
+    this.changed();
+  }
+  private async saveCopy(row: Row, edit: BookmarkAnchor, by: string) {
+    const anchor = { ...edit, id: randomUUID() };
+    const saved: Row = { source: row.source, meta: row.meta, anchor };
+    await saveAnchor(this.dir, this.root, saved, anchor, by);
+    this.rows.set(anchor.id, saved);
+    this.warn('An annotation changed on disk. The pending edit was saved as a separate annotation.');
+  }
+  moveRow(id: string, from: string, destination: AnnotationProject, source: string,
+      expected: BookmarkAnchor, replacement = expected, valid?: () => Promise<boolean>) {
+    return id !== expected.id ? Promise.resolve(false) : this.moveRows(from, destination, source, [{ expected, replacement }], valid);
+  }
+
+  /** Reserve the whole group under the same per-ID locks that ordinary saves use. */
+  async moveRows(from: string, destination: AnnotationProject, source: string,
+      moves: readonly { expected: BookmarkAnchor; replacement: BookmarkAnchor }[],
+      valid: () => Promise<boolean> = async () => true): Promise<boolean> {
+    const root = vscode.Uri.file(destination.root), target = vscode.Uri.file(source);
+    if (!moves.length || !inside(target, root) || pathKey(target) === pathKey(root)) return false;
+    // Keep the project root's spelling in relative sidecar paths on case-insensitive volumes.
+    const tail = target.path.split('/').filter(Boolean).slice(root.path.split('/').filter(Boolean).length);
+    source = vscode.Uri.joinPath(root, ...tail).fsPath;
+    const relative = path.relative(destination.root, source).split(path.sep).join('/');
+    if (/[\\\0]/.test(relative) || /^[a-z]:\//i.test(relative) || relative.split('/').includes('..')) return false;
+    const cross = this !== destination;
+    const stores = cross ? [this, destination].sort((a, b) => a.dir < b.dir ? -1 : 1) : [this];
+    const ids = moves.map(({ expected }) => expected.id).sort();
+    if (new Set(ids).size !== ids.length) return false;
+    const locks = stores.flatMap(project => ids.map(id => path.join(project.dir, '.' + hash(id) + '.lock')));
+    const move = async () => {
+      if (cross) await destination.scan();
+      const by = await destination.author(source);
+      const batch: Array<{ id: string; row: Row; original: BookmarkAnchor; replacement: BookmarkAnchor;
+        meta: Row['meta']; text: string; file: string; oldFile?: string; oldText?: string }> = [];
+      for (const { expected, replacement } of moves) {
+        const { id } = expected, row = this.rows.get(id);
+        if (!row?.anchor || id !== replacement.id || fileKey(row.source) !== fileKey(from) ||
+            !isDeepStrictEqual(row.anchor, expected) || (cross && destination.rows.has(id))) return false;
+        const { meta, raw } = encode({ ...row, source }, replacement, destination.root, by);
+        if (Buffer.byteLength(raw) > MAX_BYTES) throw Error('Annotation exceeds the file size limit');
+        const name = row.filename ? path.basename(row.filename) : `${slug(replacement.name || replacement.preview || replacement.type || 'bookmark')}-${hash(id)}.md`;
+        const file = path.join(destination.dir, name);
+        batch.push({ id, row, original: row.anchor, replacement, meta, text: raw, file, oldFile: row.filename, oldText: row.raw });
+      }
+      const current = async () => await valid() && batch.every(({ id, row, original }) =>
+        row.anchor === original && (!cross || !destination.rows.has(id)));
+      if (!await publishAnnotationMove(batch, atomic, current)) return false;
+      for (const { id, row, original, replacement, file, text, meta } of batch) {
+        if (!cross) this.rememberMove(id, row, source);
+        if (cross) this.forget(id);
+        const dirty = row.anchor !== original;
+        Object.assign(row, { source, anchor: dirty ? row.anchor : replacement, filename: file, raw: text, meta, stamp: undefined, dirty });
+        destination.rows.set(id, row);
+        if (dirty) void destination.flush().catch(() => {});
+      }
+      return true;
+    };
+    // Stable ordering prevents deadlocks for opposite-direction moves across windows.
+    const lock = (i: number): Promise<boolean> => i === locks.length ? move() : withLock(locks[i], () => lock(i + 1));
+    const run = (i: number): Promise<boolean> => i === stores.length ? lock(0) : stores[i].run(() => run(i + 1));
+    const moved = await run(0);
+    if (moved) this.changed();
+    return moved;
+  }
+  private async writeLocked(key: string, row: Row, by: string) {
+    let rebased = false;
+    if (row.filename) {
+      const current = await fs.readFile(row.filename, 'utf8').catch(e => { if (!missing(e)) throw e; });
+      if (current !== row.raw) {
+        const disk = (await this.diskRows()).get(key);
+        if (this.exactRemovals.delete(key) && !row.anchor) {
+          if (disk) this.rows.set(key, disk);
+          else this.forget(key);
+          this.changed();
+          return;
+        }
+        const base = readRow(row.raw!, row.filename, this.root);
+        const edit = row.anchor;
+        if (!disk && edit) return base;
+        const merged = edit && disk?.anchor && mergeAnnotation(base.anchor!, edit, disk.anchor);
+        if (disk) this.rememberMove(key, base, disk.source);
+        if (disk && (merged || (!edit && isDeepStrictEqual(disk.anchor, base.anchor)))) {
+          Object.assign(row, disk, { anchor: merged, dirty: true });
+          rebased = true;
+        } else {
+          if (edit) await this.saveCopy(disk ?? row, edit, by);
+          if (row.anchor === edit) {
+            if (disk) this.rows.set(key, disk);
+            else this.forget(key);
+          }
+          this.changed();
+          return;
+        }
+      }
+    }
+    const anchor = row.anchor;
+    if (anchor) {
+      await saveAnchor(this.dir, this.root, row, anchor, by);
     } else if (row.filename) {
-      await fs.unlink(row.filename);
+      await removeFile(row.filename);
       row.filename = undefined;
       row.raw = undefined;
     }
     row.dirty = row.anchor !== anchor;
-    if (!row.dirty && !anchor) this.rows.delete(key);
+    if (!row.dirty && !anchor) this.forget(key);
+    if (rebased) this.changed();
   }
   private get importMarker() { return path.join(path.dirname(this.dir), 'imported.json'); }
 
@@ -263,7 +338,7 @@ export class AnnotationProject {
 
   async importTodo(entries: readonly { source: string; anchor: BookmarkAnchor }[]) {
     await this.ready;
-    return this.run(() => this.withLock(path.join(path.dirname(this.dir), '.todo-import.lock'), async () => {
+    return this.run(() => withLock(path.join(path.dirname(this.dir), '.todo-import.lock'), async () => {
       const ledger = await this.readImportMarker();
       const imported = new Set<string>(Array.isArray(ledger.netmediaTodo) ? ledger.netmediaTodo : []);
       await this.scan();
@@ -306,21 +381,16 @@ export class AnnotationProject {
         catch (e) { errors.push(String(e)); }
       }
       if (errors.length) throw Error(errors.join('\n'));
-      for (const filename of this.recovery) { await fs.rm(filename, { force: true }); this.recovery.delete(filename); }
+      for (const filename of this.recovery) { await retry(() => fs.rm(filename, { force: true })); this.recovery.delete(filename); }
     });
   }
   dispose() {
     if (this.closed) return;
     // VS Code does not await subscription disposal; leave outstanding operations recoverable before returning.
-    const entries = [...this.rows].flatMap(([id, r]) => r.dirty ? [{ id, file: path.relative(this.root, r.source), base: r.raw ? hash(r.raw) : null, anchor: r.anchor ?? null }] : []);
-    if (entries.length) {
-      const file = path.join(path.dirname(this.dir), '.pending-' + randomUUID() + '.json');
-      try {
-        writeFileSync(file + '.tmp', JSON.stringify(entries), { mode: 0o600, flag: 'wx' });
-        renameSync(file + '.tmp', file);
-        this.recovery.add(file);
-      } catch (e) { this.warn(String(e)); }
-    }
+    try {
+      const file = journalPending(this.root, this.dir, this.rows, this.exactRemovals);
+      if (file) this.recovery.add(file);
+    } catch (e) { this.warn(String(e)); }
     this.closed = true;
     this.watcher?.close();
     clearTimeout(this.polling);

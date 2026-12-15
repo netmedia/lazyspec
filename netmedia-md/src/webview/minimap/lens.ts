@@ -2,7 +2,7 @@
 import { ANNOTATION_TYPES, type AnnotationType } from '../../protocol';
 import { isAnnotationMarker } from '../bookmarks/annotationMarker';
 import { firstFrom, type MiniScale } from './geometry';
-import type { ChangeBand } from './measure';
+import type { ChangeBand } from './measureChanges';
 import type { Marker } from './measureMarkers';
 
 const PANEL_WIDTH = 292;
@@ -113,13 +113,13 @@ export function lensAnnotationLabel(markers: Marker[], maxHeight: number, from: 
   return named ? `${summary}: ${names.join(', ')}${named > names.length ? '…' : ''}` : summary;
 }
 
-/** A wrapped inline edit may contribute multiple bands. Count it once per crop. */
+/** Count a modified block once, and deduplicate wrapped standalone inline edits. */
 export function lensChangeCount(changes: ChangeBand[], maxHeight: number, from: number, to: number): number {
   let count = 0;
   const inline = new Set<number>();
   for (let i = firstFrom(changes, from - maxHeight); i < changes.length && changes[i].top < to; i++) {
     const change = changes[i];
-    if (change.top + change.height <= from) continue;
+    if (change.withinChangedBlock || change.top + change.height <= from) continue;
     if (change.inline === undefined) count++;
     else inline.add(change.inline);
   }

@@ -19,7 +19,8 @@ import { insertToggle } from '../markdown/nodes/details';
 import { pickTemplate } from './template';
 import { STARTER, TEMPLATES, insertDiagram } from '../diagram/index';
 import type { MenuTemplate } from '../diagram/panels/templates';
-import { toggleBookmark } from '../bookmarks/bookmarks';
+import { addComment, toggleBookmark } from '../bookmarks/bookmarks';
+import { keymapShortcut, shortcutLabel } from '../shortcuts';
 
 interface SlashHost {
   /** Save an image file through the host (sync.ts `sendImage`). */
@@ -48,12 +49,15 @@ const diagram = (t: MenuTemplate): Cmd => ({
   run: (e, at) => { insertDiagram(e, at, t); },
 });
 
-const bookmark: Cmd = { section: 'Navigation', title: 'Bookmark', desc: 'Toggle a bookmark at this block.',
-  hint: '/bookmark', keys: 'bookmark pointer mark', icon: '▮', run: toggleBookmark };
-
 export function commands(host: SlashHost, file: HTMLInputElement): Cmd[] {
+  const annotations: Cmd[] = document.getElementById('editor')?.dataset.mode === 'edit' ? [
+    { section: 'Navigation', title: 'Bookmark', desc: 'Toggle a bookmark at this block.',
+      hint: shortcutLabel('toggle'), keys: 'bookmark pointer mark', icon: '▮', run: toggleBookmark },
+    { section: 'Navigation', title: 'Comment', desc: 'Add a comment to this block.',
+      hint: shortcutLabel('comment'), keys: 'comment', icon: I.comment, run: addComment },
+  ] : [];
   return [
-    ...(document.getElementById('editor')?.dataset.mode === 'edit' ? [bookmark] : []),
+    ...annotations,
     { section: 'Basic blocks', title: 'Text', desc: 'Plain paragraph.', hint: '', keys: 'paragraph plain p normal', icon: KIND_ICON.text, run: (e) => turnInto(e, 'text') },
     { section: 'Basic blocks', title: 'Heading 1', desc: 'Big section heading.', hint: '#', keys: 'h1 title', icon: KIND_ICON.h1, run: (e) => turnInto(e, 'h1') },
     { section: 'Basic blocks', title: 'Heading 2', desc: 'Medium section heading.', hint: '##', keys: 'h2 subtitle', icon: KIND_ICON.h2, run: (e) => turnInto(e, 'h2') },
@@ -105,9 +109,11 @@ export function slashExtension(host: SlashHost): Extension {
   const all = commands(host, file);
   return Extension.create({
     name: 'slashMenu',
+    // Handle the typed slash before BlockKeys can fall back to Digit7 on Croatian and German layouts.
+    priority: 201,
     addKeyboardShortcuts() {
       return {
-        'Mod-Shift-/': () => {
+        [keymapShortcut('Mod+Shift+/')]: () => {
           const editor = this.editor;
           const { doc, selection } = editor.state;
           if (!editor.isEditable || selection.$from.parent.type.spec.code) return false;

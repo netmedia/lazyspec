@@ -96,7 +96,8 @@ function queueWrite(doc: vscode.TextDocument, run: () => Promise<void>) {
   return job;
 }
 function enqueue(en: Entry, message: WebviewMessage, docDir: vscode.Uri, wishlist: WishlistController): Promise<void> {
-  if (message.type !== 'edit' && message.type !== 'resolveMerge' && message.type !== 'respondToDiskChange' && message.type !== 'saveDocument' && message.type !== 'showSource') return handle(en, message, docDir, wishlist);
+  if (message.type !== 'edit' && message.type !== 'resolveMerge' && message.type !== 'respondToDiskChange' &&
+      message.type !== 'annotationReattachTarget' && message.type !== 'saveDocument' && message.type !== 'showSource') return handle(en, message, docDir, wishlist);
   const job = queueWrite(en.document, () => handle(en, message, docDir, wishlist));
   en.writes = job.catch(() => {});
   return job;

@@ -9,12 +9,19 @@ const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => 
 /** 0 (auto) or a px value clamped to [min, max]. */
 const px = (v: unknown, min: number, max: number) => (typeof v === 'number' && v > 0 ? Math.min(max, Math.max(min, Math.round(v))) : 0);
 
-export function readViewSettings(): ViewSettings {
+/** Windows renders bundled web fonts roughly at 100% scaling, so there the unset font is Segoe UI (System font); a chosen font always wins. */
+function chosen(c: vscode.WorkspaceConfiguration, key: string) {
+  const i = c.inspect(key);
+  return [i?.globalValue, i?.workspaceValue, i?.workspaceFolderValue, i?.globalLanguageValue, i?.workspaceLanguageValue,
+    i?.workspaceFolderLanguageValue].some(value => value !== undefined);
+}
+
+export function readViewSettings(platform = process.platform): ViewSettings {
   const c = vscode.workspace.getConfiguration('mdEditor');
-  const d = DEFAULT_SETTINGS;
+  const d = { ...DEFAULT_SETTINGS, font: platform === 'win32' ? 'system' as const : DEFAULT_SETTINGS.font };
   const blameHoverDelay = c.get('blame.hoverDelay');
   return {
-    font: oneOf(c.get('font'), ['atkinson', 'lexend', 'inter', 'andika', 'system', 'editor'], d.font),
+    font: chosen(c, 'font') ? oneOf(c.get('font'), ['atkinson', 'lexend', 'inter', 'andika', 'system', 'editor'], d.font) : d.font,
     codeFont: oneOf(c.get('codeFont'), ['editor', 'atkinsonMono'], d.codeFont),
     textSize: px(c.get('textSize'), 12, 40),
     lineSpacing: oneOf(c.get('lineSpacing'), ['compact', 'comfortable', 'relaxed'], d.lineSpacing),

@@ -15,33 +15,42 @@ export function displayedChangeRanges(state: EditorState): readonly ChangeRange[
   return rangesKey.getState(state);
 }
 
+function branchWidget(node: HTMLElement, origin: Change['origin']): HTMLElement {
+  if (origin === 'branch') node.classList.add('md-change-branch');
+  return node;
+}
+
 export function changeDecorations(doc: PMNode, changes: Change[], currentBody = ''): DecorationSet {
   const decorations: Decoration[] = [];
   for (const change of changes) {
     const { from, to, kind, id } = change;
+    const blockClass = change.origin === 'branch' ? 'md-change-block md-change-branch' : 'md-change-block';
     if (from < 0 || to > doc.content.size || from > to) continue;
     if (change.detail === 'property') continue;
     if (from === to && kind === 'removed' && change.removedMarkdown !== undefined) {
       const resolved = doc.resolve(from);
       const anchor = resolved.parent.type.name === 'tableRow' ? resolved.before(resolved.depth) : from;
       const parent = doc.resolve(anchor).parent;
-      decorations.push(historyWidget(anchor, () => inContainer(removedBlock(doc.type.schema, change, currentBody), parent)));
+      decorations.push(historyWidget(anchor, () => inContainer(branchWidget(removedBlock(doc.type.schema, change, currentBody), change.origin), parent)));
     } else {
       const node = doc.nodeAt(from);
       if (node && !node.isText && from + node.nodeSize === to) {
-        decorations.push(Decoration.node(from, to, { class: 'md-change-block', 'data-kind': kind }));
+        decorations.push(Decoration.node(from, to, { class: blockClass, 'data-kind': kind }));
       } else {
         doc.nodesBetween(from, to, (node, pos, parent) => {
-          if (parent === doc) decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'md-change-block', 'data-kind': kind }));
+          if (parent === doc) decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: blockClass, 'data-kind': kind }));
           return false;
         });
       }
       for (const range of change.inserted) {
-        if (range.from < range.to && range.from >= 0 && range.to <= doc.content.size)
-          decorations.push(Decoration.inline(range.from, range.to, { class: change.detail === 'link' ? 'md-change-link' : change.detail === 'code' ? 'md-change-inserted md-change-code-inserted' : 'md-change-inserted', 'data-change-id': String(id) }));
+        if (range.from >= range.to || range.from < 0 || range.to > doc.content.size) continue;
+        const classes = [change.detail === 'link' ? 'md-change-link' : 'md-change-inserted'];
+        if (change.detail === 'code') classes.push('md-change-code-inserted');
+        if ((range.origin ?? change.origin) === 'branch') classes.push('md-change-branch');
+        decorations.push(Decoration.inline(range.from, range.to, { class: classes.join(' '), 'data-change-id': String(id) }));
       }
       if (change.detail === 'image' && change.previousValue !== undefined)
-        decorations.push(historyWidget(from, () => removedImage(doc.type.schema, change)));
+        decorations.push(historyWidget(from, () => branchWidget(removedImage(doc.type.schema, change), change.origin)));
       // Code history and its '+' glyph precede the caret, in that order,
       // so the caret at a changed line's start is drawn on the current line.
       for (const word of change.removed) {
@@ -49,14 +58,14 @@ export function changeDecorations(doc: PMNode, changes: Change[], currentBody = 
           decorations.push(historyWidget(word.at, () => {
             const mark = removedWord(word.text, change.detail === 'code', id);
             mark.dataset.changeId = String(id);
-            return mark;
+            return branchWidget(mark, word.origin ?? change.origin);
           }, change.detail === 'code' ? -2 : -1));
       }
       if (change.detail === 'code') for (const range of change.inserted)
-        decorations.push(historyWidget(range.from, codeInsertMark));
+        decorations.push(historyWidget(range.from, () => branchWidget(codeInsertMark(), range.origin ?? change.origin)));
     }
     if (change.movedFrom !== undefined && change.movedFrom >= 0 && change.movedFrom <= doc.content.size)
-      decorations.push(historyWidget(change.movedFrom, () => movedGhost(doc.resolve(change.movedFrom!).parent)));
+      decorations.push(historyWidget(change.movedFrom, () => branchWidget(movedGhost(doc.resolve(change.movedFrom!).parent), change.origin)));
   }
   return DecorationSet.create(doc, decorations);
 }

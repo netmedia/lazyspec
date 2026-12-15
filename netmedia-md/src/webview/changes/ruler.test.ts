@@ -54,7 +54,7 @@ describe('change ruler', () => {
     ]);
   });
 
-  it('mounts one tick in the change kind’s colour, including word replacements', () => {
+  it('mounts one tick coloured by what changed, split for word replacements', () => {
     const before = 'Old text and unchanged middle with old ending.\n\nStable.\n\nRemove me.\n\nAnchor.\n\nMove one.\n\nKeep two.\n\nKeep three.';
     const after = 'New text and unchanged middle with new ending.\n\nStable.\n\nAnchor.\n\nAdded.\n\nKeep two.\n\nKeep three.\n\nMove one.';
     const editor = new Editor({ element: document.createElement('div'), extensions: [...extensions(), TrackChanges], content: parse(after) });
@@ -68,11 +68,27 @@ describe('change ruler', () => {
       expect(changes[0].inserted).toHaveLength(2);
       const markers = Array.from(ruler.root.querySelectorAll<HTMLButtonElement>('.md-change-marker'));
       expect(markers.map(marker => Number(marker.dataset.changeId))).toEqual(changes.map(change => change.id));
-      expect(markers.map(marker => marker.dataset.tone)).toEqual(changes.map(change => change.kind));
+      // Working edits are coloured by what happened; a word replacement is split red and green.
+      expect(markers.map(marker => marker.dataset.tone)).toEqual(['removed-added', 'removed', 'added', 'moved']);
       expect(markers.filter(marker => marker.getAttribute('aria-current') === 'true')).toEqual([markers[0]]);
       expect(markers[0].getAttribute('aria-label')).toMatch(/\+\d+ \/ −\d+ characters/);
       markers[0].click();
       expect(select.mock.calls).toEqual([[current]]);
+    } finally {
+      ruler.root.remove();
+      editor.destroy();
+    }
+  });
+
+  it('labels the committed marker and gives it the branch tone', () => {
+    const editor = new Editor({ element: document.createElement('div'), extensions: extensions(), content: parse('Branch text.') });
+    const { changes } = computeChanges(editor.state.doc, '', 'Branch text.');
+    changes[0].origin = 'branch';
+    const ruler = mountRuler(editor, changes, undefined, undefined, () => {});
+    try {
+      const marker = ruler.root.querySelector<HTMLButtonElement>('.md-change-marker');
+      expect(marker?.dataset.tone).toBe('branch');
+      expect(marker?.getAttribute('aria-label')).toContain('Committed on the branch');
     } finally {
       ruler.root.remove();
       editor.destroy();

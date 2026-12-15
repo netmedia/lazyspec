@@ -1,0 +1,2978 @@
+{
+  "version": "1.5.47",
+  "timestamp": "2026-12-14T16:25:27.134Z",
+  "methodology": 2,
+  "openRuns": 20,
+  "flags": [
+    "--disable-gpu-vsync",
+    "--disable-frame-rate-limit"
+  ],
+  "environment": {
+    "platform": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "browserVersion": "159.0.8154.59",
+    "node": "v24.18.0",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    }
+  },
+  "fixture": {
+    "bytes": 196655,
+    "sections": 57,
+    "sha256": "92bf19d95f02305dd3fbd59123958370445a32e98d83d437aee68f0c0cf987db"
+  },
+  "summary": {
+    "openText": {
+      "samples": 20,
+      "p50Ms": 63.8,
+      "p95Ms": 67.3,
+      "maxMs": 67.6
+    },
+    "openWithDiagram": {
+      "samples": 20,
+      "p50Ms": 340.4,
+      "p95Ms": 372.3,
+      "maxMs": 374.2
+    },
+    "type": {
+      "samples": 50,
+      "p50Ms": 17.4,
+      "p95Ms": 17.9,
+      "maxMs": 17.9
+    },
+    "delete": {
+      "samples": 50,
+      "p50Ms": 17.4,
+      "p95Ms": 18.4,
+      "maxMs": 18.9
+    },
+    "scroll": {
+      "samples": 50,
+      "p50Ms": 0.2,
+      "p95Ms": 0.6,
+      "maxMs": 1
+    },
+    "outlineMs": {
+      "samples": 20,
+      "p50Ms": 63.8,
+      "p95Ms": 67.3,
+      "maxMs": 67.6
+    },
+    "tocMs": {
+      "samples": 20,
+      "p50Ms": 63.8,
+      "p95Ms": 67.3,
+      "maxMs": 67.6
+    },
+    "minimapMs": {
+      "samples": 20,
+      "p50Ms": 293.4,
+      "p95Ms": 316.2,
+      "maxMs": 318.3
+    }
+  },
+  "cadence": {
+    "type": {
+      "samples": 99,
+      "p50Ms": 3.2,
+      "p95Ms": 17.8,
+      "maxMs": 18.3,
+      "overBudgetPercent": 49.494949494949495
+    },
+    "scroll": {
+      "samples": 194,
+      "p50Ms": 1.5,
+      "p95Ms": 17.8,
+      "maxMs": 17.8,
+      "overBudgetPercent": 25.257731958762886
+    },
+    "idle": {
+      "samples": 100,
+      "p50Ms": 17.6,
+      "p95Ms": 17.8,
+      "maxMs": 17.8,
+      "overBudgetPercent": 100
+    }
+  },
+  "tasks": {
+    "long-animation-frame": {
+      "count": 40,
+      "meanCountPerOpen": 2,
+      "totalMs": 2878.3000000081956,
+      "maxMs": 83.09999999776483
+    },
+    "longtask": {
+      "count": 40,
+      "meanCountPerOpen": 2,
+      "totalMs": 2471,
+      "maxMs": 72
+    }
+  },
+  "opening": [
+    {
+      "textMs": 62.399999998509884,
+      "tocMs": 62.399999998509884,
+      "diagramMs": 329.5,
+      "outlineMs": 62.399999998509884,
+      "minimapMs": 290.3999999985099,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.6000000014901161,
+          "ms": 56,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.5
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.700000002980232,
+          "ms": 74.70000000298023,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.5
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.7000000029802322
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 184.89999999850988,
+          "ms": 66,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 184.79999999701977,
+          "ms": 66.40000000223517,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.0999999977648258
+        },
+        {
+          "name": "md:toc",
+          "start": 14.199999999254942,
+          "ms": 0.5
+        },
+        {
+          "name": "md:outline",
+          "start": 54.79999999701977,
+          "ms": 0.7000000029802322
+        },
+        {
+          "name": "md:outline",
+          "start": 67,
+          "ms": 0.3999999985098839
+        },
+        {
+          "name": "md:toc",
+          "start": 76.89999999850988,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 275,
+          "ms": 15.099999997764826
+        },
+        {
+          "name": "md:outline",
+          "start": 298.79999999701977,
+          "ms": 0.20000000298023224
+        }
+      ]
+    },
+    {
+      "textMs": 62.899999998509884,
+      "tocMs": 62.899999998509884,
+      "diagramMs": 347,
+      "outlineMs": 62.899999998509884,
+      "minimapMs": 289.3999999985099,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.7000000029802322,
+          "ms": 56,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.5
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.200000002980232,
+          "ms": 75.90000000223517,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.5
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.8000000007450581
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 184,
+          "ms": 65,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 184,
+          "ms": 65.39999999850988,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.0999999977648258
+        },
+        {
+          "name": "md:toc",
+          "start": 14.399999998509884,
+          "ms": 0.5
+        },
+        {
+          "name": "md:outline",
+          "start": 55.19999999925494,
+          "ms": 0.8000000007450581
+        },
+        {
+          "name": "md:outline",
+          "start": 68.19999999925494,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:toc",
+          "start": 77.39999999850988,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 273.3999999985099,
+          "ms": 15.699999999254942
+        },
+        {
+          "name": "md:outline",
+          "start": 298.69999999925494,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 64,
+      "tocMs": 64,
+      "diagramMs": 361.20000000298023,
+      "outlineMs": 64,
+      "minimapMs": 303.4000000022352,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 57,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.599999997764826,
+          "ms": 77.59999999776483,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.7999999970197678
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 197.10000000149012,
+          "ms": 65,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 197,
+          "ms": 65.60000000149012,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.600000001490116,
+          "ms": 1.1000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 14.700000002980232,
+          "ms": 0.3999999985098839
+        },
+        {
+          "name": "md:outline",
+          "start": 56.20000000298023,
+          "ms": 0.7999999970197678
+        },
+        {
+          "name": "md:outline",
+          "start": 69.20000000298023,
+          "ms": 0.29999999701976776
+        },
+        {
+          "name": "md:toc",
+          "start": 78.20000000298023,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 287,
+          "ms": 16.100000001490116
+        },
+        {
+          "name": "md:outline",
+          "start": 313.1000000014901,
+          "ms": 0.10000000149011612
+        }
+      ]
+    },
+    {
+      "textMs": 65,
+      "tocMs": 65,
+      "diagramMs": 332.30000000074506,
+      "outlineMs": 65,
+      "minimapMs": 293.4000000022352,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 58,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.29999999701976776
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.5,
+          "ms": 78.5,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.29999999701976776
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.7999999970197678
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 187.20000000298023,
+          "ms": 65,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 187.20000000298023,
+          "ms": 65.09999999776483,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.1000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 14.700000002980232,
+          "ms": 0.29999999701976776
+        },
+        {
+          "name": "md:outline",
+          "start": 57.20000000298023,
+          "ms": 0.7999999970197678
+        },
+        {
+          "name": "md:outline",
+          "start": 70,
+          "ms": 0.4000000022351742
+        },
+        {
+          "name": "md:toc",
+          "start": 80.10000000149012,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 277.20000000298023,
+          "ms": 15.899999998509884
+        },
+        {
+          "name": "md:outline",
+          "start": 302.4000000022352,
+          "ms": 0.09999999776482582
+        }
+      ]
+    },
+    {
+      "textMs": 63.5,
+      "tocMs": 63.5,
+      "diagramMs": 349,
+      "outlineMs": 63.5,
+      "minimapMs": 292.29999999701977,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.800000000745058,
+          "ms": 57,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.29999999701976776
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.700000002980232,
+          "ms": 77.10000000149012,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.29999999701976776
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.8000000007450581
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 186.09999999776483,
+          "ms": 65,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 186.09999999776483,
+          "ms": 65.69999999925494,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.0999999977648258
+        },
+        {
+          "name": "md:toc",
+          "start": 14.5,
+          "ms": 0.29999999701976776
+        },
+        {
+          "name": "md:outline",
+          "start": 55.899999998509884,
+          "ms": 0.8000000007450581
+        },
+        {
+          "name": "md:outline",
+          "start": 68.79999999701977,
+          "ms": 0.4000000022351742
+        },
+        {
+          "name": "md:toc",
+          "start": 78.19999999925494,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 275.5999999977648,
+          "ms": 16.400000002235174
+        },
+        {
+          "name": "md:outline",
+          "start": 301.3999999985099,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 67.59999999776483,
+      "tocMs": 67.59999999776483,
+      "diagramMs": 369.30000000074506,
+      "outlineMs": 67.59999999776483,
+      "minimapMs": 312.0999999977648,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.6000000014901161,
+          "ms": 60,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.29999999701976776
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -12.5,
+          "ms": 83.09999999776483,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.29999999701976776
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.8999999985098839
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 201.5,
+          "ms": 67,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 201.5,
+          "ms": 67.89999999850988,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.0999999977648258
+        },
+        {
+          "name": "md:toc",
+          "start": 15.300000000745058,
+          "ms": 0.29999999701976776
+        },
+        {
+          "name": "md:outline",
+          "start": 59.19999999925494,
+          "ms": 0.8999999985098839
+        },
+        {
+          "name": "md:outline",
+          "start": 72.69999999925494,
+          "ms": 0.6000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 82.19999999925494,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 294.8999999985099,
+          "ms": 16.800000000745058
+        },
+        {
+          "name": "md:outline",
+          "start": 321.5,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 65.40000000223517,
+      "tocMs": 65.40000000223517,
+      "diagramMs": 372.30000000074506,
+      "outlineMs": 65.40000000223517,
+      "minimapMs": 316.19999999925494,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 59,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.2000000029802322
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.899999998509884,
+          "ms": 79.09999999776483,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.2000000029802322
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.9000000022351742
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 203.80000000074506,
+          "ms": 68,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 203.69999999925494,
+          "ms": 68.90000000223517,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.699999999254942,
+          "ms": 1.2000000029802322
+        },
+        {
+          "name": "md:toc",
+          "start": 14.900000002235174,
+          "ms": 0.3999999985098839
+        },
+        {
+          "name": "md:outline",
+          "start": 57.5,
+          "ms": 0.9000000022351742
+        },
+        {
+          "name": "md:outline",
+          "start": 70.5,
+          "ms": 0.6000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 79.10000000149012,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 298.4000000022352,
+          "ms": 17.599999997764826
+        },
+        {
+          "name": "md:outline",
+          "start": 326.1000000014901,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 65.19999999925494,
+      "tocMs": 65.19999999925494,
+      "diagramMs": 364.3999999985099,
+      "outlineMs": 65.19999999925494,
+      "minimapMs": 308.5,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 58,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.30000000074505806
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.600000001490116,
+          "ms": 79.10000000149012,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.30000000074505806
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.7999999970197678
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 196.80000000074506,
+          "ms": 68,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 196.80000000074506,
+          "ms": 68.79999999701977,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.399999998509884,
+          "ms": 1.1000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 14.5,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:outline",
+          "start": 56.80000000074506,
+          "ms": 0.7999999970197678
+        },
+        {
+          "name": "md:outline",
+          "start": 70.89999999850988,
+          "ms": 0.4000000022351742
+        },
+        {
+          "name": "md:toc",
+          "start": 82,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 290.3999999985099,
+          "ms": 17.800000000745058
+        },
+        {
+          "name": "md:outline",
+          "start": 318.80000000074506,
+          "ms": 0.09999999776482582
+        }
+      ]
+    },
+    {
+      "textMs": 66,
+      "tocMs": 66,
+      "diagramMs": 367.4000000022352,
+      "outlineMs": 66,
+      "minimapMs": 305.80000000074506,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.5,
+          "ms": 59,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.199999999254942
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.4000000022351742
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.199999999254942,
+          "ms": 79,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.199999999254942
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.4000000022351742
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.8000000007450581
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 192.5,
+          "ms": 70,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 192.5,
+          "ms": 71.10000000149012,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.900000002235174,
+          "ms": 1.199999999254942
+        },
+        {
+          "name": "md:toc",
+          "start": 15.199999999254942,
+          "ms": 0.4000000022351742
+        },
+        {
+          "name": "md:outline",
+          "start": 58,
+          "ms": 0.8000000007450581
+        },
+        {
+          "name": "md:outline",
+          "start": 70.80000000074506,
+          "ms": 0.6000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 80.90000000223517,
+          "ms": 0.29999999701976776
+        },
+        {
+          "name": "md:minimap",
+          "start": 289.1000000014901,
+          "ms": 16.5
+        },
+        {
+          "name": "md:outline",
+          "start": 319.30000000074506,
+          "ms": 0.10000000149011612
+        }
+      ]
+    },
+    {
+      "textMs": 65.39999999850988,
+      "tocMs": 65.39999999850988,
+      "diagramMs": 342.80000000074506,
+      "outlineMs": 65.39999999850988,
+      "minimapMs": 303.5,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 59,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.800000000745058,
+          "ms": 79,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.8999999985098839
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 199.80000000074506,
+          "ms": 63,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 199.80000000074506,
+          "ms": 63.5,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.0999999977648258
+        },
+        {
+          "name": "md:toc",
+          "start": 14.699999999254942,
+          "ms": 0.3999999985098839
+        },
+        {
+          "name": "md:outline",
+          "start": 57.5,
+          "ms": 0.8999999985098839
+        },
+        {
+          "name": "md:outline",
+          "start": 70.39999999850988,
+          "ms": 0.5
+        },
+        {
+          "name": "md:toc",
+          "start": 79,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 287.30000000074506,
+          "ms": 16
+        },
+        {
+          "name": "md:outline",
+          "start": 312.0999999977648,
+          "ms": 0.20000000298023224
+        }
+      ]
+    },
+    {
+      "textMs": 63,
+      "tocMs": 63,
+      "diagramMs": 326.8999999985099,
+      "outlineMs": 63,
+      "minimapMs": 289.30000000074506,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 57,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.5,
+          "ms": 75.19999999925494,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.6999999992549419
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 186.5,
+          "ms": 64,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 186.5,
+          "ms": 64.89999999850988,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1
+        },
+        {
+          "name": "md:toc",
+          "start": 14.5,
+          "ms": 0.3999999985098839
+        },
+        {
+          "name": "md:outline",
+          "start": 55.399999998509884,
+          "ms": 0.6999999992549419
+        },
+        {
+          "name": "md:outline",
+          "start": 67.59999999776483,
+          "ms": 0.5
+        },
+        {
+          "name": "md:toc",
+          "start": 77.69999999925494,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 274,
+          "ms": 15
+        },
+        {
+          "name": "md:outline",
+          "start": 297.80000000074506,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 61.600000001490116,
+      "tocMs": 61.600000001490116,
+      "diagramMs": 324.20000000298023,
+      "outlineMs": 61.600000001490116,
+      "minimapMs": 285.30000000074506,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.5,
+          "ms": 55,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.30000000074505806
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -8.699999999254942,
+          "ms": 72.90000000223517,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.30000000074505806
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.8000000007450581
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 180.80000000074506,
+          "ms": 64,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 180.80000000074506,
+          "ms": 65,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.300000000745058,
+          "ms": 1.1000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 14.100000001490116,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:outline",
+          "start": 53.80000000074506,
+          "ms": 0.8000000007450581
+        },
+        {
+          "name": "md:outline",
+          "start": 66.10000000149012,
+          "ms": 0.5
+        },
+        {
+          "name": "md:toc",
+          "start": 75.60000000149012,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 269.80000000074506,
+          "ms": 15.199999999254942
+        },
+        {
+          "name": "md:outline",
+          "start": 293.9000000022352,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 63.399999998509884,
+      "tocMs": 63.399999998509884,
+      "diagramMs": 328.0999999977648,
+      "outlineMs": 63.399999998509884,
+      "minimapMs": 288.30000000074506,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.5,
+          "ms": 57,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.199999999254942
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.4000000022351742
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.900000002235174,
+          "ms": 76,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.199999999254942
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.4000000022351742
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.6999999992549419
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 184.59999999776483,
+          "ms": 64,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 184.59999999776483,
+          "ms": 65,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.399999998509884,
+          "ms": 1.199999999254942
+        },
+        {
+          "name": "md:toc",
+          "start": 14.399999998509884,
+          "ms": 0.4000000022351742
+        },
+        {
+          "name": "md:outline",
+          "start": 55.80000000074506,
+          "ms": 0.6999999992549419
+        },
+        {
+          "name": "md:outline",
+          "start": 67.89999999850988,
+          "ms": 0.6000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 78.09999999776483,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 272.8999999985099,
+          "ms": 15.100000001490116
+        },
+        {
+          "name": "md:outline",
+          "start": 297.69999999925494,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 63.399999998509884,
+      "tocMs": 63.399999998509884,
+      "diagramMs": 328.80000000074506,
+      "outlineMs": 63.399999998509884,
+      "minimapMs": 289.69999999925494,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 56,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.199999999254942
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.4000000022351742
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.800000000745058,
+          "ms": 75.90000000223517,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.199999999254942
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.4000000022351742
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.6999999992549419
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 184.80000000074506,
+          "ms": 65,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 184.69999999925494,
+          "ms": 65.40000000223517,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.199999999254942
+        },
+        {
+          "name": "md:toc",
+          "start": 14.399999998509884,
+          "ms": 0.4000000022351742
+        },
+        {
+          "name": "md:outline",
+          "start": 55.30000000074506,
+          "ms": 0.6999999992549419
+        },
+        {
+          "name": "md:outline",
+          "start": 68.19999999925494,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:toc",
+          "start": 77.89999999850988,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 273.69999999925494,
+          "ms": 15.800000000745058
+        },
+        {
+          "name": "md:outline",
+          "start": 298.19999999925494,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 63.69999999925494,
+      "tocMs": 63.69999999925494,
+      "diagramMs": 332.30000000074506,
+      "outlineMs": 63.69999999925494,
+      "minimapMs": 291.30000000074506,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.6000000014901161,
+          "ms": 57,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.4000000022351742
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.800000000745058,
+          "ms": 76.19999999925494,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.4000000022351742
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.7000000029802322
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 186.59999999776483,
+          "ms": 65,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 186.59999999776483,
+          "ms": 65.20000000298023,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.399999998509884,
+          "ms": 1
+        },
+        {
+          "name": "md:toc",
+          "start": 14.599999997764826,
+          "ms": 0.4000000022351742
+        },
+        {
+          "name": "md:outline",
+          "start": 56.099999997764826,
+          "ms": 0.7000000029802322
+        },
+        {
+          "name": "md:outline",
+          "start": 68.30000000074506,
+          "ms": 0.3999999985098839
+        },
+        {
+          "name": "md:toc",
+          "start": 78.09999999776483,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 275.30000000074506,
+          "ms": 15.699999999254942
+        },
+        {
+          "name": "md:outline",
+          "start": 302.3999999985099,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 63.80000000074506,
+      "tocMs": 63.80000000074506,
+      "diagramMs": 329.30000000074506,
+      "outlineMs": 63.80000000074506,
+      "minimapMs": 290.1000000014901,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 57,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.899999998509884,
+          "ms": 76.69999999925494,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.8000000007450581
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 185.89999999850988,
+          "ms": 64,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 185.89999999850988,
+          "ms": 64.40000000223517,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.1000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 14.300000000745058,
+          "ms": 0.3999999985098839
+        },
+        {
+          "name": "md:outline",
+          "start": 55.899999998509884,
+          "ms": 0.8000000007450581
+        },
+        {
+          "name": "md:outline",
+          "start": 68.89999999850988,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:toc",
+          "start": 79,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 274.1000000014901,
+          "ms": 15.799999997019768
+        },
+        {
+          "name": "md:outline",
+          "start": 298.8999999985099,
+          "ms": 0.20000000298023224
+        }
+      ]
+    },
+    {
+      "textMs": 63.80000000074506,
+      "tocMs": 63.80000000074506,
+      "diagramMs": 335.19999999925494,
+      "outlineMs": 63.80000000074506,
+      "minimapMs": 296.19999999925494,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.5999999977648258,
+          "ms": 57,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.5
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.5,
+          "ms": 76,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.5
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.6999999992549419
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 187.5,
+          "ms": 68,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 187.40000000223517,
+          "ms": 68.5,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.400000002235174,
+          "ms": 1.0999999977648258
+        },
+        {
+          "name": "md:toc",
+          "start": 14.300000000745058,
+          "ms": 0.5
+        },
+        {
+          "name": "md:outline",
+          "start": 56,
+          "ms": 0.6999999992549419
+        },
+        {
+          "name": "md:outline",
+          "start": 68.90000000223517,
+          "ms": 0.29999999701976776
+        },
+        {
+          "name": "md:toc",
+          "start": 78,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 279.5,
+          "ms": 16.400000002235174
+        },
+        {
+          "name": "md:outline",
+          "start": 305.1000000014901,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 67.30000000074506,
+      "tocMs": 67.30000000074506,
+      "diagramMs": 374.19999999925494,
+      "outlineMs": 67.30000000074506,
+      "minimapMs": 318.30000000074506,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.699999999254942,
+          "ms": 60,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.30000000074505806
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -10.5,
+          "ms": 80.5,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.30000000074505806
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.8000000007450581
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 213.09999999776483,
+          "ms": 64,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 213.09999999776483,
+          "ms": 64.40000000223517,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.800000000745058,
+          "ms": 1.0999999977648258
+        },
+        {
+          "name": "md:toc",
+          "start": 14.899999998509884,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:outline",
+          "start": 58.5,
+          "ms": 0.8000000007450581
+        },
+        {
+          "name": "md:outline",
+          "start": 72.69999999925494,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:toc",
+          "start": 81.59999999776483,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 301.5999999977648,
+          "ms": 16.400000002235174
+        },
+        {
+          "name": "md:outline",
+          "start": 326.80000000074506,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 65.30000000074506,
+      "tocMs": 65.30000000074506,
+      "diagramMs": 340.4000000022352,
+      "outlineMs": 65.30000000074506,
+      "minimapMs": 303.1000000014901,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.5999999977648258,
+          "ms": 59,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.300000000745058,
+          "ms": 77.60000000149012,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.1000000014901161
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.3999999985098839
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.6999999992549419
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 193.40000000223517,
+          "ms": 68,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 193.40000000223517,
+          "ms": 68.79999999701977,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.800000000745058,
+          "ms": 1.1000000014901161
+        },
+        {
+          "name": "md:toc",
+          "start": 14.800000000745058,
+          "ms": 0.3999999985098839
+        },
+        {
+          "name": "md:outline",
+          "start": 57.400000002235174,
+          "ms": 0.6999999992549419
+        },
+        {
+          "name": "md:outline",
+          "start": 70.60000000149012,
+          "ms": 0.5
+        },
+        {
+          "name": "md:toc",
+          "start": 81,
+          "ms": 0.19999999925494194
+        },
+        {
+          "name": "md:minimap",
+          "start": 286.80000000074506,
+          "ms": 16.100000001490116
+        },
+        {
+          "name": "md:outline",
+          "start": 311.4000000022352,
+          "ms": 0.19999999925494194
+        }
+      ]
+    },
+    {
+      "textMs": 63.899999998509884,
+      "tocMs": 63.899999998509884,
+      "diagramMs": 371.5999999977648,
+      "outlineMs": 63.899999998509884,
+      "minimapMs": 315.69999999925494,
+      "supported": [
+        "long-animation-frame",
+        "longtask"
+      ],
+      "tasks": [
+        {
+          "name": "longtask",
+          "start": -1.6000000014901161,
+          "ms": 57,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.30000000074505806
+            }
+          ]
+        },
+        {
+          "name": "long-animation-frame",
+          "start": -9.199999999254942,
+          "ms": 75.89999999850988,
+          "phases": [
+            {
+              "name": "md:toc",
+              "overlapMs": 1.0999999977648258
+            },
+            {
+              "name": "md:toc",
+              "overlapMs": 0.30000000074505806
+            },
+            {
+              "name": "md:outline",
+              "overlapMs": 0.6999999992549419
+            }
+          ]
+        },
+        {
+          "name": "longtask",
+          "start": 201,
+          "ms": 72,
+          "phases": []
+        },
+        {
+          "name": "long-animation-frame",
+          "start": 201,
+          "ms": 72.30000000074506,
+          "phases": []
+        }
+      ],
+      "phases": [
+        {
+          "name": "md:toc",
+          "start": 4.5,
+          "ms": 1.0999999977648258
+        },
+        {
+          "name": "md:toc",
+          "start": 14.599999997764826,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:outline",
+          "start": 56,
+          "ms": 0.6999999992549419
+        },
+        {
+          "name": "md:outline",
+          "start": 69.30000000074506,
+          "ms": 0.5
+        },
+        {
+          "name": "md:toc",
+          "start": 79.19999999925494,
+          "ms": 0.30000000074505806
+        },
+        {
+          "name": "md:minimap",
+          "start": 298.80000000074506,
+          "ms": 16.699999999254942
+        },
+        {
+          "name": "md:outline",
+          "start": 325.3999999985099,
+          "ms": 0.10000000149011612
+        }
+      ]
+    }
+  ],
+  "samples": {
+    "openText": [
+      62.399999998509884,
+      62.899999998509884,
+      64,
+      65,
+      63.5,
+      67.59999999776483,
+      65.40000000223517,
+      65.19999999925494,
+      66,
+      65.39999999850988,
+      63,
+      61.600000001490116,
+      63.399999998509884,
+      63.399999998509884,
+      63.69999999925494,
+      63.80000000074506,
+      63.80000000074506,
+      67.30000000074506,
+      65.30000000074506,
+      63.899999998509884
+    ],
+    "openWithDiagram": [
+      329.5,
+      347,
+      361.20000000298023,
+      332.30000000074506,
+      349,
+      369.30000000074506,
+      372.30000000074506,
+      364.3999999985099,
+      367.4000000022352,
+      342.80000000074506,
+      326.8999999985099,
+      324.20000000298023,
+      328.0999999977648,
+      328.80000000074506,
+      332.30000000074506,
+      329.30000000074506,
+      335.19999999925494,
+      374.19999999925494,
+      340.4000000022352,
+      371.5999999977648
+    ],
+    "type": [
+      14.5,
+      15.899999998509884,
+      16.399999998509884,
+      16.5,
+      17.100000001490116,
+      17.399999998509884,
+      17.5,
+      17.5,
+      16.600000001490116,
+      17.600000001490116,
+      17.400000002235174,
+      16.599999997764826,
+      17,
+      17.699999999254942,
+      17.100000001490116,
+      17.900000002235174,
+      17,
+      17.800000000745058,
+      17.800000000745058,
+      17,
+      17.599999997764826,
+      17.300000000745058,
+      17,
+      17.5,
+      16.800000000745058,
+      17.099999997764826,
+      16.800000000745058,
+      17.200000002980232,
+      17.899999998509884,
+      17.699999999254942,
+      17.099999997764826,
+      17.799999997019768,
+      17.100000001490116,
+      17.599999997764826,
+      17.5,
+      17.800000000745058,
+      16.600000001490116,
+      16.799999997019768,
+      17.799999997019768,
+      17.600000001490116,
+      17.800000000745058,
+      17.899999998509884,
+      17.399999998509884,
+      16.800000000745058,
+      17.100000001490116,
+      17.199999999254942,
+      17.800000000745058,
+      17.699999999254942,
+      17.400000002235174,
+      17.399999998509884
+    ],
+    "delete": [
+      14.399999998509884,
+      18.800000000745058,
+      17.100000001490116,
+      17.399999998509884,
+      17.800000000745058,
+      17.099999997764826,
+      17.400000002235174,
+      17.600000001490116,
+      16.900000002235174,
+      18.899999998509884,
+      17.5,
+      17.299999997019768,
+      17.199999999254942,
+      17.300000000745058,
+      17,
+      17.699999999254942,
+      17.800000000745058,
+      17.099999997764826,
+      17.300000000745058,
+      17.399999998509884,
+      17.799999997019768,
+      17.100000001490116,
+      17.100000001490116,
+      17.699999999254942,
+      17.5,
+      17.5,
+      17.300000000745058,
+      17.700000002980232,
+      17,
+      16.5,
+      18,
+      17.700000002980232,
+      17.699999999254942,
+      17.300000000745058,
+      17.300000000745058,
+      18.399999998509884,
+      17.5,
+      17,
+      17.599999997764826,
+      17.699999999254942,
+      17.199999999254942,
+      17.600000001490116,
+      17.300000000745058,
+      17.800000000745058,
+      17.799999997019768,
+      17.900000002235174,
+      17.100000001490116,
+      17,
+      17.299999997019768,
+      17
+    ],
+    "scroll": [
+      1,
+      0.19999999925494194,
+      0.09999999776482582,
+      0.19999999925494194,
+      0.20000000298023224,
+      0.30000000074505806,
+      0.30000000074505806,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.30000000074505806,
+      0.19999999925494194,
+      0.29999999701976776,
+      0.10000000149011612,
+      0.6000000014901161,
+      0.10000000149011612,
+      0.3999999985098839,
+      0.3999999985098839,
+      0.5999999977648258,
+      0.6000000014901161,
+      0.5,
+      0.19999999925494194,
+      0.10000000149011612,
+      0.20000000298023224,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.10000000149011612,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.09999999776482582,
+      0.20000000298023224,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.10000000149011612,
+      0.10000000149011612,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.19999999925494194,
+      0.10000000149011612,
+      0.19999999925494194,
+      0.10000000149011612,
+      0.19999999925494194,
+      0.10000000149011612,
+      0.20000000298023224,
+      0.30000000074505806,
+      0.10000000149011612,
+      0.19999999925494194,
+      0.09999999776482582
+    ]
+  },
+  "frames": {
+    "type": [
+      1.8999999999999773,
+      16.800000000000068,
+      2.199999999999932,
+      17,
+      2,
+      17,
+      1.8999999999999773,
+      17.40000000000009,
+      2.099999999999909,
+      17.700000000000045,
+      1.6000000000000227,
+      17.799999999999955,
+      1.8999999999999773,
+      17.600000000000023,
+      1.8999999999999773,
+      17.200000000000045,
+      1.7000000000000455,
+      17.699999999999932,
+      1.8000000000000682,
+      17.799999999999955,
+      1.7999999999999545,
+      16.800000000000068,
+      1.6999999999999318,
+      17.100000000000023,
+      1.7000000000000455,
+      17.799999999999955,
+      1.5,
+      17,
+      1.8000000000000682,
+      18.299999999999955,
+      1.3999999999999773,
+      17.100000000000023,
+      1.7000000000000455,
+      17.799999999999955,
+      2,
+      17.700000000000045,
+      1.7000000000000455,
+      17.09999999999991,
+      1.5,
+      17.799999999999955,
+      1.6000000000001364,
+      17.5,
+      1.5,
+      17.199999999999818,
+      1.6000000000001364,
+      17.299999999999955,
+      1.7999999999999545,
+      16.90000000000009,
+      1.599999999999909,
+      17.100000000000136,
+      1.599999999999909,
+      16.799999999999955,
+      1.2999999999999545,
+      16.90000000000009,
+      1.599999999999909,
+      17.800000000000182,
+      1.5,
+      17.5,
+      1.5,
+      17.09999999999991,
+      1.599999999999909,
+      17.800000000000182,
+      1.699999999999818,
+      17.300000000000182,
+      1.8999999999998636,
+      17.799999999999955,
+      1.7000000000000455,
+      17.600000000000136,
+      1.599999999999909,
+      17.700000000000045,
+      1.7999999999999545,
+      16.799999999999955,
+      1.7000000000000455,
+      17,
+      1.5,
+      17.700000000000045,
+      1.8999999999998636,
+      17.800000000000182,
+      1.699999999999818,
+      17.200000000000045,
+      3.2000000000000455,
+      17.59999999999991,
+      1.800000000000182,
+      17.699999999999818,
+      1.6000000000001364,
+      17.09999999999991,
+      1.6000000000001364,
+      17.09999999999991,
+      1.7000000000000455,
+      17.299999999999955,
+      1.5,
+      17.799999999999955,
+      1.400000000000091,
+      17.700000000000045,
+      1.3999999999998636,
+      17.600000000000136,
+      1.2999999999999545,
+      17.5,
+      1.3999999999998636
+    ],
+    "scroll": [
+      0.599999999999909,
+      2.700000000000273,
+      16.799999999999727,
+      0.40000000000009095,
+      0.900000000000091,
+      17.09999999999991,
+      1.300000000000182,
+      0.1999999999998181,
+      2,
+      17.800000000000182,
+      0.40000000000009095,
+      1.2999999999997272,
+      17.800000000000182,
+      0.40000000000009095,
+      2.699999999999818,
+      16.800000000000182,
+      0.3999999999996362,
+      0.900000000000091,
+      1.800000000000182,
+      17.59999999999991,
+      0.5,
+      1,
+      1.900000000000091,
+      16.699999999999818,
+      0.5,
+      1,
+      1.900000000000091,
+      17.699999999999818,
+      0.5,
+      0.8000000000001819,
+      1.900000000000091,
+      17.299999999999727,
+      0.40000000000009095,
+      1,
+      1.900000000000091,
+      17.699999999999818,
+      0.5,
+      0.8000000000001819,
+      1.5,
+      17.40000000000009,
+      0.5,
+      1.2999999999997272,
+      2,
+      17.700000000000273,
+      0.29999999999972715,
+      0.8000000000001819,
+      1.900000000000091,
+      17.199999999999818,
+      1.099999999999909,
+      2.5,
+      2.900000000000091,
+      17.800000000000182,
+      1,
+      1.400000000000091,
+      2.199999999999818,
+      17.800000000000182,
+      1.099999999999909,
+      1.599999999999909,
+      3.300000000000182,
+      17.799999999999727,
+      1,
+      2,
+      2.900000000000091,
+      17.699999999999818,
+      0.900000000000091,
+      2.200000000000273,
+      2.699999999999818,
+      17.40000000000009,
+      1.2999999999997272,
+      2.600000000000364,
+      3.299999999999727,
+      17.700000000000273,
+      0.5,
+      1.8999999999996362,
+      2.800000000000182,
+      17.699999999999818,
+      0.7000000000002728,
+      1.199999999999818,
+      2.300000000000182,
+      17.799999999999727,
+      0.6000000000003638,
+      0.8999999999996362,
+      1.900000000000091,
+      17.700000000000273,
+      0.5,
+      1,
+      1.7999999999997272,
+      17.59999999999991,
+      0.900000000000091,
+      0.7000000000002728,
+      1.7999999999997272,
+      17.5,
+      0.5,
+      0.900000000000091,
+      1.800000000000182,
+      17.799999999999727,
+      0.40000000000009095,
+      0.900000000000091,
+      1.599999999999909,
+      17.699999999999818,
+      0.3000000000001819,
+      0.900000000000091,
+      1.599999999999909,
+      17.699999999999818,
+      0.40000000000009095,
+      0.900000000000091,
+      1.599999999999909,
+      17.700000000000273,
+      0.599999999999909,
+      0.7999999999997272,
+      1.5,
+      17.700000000000273,
+      0.6999999999998181,
+      0.900000000000091,
+      1.800000000000182,
+      17.799999999999727,
+      0.5,
+      1,
+      2.200000000000273,
+      17,
+      0.599999999999909,
+      0.900000000000091,
+      1.5,
+      17.799999999999727,
+      0.5,
+      0.900000000000091,
+      1.800000000000182,
+      17.699999999999818,
+      0.5,
+      1.099999999999909,
+      2.300000000000182,
+      0.5,
+      0.7999999999997272,
+      1.7000000000002728,
+      17.699999999999818,
+      0.40000000000009095,
+      1,
+      1.599999999999909,
+      17.09999999999991,
+      0.5,
+      0.900000000000091,
+      2.200000000000273,
+      16.799999999999727,
+      0.40000000000009095,
+      0.900000000000091,
+      1.699999999999818,
+      17.700000000000273,
+      0.3999999999996362,
+      0.8000000000001819,
+      1.599999999999909,
+      17.700000000000273,
+      0.5,
+      0.6999999999998181,
+      2,
+      17.699999999999818,
+      0.3000000000001819,
+      0.900000000000091,
+      1.5,
+      17.59999999999991,
+      0.3000000000001819,
+      0.8999999999996362,
+      1.300000000000182,
+      17.800000000000182,
+      0.29999999999972715,
+      0.8000000000001819,
+      1.199999999999818,
+      17.800000000000182,
+      0.29999999999972715,
+      0.900000000000091,
+      1.400000000000091,
+      17.09999999999991,
+      0.40000000000009095,
+      0.6999999999998181,
+      1.400000000000091,
+      17.40000000000009,
+      0.40000000000009095,
+      0.7999999999997272,
+      1.5,
+      17.40000000000009,
+      0.40000000000009095,
+      0.8000000000001819,
+      1.7999999999997272,
+      17.40000000000009,
+      0.3000000000001819,
+      0.8999999999996362,
+      1.5,
+      17.300000000000182,
+      0.5,
+      0.900000000000091,
+      1.7999999999997272,
+      17.100000000000364,
+      0.29999999999972715,
+      0.900000000000091,
+      17.800000000000182
+    ],
+    "idle": [
+      17.699999999999818,
+      17.300000000000182,
+      17.5,
+      17.599999999999454,
+      17.700000000000728,
+      17.799999999999272,
+      17.300000000000182,
+      17.300000000000182,
+      17.5,
+      17.199999999999818,
+      16.900000000000546,
+      17.399999999999636,
+      17.300000000000182,
+      17.300000000000182,
+      17.799999999999272,
+      17.5,
+      17.700000000000728,
+      17.699999999999818,
+      17.699999999999818,
+      17.699999999999818,
+      16.699999999999818,
+      17.700000000000728,
+      16.799999999999272,
+      17.700000000000728,
+      17.399999999999636,
+      17.600000000000364,
+      16.899999999999636,
+      17.800000000000182,
+      17.699999999999818,
+      17.199999999999818,
+      17.800000000000182,
+      17.100000000000364,
+      17.699999999999818,
+      17.599999999999454,
+      17.700000000000728,
+      17.799999999999272,
+      17.700000000000728,
+      17.699999999999818,
+      17.800000000000182,
+      17.599999999999454,
+      17.699999999999818,
+      17.700000000000728,
+      17.299999999999272,
+      17.700000000000728,
+      17.099999999999454,
+      17.699999999999818,
+      17.700000000000728,
+      17.399999999999636,
+      17.699999999999818,
+      17,
+      17.699999999999818,
+      17.200000000000728,
+      17.299999999999272,
+      17.700000000000728,
+      17.599999999999454,
+      17.100000000000364,
+      17.800000000000182,
+      17.199999999999818,
+      17.699999999999818,
+      17.699999999999818,
+      17.699999999999818,
+      17.700000000000728,
+      17.699999999999818,
+      17.699999999999818,
+      17.800000000000182,
+      17.699999999999818,
+      17.300000000000182,
+      17.5,
+      17.300000000000182,
+      17.699999999999818,
+      17.099999999999454,
+      17.700000000000728,
+      17.199999999999818,
+      17.699999999999818,
+      17.300000000000182,
+      17.800000000000182,
+      17.099999999999454,
+      17.600000000000364,
+      17.800000000000182,
+      17.5,
+      17.699999999999818,
+      17.699999999999818,
+      17,
+      17.699999999999818,
+      17.800000000000182,
+      17.600000000000364,
+      17.199999999999818,
+      17.599999999999454,
+      17.600000000000364,
+      17.699999999999818,
+      16.800000000000182,
+      17.699999999999818,
+      17.199999999999818,
+      17.600000000000364,
+      17.699999999999818,
+      16.900000000000546,
+      17.599999999999454,
+      17.699999999999818,
+      17.400000000000546,
+      17.199999999999818
+    ]
+  },
+  "visualChecks": {},
+  "startup": {},
+  "rendererMain": {
+    "keydown": {
+      "taskEvents": 946,
+      "samples": [
+        7.595,
+        1.857,
+        4.705,
+        1.478,
+        4.645,
+        1.576,
+        5.19,
+        1.3,
+        3.976,
+        1.44,
+        3.968,
+        1.338,
+        3.901,
+        1.37,
+        3.765,
+        1.332,
+        4.148,
+        1.52,
+        3.614,
+        1.333,
+        3.193,
+        1.152,
+        3.469,
+        1.244,
+        3.971,
+        1.299,
+        3.721,
+        1.523,
+        3.901,
+        1.487,
+        3.987,
+        1.653,
+        3.825,
+        1.162,
+        3.756,
+        1.325,
+        3.695,
+        1.191,
+        3.461,
+        1.562,
+        4.076,
+        1.465,
+        3.932,
+        1.549,
+        3.725,
+        1.292,
+        4.351,
+        1.476,
+        3.754,
+        1.325,
+        4.069,
+        1.395,
+        3.573,
+        1.365,
+        3.858,
+        1.476,
+        3.974,
+        1.562,
+        4.472,
+        1.482,
+        4.085,
+        1.302,
+        3.599,
+        1.522,
+        4.128,
+        1.316,
+        3.507,
+        1.325,
+        4.218,
+        1.412,
+        3.993,
+        1.499,
+        4.365,
+        1.903,
+        4.419,
+        1.355,
+        3.718,
+        1.453,
+        3.962,
+        1.238,
+        4.9,
+        2.147,
+        4.523,
+        1.46,
+        4.393,
+        1.588,
+        3.829,
+        1.557,
+        3.912,
+        1.407,
+        3.74,
+        1.255,
+        3.414,
+        1.178,
+        3.384,
+        1.356,
+        3.621,
+        1.365,
+        3.718,
+        1.697
+      ],
+      "summary": {
+        "samples": 100,
+        "p50Ms": 2.15,
+        "p95Ms": 4.52,
+        "maxMs": 7.59,
+        "overBudgetPercent": 0
+      }
+    },
+    "wheel": {
+      "taskEvents": 1038,
+      "samples": [
+        4.055,
+        1.85,
+        0.403,
+        1.447,
+        1.048,
+        0.428,
+        1.358,
+        1.205,
+        0.49,
+        3.133,
+        1.535,
+        2.288,
+        4.192,
+        0.319,
+        1.971,
+        1.628,
+        0.551,
+        1.902,
+        3.803,
+        0.355,
+        0.853,
+        1.129,
+        0.303,
+        1.669,
+        0.458,
+        0.8,
+        0.308,
+        1.408,
+        0.764,
+        1.042,
+        0.346,
+        1.284,
+        0.736,
+        0.953,
+        0.538,
+        1.774,
+        0.716,
+        1.105,
+        0.403,
+        1.351,
+        0.627,
+        0.885,
+        0.339,
+        1.452,
+        0.619,
+        0.891,
+        0.376,
+        1.29,
+        0.642,
+        0.828,
+        0.348,
+        1.262,
+        0.628,
+        0.805,
+        0.304,
+        1.237,
+        0.646,
+        0.874,
+        0.335,
+        1.228,
+        0.646,
+        0.873,
+        0.336,
+        1.356,
+        0.623,
+        0.846,
+        0.346,
+        1.404,
+        0.673,
+        0.974,
+        0.373,
+        1.154,
+        0.552,
+        0.755,
+        0.288,
+        1.203,
+        0.613,
+        0.853,
+        0.3,
+        1.192,
+        0.585,
+        0.783,
+        0.387,
+        1.318,
+        0.643,
+        1.01,
+        0.349,
+        1.274,
+        0.643,
+        0.843,
+        0.296,
+        1.394,
+        0.629,
+        0.959,
+        0.427,
+        1.465,
+        0.58,
+        0.754,
+        0.268,
+        1.359,
+        0.774,
+        0.928,
+        0.354,
+        1.326,
+        0.563,
+        0.741,
+        0.286,
+        1.877,
+        0.561,
+        1.084,
+        0.367,
+        1.453,
+        0.744,
+        0.937,
+        0.328,
+        1.268,
+        0.637,
+        0.823,
+        0.352,
+        1.314,
+        0.654,
+        0.799,
+        0.319,
+        1.807,
+        0.549,
+        1.151,
+        0.43,
+        1.475,
+        0.704,
+        0.953,
+        0.456,
+        1.564,
+        0.712,
+        0.963,
+        0.373,
+        1.69,
+        0.789,
+        0.961,
+        0.375,
+        1.607,
+        0.694,
+        1.092,
+        0.351,
+        1.577,
+        0.437,
+        0.901,
+        0.371,
+        1.527,
+        0.696,
+        1.038,
+        0.356,
+        1.779,
+        0.481,
+        0.949,
+        0.351,
+        1.38,
+        0.63,
+        1.018,
+        0.365,
+        1.571,
+        0.903,
+        1.103,
+        0.334,
+        2.028,
+        0.481,
+        1.153,
+        0.425,
+        1.443,
+        0.651,
+        1.021,
+        0.389,
+        1.521,
+        0.673,
+        0.943,
+        0.492,
+        1.437,
+        0.734,
+        1.335,
+        0.379,
+        1.886,
+        0.49,
+        1.115,
+        0.407,
+        1.505,
+        0.868,
+        0.823,
+        0.346,
+        2.042,
+        0.661,
+        1.238,
+        0.549,
+        0.519,
+        0.448,
+        1.102,
+        0.582,
+        0.457,
+        0.547,
+        0.695,
+        0.529,
+        0.58,
+        0.515,
+        1.375,
+        1.022,
+        0.533,
+        0.471,
+        0.597,
+        0.564,
+        0.525,
+        0.427,
+        0.534,
+        0.514
+      ],
+      "summary": {
+        "samples": 211,
+        "p50Ms": 0.76,
+        "p95Ms": 1.88,
+        "maxMs": 4.19,
+        "overBudgetPercent": 0
+      }
+    }
+  }
+}

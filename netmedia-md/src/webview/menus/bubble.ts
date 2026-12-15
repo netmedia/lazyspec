@@ -17,23 +17,25 @@ import { CellSelection } from '@tiptap/pm/tables';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { toast } from '../toast';
 import { turnIntoItems } from './turnInto';
+import { shortcutLabel, type ShortcutChord } from '../shortcuts';
 import { bubbleMoreItems } from '../pageActions';
 
 type BubbleAction = {
   label: string | (() => SVGElement);
   title: string;
+  shortcut: ShortcutChord;
   cls: string;
   active?: (editor: Editor) => boolean;
   run: (editor: Editor) => void;
 };
 
 const BUBBLE: BubbleAction[] = [
-  { label: 'B', title: 'Bold (⌘B)', cls: 'b', active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
-  { label: 'I', title: 'Italic (⌘I)', cls: 'i', active: (e) => e.isActive('italic'), run: (e) => e.chain().focus().toggleItalic().run() },
-  { label: 'S', title: 'Strikethrough (⇧⌘S)', cls: 's', active: (e) => e.isActive('strike'), run: (e) => e.chain().focus().toggleStrike().run() },
-  { label: '<>', title: 'Code (⌘E)', cls: 'c', active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
+  { label: 'B', title: 'Bold', shortcut: 'Mod+B', cls: 'b', active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
+  { label: 'I', title: 'Italic', shortcut: 'Mod+I', cls: 'i', active: (e) => e.isActive('italic'), run: (e) => e.chain().focus().toggleItalic().run() },
+  { label: 'S', title: 'Strikethrough', shortcut: 'Mod+Shift+S', cls: 's', active: (e) => e.isActive('strike'), run: (e) => e.chain().focus().toggleStrike().run() },
+  { label: '<>', title: 'Code', shortcut: 'Mod+E', cls: 'c', active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
   {
-    label: I.link, title: 'Link (⌘K)', cls: 'l', active: (e) => e.isActive('link'),
+    label: I.link, title: 'Link', shortcut: 'Mod+K', cls: 'l', active: (e) => e.isActive('link'),
     run: (e) => {
       const cur = e.getAttributes('link').href ?? '';
       askUrl(e, 'Search files, # heading, or paste a URL', cur, (v) => {
@@ -90,8 +92,8 @@ export function bubbleExtensions(): Extension[] {
     if (typeof b.label === 'string') btn.textContent = b.label;
     else btn.append(b.label());
     btn.type = 'button';
-    btn.title = b.title;
-    btn.setAttribute('aria-label', b.title);
+    btn.title = `${b.title} (${shortcutLabel(b.shortcut)})`;
+    btn.setAttribute('aria-label', btn.title);
     btn.addEventListener('mousedown', (e) => e.preventDefault());
     root.append(btn);
     return { b, btn };

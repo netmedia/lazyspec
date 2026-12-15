@@ -5,7 +5,8 @@ import { isReadingPosition } from '../../shared/readingPosition';
 import type { ReadingPosition } from '../../protocol';
 import { paragraphFocusEnabled, setViewportParagraph, setParagraphFocus, viewportParagraph } from '../blocks/paragraphFocus';
 import { post } from '../bridge';
-import { captureReadingPosition, observeVisibleParagraphs, revealReadingPosition, visibleBlockIndex } from './anchors';
+import { captureReadingPosition, firstViewportParagraph, observeVisibleParagraphs, revealReadingPosition } from './anchors';
+import { matchesShortcut } from '../shortcuts';
 
 const VISIBLE_TOP = 56;
 const SAVE_DELAY = 220;
@@ -49,28 +50,37 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
     const rect = p.getBoundingClientRect();
     return rect.height > 0 && rect.bottom > VISIBLE_TOP && rect.top < window.innerHeight;
   };
-  const firstParagraph = () => {
-    const blocks = dom.children;
-    for (let i = visibleBlockIndex(blocks, VISIBLE_TOP); i >= 0 && i < blocks.length; i++) {
-      const block = blocks[i];
-      if (block.getBoundingClientRect().top >= window.innerHeight) break;
-      if (block instanceof HTMLElement && block.matches('p') && visible(block)) return block;
-      const nested = Array.from(block.querySelectorAll('p')).find(visible);
-      if (nested) return nested;
-    }
-    return null;
-  };
-  const observe = () => observeVisibleParagraphs(dom, VISIBLE_TOP, () => {
+  const firstParagraph = () => firstViewportParagraph(dom, VISIBLE_TOP, window.innerHeight);
+  const observe = (deferred = false) => observeVisibleParagraphs(dom, VISIBLE_TOP, () => {
     if (followViewport) refreshParagraph();
-  });
+  }, deferred);
   let observer = paragraphFocusEnabled(editor) ? observe() : undefined;
+  let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+  const stopFollowing = () => {
+    followViewport = false;
+    if (resumeTimer !== undefined) clearTimeout(resumeTimer);
+    resumeTimer = undefined;
+    observer?.disconnect();
+    observer = undefined;
+  };
   const refreshParagraph = () => {
     if (!paragraphFocusEnabled(editor) || document.hidden) return;
     followViewport = true;
+    // Brief scrolls between edits need only a viewport lookup. Rebuild the index in
+    // post-paint slices once the user stays in viewport-follow mode.
+    if (!observer && resumeTimer === undefined && typeof IntersectionObserver !== 'undefined') {
+      resumeTimer = setTimeout(() => {
+        resumeTimer = undefined;
+        if (followViewport) observer = observe(true);
+      }, SAVE_DELAY);
+    }
     frame ??= requestAnimationFrame(() => {
       frame = undefined;
       if (!followViewport || !paragraphFocusEnabled(editor) || document.hidden) return;
-      setViewportParagraph(editor, observer ? observer.first() : firstParagraph());
+      const observed = observer?.first();
+      setViewportParagraph(editor, observed === undefined ? firstParagraph() : observed);
+      // A font, image or collapsed section can shift the viewport during registration.
+      if (observed === undefined && (resumeTimer !== undefined || observer)) refreshParagraph();
     });
   };
   const syncChecklist = () => {
@@ -87,7 +97,7 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
       const next = paragraphs[i];
       const rect = next.getBoundingClientRect();
       if (!rect.height || (index < 0 && (direction === 1 ? rect.bottom <= VISIBLE_TOP : rect.top >= window.innerHeight))) continue;
-      followViewport = false;
+      stopFollowing();
       if (rect.top < VISIBLE_TOP || rect.bottom > window.innerHeight) {
         window.scrollBy({ top: rect.top - VISIBLE_TOP, behavior: 'instant' });
       }
@@ -149,9 +159,7 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
     setParagraphFocus(editor, enabled);
     if (enabled) observer = observe();
     else {
-      observer?.disconnect();
-      observer = undefined;
-      followViewport = false;
+      stopFollowing();
       setViewportParagraph(editor, null);
     }
     refreshParagraph();
@@ -166,7 +174,7 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
   window.addEventListener('resize', refreshParagraph, { signal });
   editor.on('selectionUpdate', () => {
     if (!reading && editor.isFocused && paragraphFocusEnabled(editor)) {
-      followViewport = false;
+      stopFollowing();
       setViewportParagraph(editor, undefined);
     }
   });
@@ -181,9 +189,9 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
   }, { signal });
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.isComposing || event.shiftKey || (event.target instanceof Element && event.target.closest('dialog'))) return;
-    if (event.altKey && (event.metaKey || event.ctrlKey)) {
-      if (event.code === 'KeyR') toggleMode();
-      else if (event.code !== 'KeyB' || !backToPosition()) return;
+    if (matchesShortcut(event, 'readingMode')) toggleMode();
+    else if (matchesShortcut(event, 'readingPosition')) {
+      if (!backToPosition()) return;
     } else if (reading && paragraphFocusEnabled(editor) && event.target === dom
       && !event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
       moveParagraph(event.key === 'ArrowDown' ? 1 : -1);
@@ -194,7 +202,7 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
   editor.on('destroy', () => {
     clearTimeout(timer);
     if (frame !== undefined) cancelAnimationFrame(frame);
-    observer?.disconnect();
+    stopFollowing();
     events.abort();
   });
 

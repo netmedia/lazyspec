@@ -61,6 +61,7 @@ export function attachLinkCard(editor: Editor): { close(): void; destroy(): void
   let token = 0;
 
   const close = (restoreFocus = true) => {
+    if (!hovered && !card) return;
     const focusWasInside = card?.contains(document.activeElement);
     token++;
     clearTimeout(openTimer);

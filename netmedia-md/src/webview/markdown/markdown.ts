@@ -302,12 +302,18 @@ function editedSpelling(raw: string, before: string, after: string): string {
   return parsed.length === 1 && parsed[0] === after ? candidate : after;
 }
 
+interface ComposedBody {
+  text: string;
+  starts: number[];
+  block?: { from: number; to: number; serialize(node: PMNode): string | undefined };
+}
+
 /**
  * Body text of `doc` (LF), plus the body offset where each top-level node starts. Without a map (or for blocks the
  * map doesn't cover) it is the full path: blocks joined by one blank line, `\n` at the end. Trailing empty paragraphs
  * (e.g. the one the editor keeps after a final table) never add blank lines.
  */
-export function composeBody(doc: PMNode, map?: SourceMap, cached = true): { text: string; starts: number[] } {
+export function composeBody(doc: PMNode, map?: SourceMap, cached = true, activeIndex?: number): ComposedBody {
   const { groups, blocks } = serializeGroups(doc, cached);
   if (map && !map.built) prepareSourceMap(map, () => true);
   const built = map?.built;
@@ -350,6 +356,7 @@ export function composeBody(doc: PMNode, map?: SourceMap, cached = true): { text
     if (use[j]) return src.slice(entry.from, entry.to);
     return edited[j] ? editedSpelling(src.slice(entry.from, entry.to), entry.md, blocks[it.i]) : blocks[it.i];
   });
+  const conditionalGaps = activeIndex === undefined ? undefined : new Set<number>();
   function separator(j: number): string {
     const it = items[j];
     if (original(j)) return src.slice(entries[items[j - 1].k!].to, entries[it.k!].from);
@@ -358,6 +365,7 @@ export function composeBody(doc: PMNode, map?: SourceMap, cached = true): { text
     const gap = src.slice(entries[j - 1].to, entries[j].from);
     if (gap === standard) return standard;
     // A compact gap can merge two paragraphs, turn a line into a setext heading, or continue a list.
+    conditionalGaps?.add(j);
     const parsed = normalize(content[j - 1] + gap + content[j]);
     return parsed.length === 2 && parsed[0] === blocks[items[j - 1].i] && parsed[1] === blocks[it.i] ? gap : standard;
   }
@@ -366,12 +374,14 @@ export function composeBody(doc: PMNode, map?: SourceMap, cached = true): { text
   const add = (s: string) => { out.push(s); len += s.length; };
   const starts: number[] = [];
   const startGroups = (from: number, to: number) => { for (let i = from; i < to; i++) groups[i].forEach(() => starts.push(len)); };
+  let activeItem: number | undefined;
   let next = 0; // next group whose starts are not recorded yet
   items.forEach((it, j) => {
     const e = use[j] ? entries[it.k!] : undefined;
     if (j === 0) add(e && it.k === 0 && it.empties === e.empties ? src.slice(0, e.from) : leadOf(src) + '\n\n'.repeat(it.empties));
     else add(separator(j));
     startGroups(next, it.i + 1);
+    if (activeIndex === starts.length - 1 && groups[it.i].length === 1) activeItem = j;
     next = it.i + 1;
     add(content[j]);
   });
@@ -380,5 +390,25 @@ export function composeBody(doc: PMNode, map?: SourceMap, cached = true): { text
   else if ((use[last] && built!.complete && items[last].k === entries.length - 1) || edited[last]) add(src.slice(entries[entries.length - 1].to));
   else add('\n');
   startGroups(next, groups.length);
-  return { text: out.join(''), starts };
+  const result: ComposedBody = { text: out.join(''), starts };
+  if (activeIndex === undefined || activeItem === undefined) return result;
+  const j = activeItem;
+  const originalNode = doc.child(activeIndex);
+  // Further typing in the same changed textblock leaves every other group's source match and gap intact.
+  // Empty blocks, a recovered source match (undo) or a gap whose spelling depends on its neighbours need a full pass.
+  if (!originalNode.isTextblock || items[j].k !== undefined || conditionalGaps?.has(j) || conditionalGaps?.has(j + 1)) return result;
+  const previous = items[j - 1]?.k;
+  const adjacent = previous === undefined ? undefined : entries[previous + 1];
+  const entry = entries[j];
+  const raw = edited[j] ? src.slice(entry.from, entry.to) : undefined;
+  result.block = {
+    from: starts[activeIndex], to: starts[activeIndex] + content[j].length,
+    serialize(node) {
+      if (!originalNode.sameMarkup(node) || built?.byFirst.has(node)) return undefined;
+      const md = serializeGroup([node], true);
+      if (!md || md === entry?.md || md === adjacent?.md) return undefined;
+      return raw === undefined ? md : editedSpelling(raw, entry.md, md);
+    },
+  };
+  return result;
 }

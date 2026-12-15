@@ -42,7 +42,12 @@ export const FootnoteHover = Extension.create({
   addProseMirrorPlugins() {
     let pop: HTMLElement | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const hide = () => { clearTimeout(timer); timer = undefined; pop?.remove(); pop = undefined; };
+    const hide = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      pop?.remove();
+      pop = undefined;
+    };
     const show = (view: EditorView, id: string, rect: DOMRect) => {
       hide();
       const text = footnoteText(view.state.doc, id);

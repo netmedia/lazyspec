@@ -4,8 +4,9 @@ import * as vscode from 'vscode';
 import { MAX_BYTES, type ChangesReview, type ChangesSource, type ChangesSourceOption, type HostMessage, VIEW_TYPE, type LineAuthor, type ReviewAction, type WebviewMessage } from '../protocol';
 import { ghostSourceHash } from '../shared/ghostSource';
 import { acceptedText, isChangesReview, lf, rejectedEdits, reviewRanges } from '../webview/changes/reviewText';
-import { assertNoConflicts, blame, currentBlame, commits, discoverGitRepository, gitApi, gitFile, readChangesBase, readHistoricalBase, readReviewIndex, readSavedText, stageReview, validCommit, watchGitApi, watchGitRepository, type GitApi } from './changesGit';
-import { blameSetting, config, enabled, registerChangesUi, sourceSetting, updateChangesStatus } from './changesStatus';
+import { assertNoConflicts, blame, currentBlame, commits, discoverGitRepository, gitApi, gitFile, readChangesBase, readHistoricalBase, readReviewIndex, readSavedText, stageReview, unreadableChangesBase, validCommit, watchGitApi, watchGitRepository, type GitApi } from './changesGit';
+import { branchOption, branchRefs, branchSnapshot, isSourcePick, listBranches, rememberBranch } from './changesBranch';
+import { blameSetting, config, enabled, registerChangesUi, sourceSetting, toggleChanges, updateChangesStatus } from './changesStatus';
 import { gitComparisonBase, openRenderedDiff, switchToRenderedComparison } from './compare';
 import { entriesFor } from './provider';
 
@@ -41,7 +42,9 @@ export async function openTrackedDocument(uri: vscode.Uri, original: vscode.Uri,
 
 const active = () => [...panels.values()].find(c => c.panel.active);
 const updateStatus = () => updateChangesStatus(active());
-export function registerChanges(): vscode.Disposable {
+let branchState: vscode.Memento | undefined;
+export function registerChanges(state: vscode.Memento): vscode.Disposable {
+  branchState = state;
   return vscode.Disposable.from(
     registerChangesUi(active, () => panels.values()),
     vscode.workspace.registerTextDocumentContentProvider('md-saved', {
@@ -62,7 +65,11 @@ export function changesFor(document: vscode.TextDocument, panel: vscode.WebviewP
     c = new Changes(document, panel, post);
     panels.set(panel, c);
     // This review channel validates its own range-bearing payload before dispatch.
-    panel.webview.onDidReceiveMessage((input: unknown) => { if (isChangesReview(input)) void c?.handle(input); });
+    panel.webview.onDidReceiveMessage((input: unknown) => {
+      if (isChangesReview(input) || isSourcePick(input)) void c?.handle(input);
+      else if (input && typeof input === 'object' && 'type' in input && input.type === 'changesToggle')
+        void c?.handle({ type: 'changesToggle' });
+    });
     panel.onDidDispose(() => { c?.dispose(); panels.delete(panel); updateStatus(); });
     panel.onDidChangeViewState(() => { updateStatus(); c?.visibilityChanged(); });
   }
@@ -80,6 +87,7 @@ export class Changes {
   private switching = false;
   private source?: ChangesSource;
   private commit?: string;
+  private branchBase?: string;
   private timer?: ReturnType<typeof setTimeout>;
   private revision = 0;
   private nextBaseId = 0;
@@ -90,7 +98,8 @@ export class Changes {
   private repoRoot?: string;
   private repoWatch?: vscode.Disposable;
   private apiWatch?: vscode.Disposable;
-  constructor(readonly document: vscode.TextDocument, readonly panel: vscode.WebviewPanel, private readonly post: (m: HostMessage) => void) {}
+  constructor(readonly document: vscode.TextDocument, readonly panel: vscode.WebviewPanel, private readonly post: (m: HostMessage) => void, private readonly state = branchState) {}
+  private disposed = false;
   private get watching() { return this.enabled || this.blameEnabled; }
   showGitChanges(source: GitBase, commit?: string) {
     this.forceEnabled = true;
@@ -116,12 +125,12 @@ export class Changes {
     this.blameEnabled = config(this.document).get(blameSetting, true);
     if (!this.blameEnabled) this.post({ type: 'blame', source: '', lines: [] });
     if (!this.enabled) { this.base = undefined; this.count = undefined; this.cachedBases.clear(); }
-    if (this.watching) void this.refresh();
-    else this.dispose();
+    void this.refresh();
     updateStatus();
   }
 
   dispose() {
+    this.disposed = true;
     clearTimeout(this.timer);
     clearTimeout(this.editTimer);
     this.blameCache = undefined;
@@ -140,7 +149,7 @@ export class Changes {
     this.base = undefined;
     this.source = undefined;
     this.commit = undefined;
-    if (this.enabled) void this.refresh();
+    void this.refresh();
   }
 
   retryDiscovery() {
@@ -159,7 +168,7 @@ export class Changes {
     else if (this.blameEnabled) this.schedule(0);
   }
   schedule(ms: number) {
-    if (!this.watching) return;
+    if (this.disposed) return;
     clearTimeout(this.timer);
     clearTimeout(this.editTimer);
     this.revision++;
@@ -198,22 +207,22 @@ export class Changes {
   }
 
   async refresh(blameOnly = false) {
-    if (!this.watching || (blameOnly && !this.panel.visible)) return;
+    if (this.disposed || (blameOnly && !this.panel.visible)) return;
     clearTimeout(this.timer);
     clearTimeout(this.editTimer);
     const revision = ++this.revision;
     const api = await gitApi(this.document.uri);
-    if (revision !== this.revision || !this.watching) return;
+    if (revision !== this.revision) return;
     let file = this.watch(api);
     // Subscribe before checking state so a completed initial scan cannot be missed.
     if (api?.state === 'uninitialized') return;
     if (api && !file && !this.discoveryAttempted) {
       this.discoveryAttempted = true;
       await discoverGitRepository(api, this.document.uri);
-      if (revision !== this.revision || !this.watching) return;
+      if (revision !== this.revision) return;
       file = this.watch(api);
     }
-    const text = this.document.getText();
+    const text = this.watching ? this.document.getText() : '';
     const version = this.document.version;
     const current = () => revision === this.revision && version === this.document.version && this.watching;
     const getAuthors = () => this.lineAuthors(file, text);
@@ -223,21 +232,42 @@ export class Changes {
         this.post({ type: 'blame', source: lines?.length ? text : '', lines: lines ?? [] });
       return lines;
     }) : undefined;
-    if (blameOnly || !this.enabled) { await added; return; }
+    if (blameOnly) { await added; return; }
     const head = file?.repo.state.HEAD?.commit;
     const sources: ChangesSourceOption[] = [{ source: 'save', label: 'Last save', detail: 'Unsaved changes since the last save' }];
     if (file) sources.push(
       { source: 'staged', label: 'Staged', detail: 'Changes since the staged version' },
       { source: 'head', label: head ? 'HEAD · ' + head.slice(0, 7) : 'HEAD', detail: 'Everything since the last commit' },
+    );
+    const branches = file && await branchRefs(file).catch(() => null);
+    const branch = file && branches ? await branchOption(file, this.state, branches) : undefined;
+    if (revision !== this.revision) return;
+    let source = this.source ?? config(this.document).get<ChangesSource>(sourceSetting, 'staged');
+    if (branch) sources.push(branch);
+    if (source === 'branch' && branches === null) {
+      sources.push(this.base?.sources.find(s => s.source === 'branch' && s.target) ??
+        { source: 'branch', label: 'Branch', detail: 'Could not read the comparison branch' });
+    } else if (!file || (source === 'branch' && !branch) || (source === 'commit' && !this.commit)) source = 'save';
+    if (file) sources.push(
+      { source: 'branch', label: 'Branch…', detail: 'Choose a local or remote branch' },
       { source: 'commit', label: this.commit ? this.commit.slice(0, 7) : 'Earlier commit…', detail: 'Changes since an earlier commit', commit: this.commit },
     );
-    let source = this.source ?? config(this.document).get<ChangesSource>(sourceSetting, 'staged');
-    if (!file || !sources.some(s => s.source === source) || (source === 'commit' && !this.commit)) source = 'save';
-    const option = sources.find(s => s.source === source)!;
-    const ref = source === 'staged' ? '' : source === 'commit' ? this.commit! : head ?? 'HEAD';
-    const cacheKey = source === 'head' || source === 'commit' ? JSON.stringify([file?.repo.rootUri.toString(), ref, head]) : undefined;
+    const option = sources.find(s => s.source === source) ?? sources[0];
+    source = option.source;
+    if (!this.enabled) {
+      this.post({ type: 'changesBase', source, label: option.label, text: null, sources });
+      await added;
+      return;
+    }
+    const snapshot = file && branches && source === 'branch' && option.target
+      ? await branchSnapshot(file, option.target, branches).catch(() => null) : undefined;
+    if (revision !== this.revision) return;
+    const branchBase = snapshot?.base;
+    const ref = source === 'branch' ? branchBase ?? '' : source === 'staged' ? '' : source === 'commit' ? this.commit! : head ?? 'HEAD';
+    const cacheKey = source === 'branch' || source === 'head' || source === 'commit' ? JSON.stringify([file?.repo.rootUri.toString(), ref, snapshot?.head ?? head]) : undefined;
     const cached = cacheKey ? this.cachedBases.get(cacheKey) : undefined;
-    const content = await readChangesBase(file, this.document.uri, { source, ref, cached, gitAvailable: !!api });
+    const content = source === 'branch' && (branches === null || snapshot === null) ? unreadableChangesBase()
+      : await readChangesBase(file, this.document.uri, { source, ref, cached, headRef: snapshot?.head, gitAvailable: !!api });
     const message: Base = { type: 'changesBase', source, label: option.label, sources, ...content };
     if (file?.repo.state.mergeChanges?.length) message.blocked = 'Resolve the Git merge conflicts before reviewing changes.';
     if (revision !== this.revision || !this.enabled) return;
@@ -251,16 +281,17 @@ export class Changes {
     if (message.blocked && this.base?.blocked !== message.blocked)
       void vscode.window.showInformationMessage(message.blocked);
     const sameBase = this.base && this.base.source === source && this.base.label === message.label &&
-      this.base.text === message.text && this.base.blocked === message.blocked &&
+      this.base.head === message.head && this.branchBase === branchBase && this.base.text === message.text && this.base.blocked === message.blocked &&
       this.base.unavailable?.label === message.unavailable?.label;
     message.baseId = sameBase ? this.base!.baseId : ++this.nextBaseId;
+    this.branchBase = branchBase;
     this.base = message;
     this.post(message);
     updateStatus();
     if (file && message.text !== null && current()) {
       const lines = await (added ?? getAuthors());
       if (!lines || !current()) return;
-      const authors = await blame(file, lines, message.text, source === 'head' || source === 'commit' ? ref : undefined,
+      const authors = await blame(file, lines, message.text, source === 'branch' || source === 'head' || source === 'commit' ? ref : undefined,
         () => this.enabled && revision === this.revision && version === this.document.version);
       if (authors && revision === this.revision && version === this.document.version && this.enabled) {
         this.base = { ...message, authors };
@@ -295,20 +326,20 @@ export class Changes {
       const { document } = this;
       const version = document.version;
       const current = () => this.enabled && this.panel.active && this.base?.baseId === request.baseId && document.version === version;
-      const source = document.getText(), text = lf(source), before = lf(base.text);
+      const source = document.getText(), text = lf(source), before = lf(base.source === 'branch' ? base.head ?? '' : base.text);
       if (ghostSourceHash(text) !== request.sourceHash) throw new Error(stale);
       const ranges = reviewRanges(request.ranges, before, text);
       const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
       const file = gitFile(await gitApi(document.uri), document.uri);
       if (!file && base.source !== 'save') throw new Error('Review requires an available Git repository.');
-      if (file && base.source === 'head') {
+      if (file && (base.source === 'head' || base.source === 'branch')) {
         const head = await readHistoricalBase(file, document.uri, 'HEAD');
         if (head === undefined || lf(head) !== before) throw new Error(stale);
       }
       if (request.action === 'accept') {
         if (!file || base.source === 'save') throw new Error('Accept requires a Git comparison base.');
         await stageReview(file, before, acceptedText(before, text, ranges), current, eol, base.source === 'staged', document.encoding === 'utf8bom');
-        if (this.base?.baseId === request.baseId) { this.source = 'staged'; this.commit = undefined; }
+        if (this.base?.baseId === request.baseId) { this.source = base.source === 'branch' ? 'branch' : 'staged'; this.commit = undefined; }
       } else {
         if (base.source === 'staged' && file) {
           const index = await readReviewIndex(file);
@@ -349,21 +380,31 @@ export class Changes {
     const choice = await vscode.window.showQuickPick(this.base.sources.map(s => ({
       ...s, label: s.source === 'commit' ? 'Earlier commit…' : s.label,
     })), { placeHolder: 'Show changes since…' });
-    if (choice) await this.select(choice.source);
+    if (choice) await this.select(choice.source, undefined, choice.target);
   }
 
   private async pickCommit() {
-    if (!this.enabled) return;
     const file = gitFile(await gitApi(this.document.uri), this.document.uri);
     if (!file) return;
     try {
       const choice = await vscode.window.showQuickPick(await commits(file), { placeHolder: 'Choose an earlier commit' });
-      if (choice && this.enabled) await this.select('commit', choice.commit);
+      if (choice && !this.disposed) await this.select('commit', choice.commit);
     } catch { void vscode.window.showInformationMessage('Could not read Git history.'); }
   }
 
-  private async select(source: ChangesSource, commit?: string) {
-    if (!this.enabled) return;
+  private async select(source: ChangesSource, commit?: string, target?: string) {
+    if (this.disposed) return;
+    if (source === 'branch') {
+      const file = gitFile(await gitApi(this.document.uri), this.document.uri);
+      if (!file) return;
+      try {
+        if (!target) {
+          target = await vscode.window.showQuickPick(await listBranches(file), { placeHolder: 'Choose a comparison branch' });
+          if (!target || this.disposed) return;
+        }
+        if (!await rememberBranch(file, this.state, target)) return;
+      } catch { void vscode.window.showInformationMessage('Could not remember the selected branch.'); return; }
+    }
     if (source === 'commit' && !commit) return this.pickCommit();
     if (source === 'commit' && !validCommit(commit!)) return;
     this.base = undefined;
@@ -385,7 +426,7 @@ export class Changes {
     const source = this.base.source;
     if (source !== 'save' && !gitFile(api, uri)) return;
     const original = source === 'save' ? uri.with({ scheme: 'md-saved', query: String(++snapshotId) })
-      : api!.toGitUri(uri, source === 'staged' ? '' : source === 'commit' ? this.base.sources.find(s => s.source === 'commit')!.commit! : 'HEAD');
+      : api!.toGitUri(uri, source === 'branch' ? this.branchBase! : source === 'staged' ? '' : source === 'commit' ? this.base.sources.find(s => s.source === 'commit')!.commit! : 'HEAD');
     if (source === 'save') savedSnapshots.set(original.toString(), this.base.text);
     const label = this.base.label + ' ↔ ' + vscode.workspace.asRelativePath(uri);
     try {
@@ -395,6 +436,8 @@ export class Changes {
     } finally { savedSnapshots.delete(original.toString()); }
   }
   async handle(m: WebviewMessage) {
+    if (m.type === 'changesToggle' && this.panel.active) return toggleChanges(this);
+    if (isSourcePick(m) && this.panel.active) return this.select(m.source, m.commit, m.target);
     if (isChangesReview(m)) return this.review(m);
     if (m.type === 'changesStatus') {
       if (m.current <= m.total && (m.total === 0 || (this.enabled && this.base?.text != null))) {

@@ -6,6 +6,7 @@ import { locateSuggestion } from './bookmarksSuggestionRange';
 import { annotationAt, indexBlocks, relocateAnnotation } from '../webview/bookmarks/anchors';
 import { docFromJSON, parse, prepareSourceMap, sourceMap, splitFrontmatter } from '../webview/markdown/markdown';
 import { sourceMapping } from '../webview/markdown/sourceMapping';
+export { sameAnchor } from '../webview/bookmarks/anchors';
 
 async function finish<T>(work: Generator<void, T>): Promise<T> {
   let deadline = performance.now() + 4;
@@ -44,6 +45,7 @@ export async function annotationProjection(source: string) {
   const doc = docFromJSON(parse(normalized));
   const map = sourceMap(normalized, doc);
   const index = await finish(indexBlocks(doc));
+  const relocate = (anchor: BookmarkAnchor) => finish(relocateAnnotation(anchor, index));
   const lineStarts = [0];
   const lf = (frontmatter + body).replace(/\r\n?/g, '\n');
   for (let at = lf.indexOf('\n'); at >= 0; at = lf.indexOf('\n', at + 1)) lineStarts.push(at + 1);
@@ -64,6 +66,7 @@ export async function annotationProjection(source: string) {
   }
 
   return {
+    relocate,
     importMark(id: string, mark: TodoMark): BookmarkAnchor {
       const anchor = todoAnchor(id, mark);
       const hint = mark.line === undefined ? undefined : lineStarts[mark.line - 1];
@@ -81,8 +84,7 @@ export async function annotationProjection(source: string) {
     },
     async attached(anchor: BookmarkAnchor): Promise<boolean> {
       if (anchor.suggestion) return !!locateSuggestion(source, anchor.suggestion);
-      if (anchor.detached) return false;
-      return !!await finish(relocateAnnotation(anchor, index));
+      return !!await relocate(anchor);
     },
   };
 }

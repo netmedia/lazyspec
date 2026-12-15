@@ -1,7 +1,7 @@
 // Document sync with the host: apply `update`s (applyMarkdown), debounce and flush edits (incremental, minimal-diff
 // serialize against the loaded source, post `edit`), scroll → source line mapping, link clicks, the source shortcut,
 // and image paste / drop / upload.
-import type { Editor } from '@tiptap/core';
+import type { Editor, EditorEvents } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Slice } from '@tiptap/pm/model';
 import { isReadingPosition } from '../shared/readingPosition';
@@ -9,6 +9,7 @@ import { DEBOUNCE_MS, MAX_BYTES } from '../protocol';
 import { canCheckpoint, checkpoint, loadCheckpoint, onHostMessage, post } from './bridge';
 import { composeBody, detectEol, parse, prepareSourceMap, sourceMap, splitFrontmatter, withEol } from './markdown/markdown';
 import type { SourceMap } from './markdown/markdown';
+import { DraftBody } from './markdown/draftBody';
 import { setImageBase } from './markdown/nodes/images';
 import { applyPaneLayout, applySettings } from './settings';
 import { runPageAction } from './pageActions';
@@ -21,6 +22,7 @@ import { conflictCard } from './merge/card';
 import { preserveMergeSelection } from './merge/selection';
 import { navigateChanges } from './changes/types';
 import { mountExternalFlash } from './external/flash';
+import { matchesShortcut } from './shortcuts';
 export { setChangesNavigator } from './changes/types';
 
 let editor: Editor;
@@ -28,6 +30,7 @@ let showProps: (frontmatter: string) => void;
 let frontmatter = '';
 let loadedBody = ''; // original line endings, including mixed-EOL files
 let source: SourceMap | undefined; // the body the editor was loaded from: untouched blocks keep its bytes
+let draftBody: DraftBody | undefined;
 let eol: '\n' | '\r\n' = '\n';
 let lastSent: string | undefined;
 let baseVersion = 0; // version of the last host `update` this view applied
@@ -80,9 +83,7 @@ let blockLines: number[] | undefined; // cached start line of every top-level bl
 /** Full document text as the host should see it: only changed top-level blocks are re-serialized. */
 function currentMarkdown(): string {
   if (source?.doc === editor.state.doc) return frontmatter + loadedBody;
-  const body = composeBody(editor.state.doc, source);
-  blockLines ??= indexLines(body);
-  return frontmatter + withEol(body.text, eol);
+  return frontmatter + (draftBody?.read(editor.state.doc) ?? withEol(composeBody(editor.state.doc, source).text, eol));
 }
 
 /** Current source with visual block starts. Reviewing an unchanged page never posts an edit. */
@@ -131,6 +132,7 @@ function applyMarkdown(md: string) {
   loadedBody = parts.body;
   source = sourceMap(body, editor.state.doc); // after setContent's appended transactions (e.g. the trailing paragraph)
   blockLines = undefined;
+  draftBody = new DraftBody(source, eol);
   prepareScrollIndex(source);
   const max = editor.state.doc.content.size;
   try {
@@ -141,8 +143,9 @@ function applyMarkdown(md: string) {
 }
 
 /** Editor `onUpdate`: a user change; schedule the debounced flush. */
-export function onEditorUpdate() {
+export function onEditorUpdate({ editor: updated, transaction }: EditorEvents['update']) {
   if (applying) return;
+  draftBody?.update(transaction, updated.state.doc);
   blockLines = undefined;
   clearTimeout(timer);
   timer = setTimeout(flush, DEBOUNCE_MS);
@@ -225,7 +228,7 @@ let lastSourceReveal: number | undefined;
 
 function reportScroll() {
   scrollTimer = undefined;
-  // An edit's pending serialization also rebuilds the line index.
+  // Coalesce source-line lookup while the user is still editing.
   if (!blockLines && timer !== undefined) {
     scrollTimer = setTimeout(reportScroll, 120);
     return;
@@ -346,16 +349,14 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
   page.addEventListener('keydown', (e) => { if (e.defaultPrevented) e.stopPropagation(); });
 
   document.addEventListener('keydown', (e) => {
-    if (!e.defaultPrevented && !e.isComposing && e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'F5' &&
-        navigateChanges(e.shiftKey ? -1 : 1)) {
+    const changeDirection = matchesShortcut(e, 'nextChange') ? 1 : matchesShortcut(e, 'previousChange') ? -1 : 0;
+    if (changeDirection && navigateChanges(changeDirection)) {
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    if (e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.shiftKey) return;
-    const save = !e.altKey && e.code === 'KeyS';
-    const source = e.altKey && e.code === 'KeyM';
-    if (!save && !source) return;
+    const source = matchesShortcut(e, 'showSource');
+    if (!source && !matchesShortcut(e, 'save')) return;
     e.preventDefault();
     e.stopPropagation();
     commitProperties();

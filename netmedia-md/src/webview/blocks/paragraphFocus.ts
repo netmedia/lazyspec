@@ -1,5 +1,6 @@
 // Paint viewport or caret focus on the rendered paragraph without an editor transaction on scroll.
 import { Extension, type Editor } from '@tiptap/core';
+import { registerTocLabel } from '../outline/deferredToc';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
 
@@ -61,7 +62,8 @@ export const ParagraphFocus = Extension.create({
     return [new Plugin({
       props: {
         nodeViews: {
-          paragraph(node, view) {
+          paragraph(node, view, pos) {
+            registerTocLabel(node, view, pos);
             const rendered = DOMSerializer.renderSpec(view.dom.ownerDocument, node.type.spec.toDOM!(node));
             const { dom } = rendered;
             state.nodes.add(dom);

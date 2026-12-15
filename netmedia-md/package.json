@@ -2,7 +2,7 @@
   "name": "md",
   "displayName": "netmedia.md",
   "description": "Edit Markdown as a document, build Mermaid flowcharts visually, and compare revisions in VS Code.",
-  "version": "1.5.45",
+  "version": "1.5.55",
   "icon": "icon.png",
   "publisher": "netmedia",
   "private": true,
@@ -53,7 +53,7 @@
     "viewsWelcome": [
       {
         "view": "mdEditor.annotations",
-        "contents": "In Visual Markdown, press ⌥⌘K (Ctrl+Alt+K) to toggle a bookmark, ⇧⌥⌘K (Ctrl+Shift+Alt+K) to add an annotation, or ⌘. (Ctrl+.) to open annotation actions."
+        "contents": "In Visual Markdown, press ⌥⌘K (Ctrl+Alt+K) to toggle a bookmark, ⌥⇧⌘K (Ctrl+Shift+Alt+K) to add an annotation, or ⌘. (Ctrl+.) to open annotation actions."
       }
     ],
     "customEditors": [
@@ -130,6 +130,12 @@
       {
         "command": "mdEditor.addAnnotation",
         "title": "Add Annotation…",
+        "category": "netmedia.md",
+        "enablement": "activeCustomEditorId == mdEditor.word"
+      },
+      {
+        "command": "mdEditor.addComment",
+        "title": "Add Comment",
         "category": "netmedia.md",
         "enablement": "activeCustomEditorId == mdEditor.word"
       },
@@ -234,6 +240,16 @@
         "title": "Remove Annotation",
         "category": "netmedia.md",
         "icon": "$(trash)"
+      },
+      {
+        "command": "mdEditor.annotations.removeLost",
+        "title": "Remove Lost Annotations…",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.annotations.removeLostInFile",
+        "title": "Remove Lost Annotations in File…",
+        "category": "netmedia.md"
       },
       {
         "command": "mdEditor.annotations.reattach",
@@ -520,9 +536,19 @@
           "command": "mdEditor.annotations.refresh",
           "when": "view == mdEditor.annotations",
           "group": "navigation@4"
+        },
+        {
+          "command": "mdEditor.annotations.removeLost",
+          "when": "view == mdEditor.annotations",
+          "group": "cleanup"
         }
       ],
       "view/item/context": [
+        {
+          "command": "mdEditor.annotations.removeLostInFile",
+          "when": "view == mdEditor.annotations && viewItem == annotationFile",
+          "group": "cleanup"
+        },
         {
           "command": "mdEditor.annotations.open",
           "when": "view == mdEditor.annotations && viewItem =~ /^annotation(?:[.](?:open|resolved))?$/",
@@ -735,6 +761,10 @@
       ],
       "commandPalette": [
         {
+          "command": "mdEditor.annotations.removeLostInFile",
+          "when": "false"
+        },
+        {
           "command": "mdEditor.annotations.groupByFile",
           "when": "false"
         },
@@ -780,6 +810,10 @@
         },
         {
           "command": "mdEditor.toggleBookmark",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.addComment",
           "when": "activeCustomEditorId == mdEditor.word"
         },
         {
@@ -886,6 +920,12 @@
         "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
       },
       {
+        "command": "mdEditor.addComment",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
+      },
+      {
         "command": "mdEditor.nextBookmark",
         "key": "ctrl+alt+l",
         "mac": "cmd+alt+l",
@@ -900,6 +940,7 @@
       {
         "command": "mdEditor.copyClaudeReference",
         "key": "alt+k",
+        "mac": "ctrl+cmd+k",
         "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
       },
       {
@@ -914,15 +955,15 @@
       },
       {
         "command": "mdEditor.showSource",
-        "key": "ctrl+alt+m",
-        "mac": "cmd+alt+m",
-        "when": "activeCustomEditorId == mdEditor.word"
+        "key": "ctrl+shift+f8",
+        "mac": "cmd+shift+f8",
+        "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
       },
       {
         "command": "mdEditor.toggleView",
-        "key": "ctrl+alt+m",
-        "mac": "cmd+alt+m",
-        "when": "editorLangId == markdown && !activeCustomEditorId"
+        "key": "ctrl+shift+f8",
+        "mac": "cmd+shift+f8",
+        "when": "editorTextFocus && editorLangId == markdown && !activeCustomEditorId"
       },
       {
         "command": "mdEditor.copyRichText",
@@ -1064,11 +1105,11 @@
             "Editor font"
           ],
           "enumDescriptions": [
-            "Default. Braille Institute font: every look-alike letter is distinct (I l 1, O 0).",
+            "Default on macOS. Braille Institute font: every look-alike letter is distinct (I l 1, O 0).",
             "Designed to reduce visual stress; wide letterforms, helpful with dyslexia.",
             "Clear screen sans with a tall x-height; familiar from developer tools.",
             "SIL literacy font: simple, unambiguous letter shapes.",
-            "The operating system's UI font.",
+            "The operating system's UI font. Default on Windows (Segoe UI), where it renders sharper.",
             "Your editor.fontFamily (monospace)."
           ],
           "markdownDescription": "Reading font for the netmedia.md editor. All are bundled; nothing is downloaded.",
@@ -1349,6 +1390,7 @@
     "@tiptap/extension-code-block-lowlight": "3.35.0",
     "@tiptap/extension-image": "3.35.0",
     "@tiptap/extension-list": "3.35.0",
+    "@tiptap/extension-strike": "3.35.0",
     "@tiptap/extension-table": "3.35.0",
     "@tiptap/extensions": "3.35.0",
     "@tiptap/markdown": "3.35.0",

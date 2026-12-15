@@ -7,10 +7,11 @@ import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/stat
 import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { CellSelection } from '@tiptap/pm/tables';
-import type { Block, Kind } from './blocks';
-import { blockAt, deleteBlocks, duplicateBlock, isItem, isList, moveBlock, turnInto } from './blocks';
+import type { Block } from './blocks';
+import { blockAt, deleteBlocks, duplicateBlock, isItem, isList, moveBlock, turnInto, TURN_INTO } from './blocks';
 import { slashKey } from '../menus/slash';
 import { findTable } from '../tables/ops';
+import { keymapShortcut } from '../shortcuts';
 
 /** Blocks you can't type into or merge with: Backspace selects them first. */
 function isComplex(n: PMNode): boolean {
@@ -54,8 +55,6 @@ function neighbor(doc: PMNode, b: Block, dir: -1 | 1): Block | null {
   }
   return { pos, node };
 }
-
-const kindKeys: [string, Kind][] = [['Mod-Alt-0', 'text'], ['Mod-Alt-1', 'h1'], ['Mod-Alt-2', 'h2'], ['Mod-Alt-3', 'h3'], ['Mod-Shift-7', 'ordered'], ['Mod-Shift-8', 'bullet'], ['Mod-Shift-9', 'task']];
 
 export const BlockKeys = Extension.create({
   name: 'blockKeys',
@@ -185,14 +184,16 @@ export const BlockKeys = Extension.create({
       ArrowDown: arrow(1),
       'Shift-ArrowUp': extend(-1),
       'Shift-ArrowDown': extend(1),
-      'Mod-d': () => duplicateBlock(e),
-      'Alt-Shift-ArrowUp': () => moveBlock(e, -1),
-      'Alt-Shift-ArrowDown': () => moveBlock(e, 1),
+      [keymapShortcut('Mod+D')]: () => duplicateBlock(e),
+      [keymapShortcut('moveBlockUp')]: () => moveBlock(e, -1),
+      [keymapShortcut('moveBlockDown')]: () => moveBlock(e, 1),
       // When indentation cannot change, let Tab continue to the next control.
       Tab: () => !slashOpen() && !findTable(e.state) && (e.commands.sinkListItem('listItem') || e.commands.sinkListItem('taskItem')),
       'Shift-Tab': () => !findTable(e.state) && (e.commands.liftListItem('listItem') || e.commands.liftListItem('taskItem')),
     };
-    for (const [k, kind] of kindKeys) keys[k] = () => turnInto(e, kind, true);
+    for (const { kind, shortcut } of TURN_INTO) {
+      if (shortcut) keys[keymapShortcut(shortcut)] = () => turnInto(e, kind, true);
+    }
     return keys;
   },
 

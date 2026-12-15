@@ -2,7 +2,7 @@
 import type { Uri } from 'vscode';
 import type { BookmarkAnchor } from '../protocol';
 
-export interface AnnotationFile { uri: Uri; anchors: readonly BookmarkAnchor[] }
+export interface AnnotationFile { uri: Uri; anchors: readonly BookmarkAnchor[]; sourceStatus?: 'file missing' | 'file unavailable' }
 export const ANNOTATION_LINK_ROUTE = '/annotation';
 export const annotationQuote = (anchor: BookmarkAnchor): string =>
   anchor.suggestion?.original ?? [anchor.quote?.exact, anchor.endQuote?.exact].filter(Boolean).join(' … ');
@@ -16,10 +16,10 @@ function literal(text: string) {
 }
 
 export function annotationSearchItems(files: readonly AnnotationFile[], labelFor: (uri: Uri) => string) {
-  return files.flatMap(({ uri, anchors }) => anchors.map(anchor => ({
+  return files.flatMap(({ uri, anchors, sourceStatus }) => anchors.map(anchor => ({
     uri, id: anchor.id, label: anchor.name || singleLine(anchor.note ?? '') || singleLine(annotationQuote(anchor)) || anchor.preview || 'Untitled annotation',
-    description: [labelFor(uri), anchor.type ?? 'bookmark', anchor.status ?? 'open'].join(' · '),
-    detail: [anchor.name, anchor.note, annotationQuote(anchor)].filter(Boolean).map(value => singleLine(value ?? '')).join(' · '),
+    description: [labelFor(uri), anchor.type ?? 'bookmark', anchor.status ?? 'open', sourceStatus].filter(Boolean).join(' · '),
+    detail: [anchor.name, anchor.note, annotationQuote(anchor) || anchor.preview].filter(Boolean).map(value => singleLine(value ?? '')).join(' · '),
   }))).sort((a, b) => a.description.localeCompare(b.description) || a.label.localeCompare(b.label));
 }
 
@@ -28,15 +28,15 @@ export async function renderAnnotationReport(files: readonly AnnotationFile[], l
   const sections = ['# Annotation Report'];
   for (const file of [...files].sort((a, b) => labelFor(a.uri).localeCompare(labelFor(b.uri)))) {
     if (!file.anchors.length) continue;
-    const attached = await states(file);
-    sections.push('## ' + plain(labelFor(file.uri)));
+    const attached = file.sourceStatus ? [] : await states(file);
+    sections.push('## ' + plain(labelFor(file.uri)) + (file.sourceStatus ? ' · ' + file.sourceStatus : ''));
     const anchors = file.anchors.map((anchor, index) => ({ anchor, attached: attached[index] }))
       .sort((a, b) => a.anchor.index - b.anchor.index || a.anchor.offset - b.anchor.offset || a.anchor.id.localeCompare(b.anchor.id));
     for (const { anchor, attached } of anchors) {
       const type = anchor.type ?? 'bookmark';
       sections.push('### ' + plain(anchor.name || anchor.preview || type),
-        '**Type** ' + type + ' · **Status** ' + (anchor.status ?? 'open') + ' · **Anchor** ' + (attached ? 'attached' : 'detached'),
-        '[Jump to annotation](<' + linkFor(file.uri, anchor.id) + '>)');
+        '**Type** ' + type + ' · **Status** ' + (anchor.status ?? 'open') + ' · **Anchor** ' + (file.sourceStatus ?? (attached ? 'attached' : 'detached')));
+      if (!file.sourceStatus) sections.push('[Jump to annotation](<' + linkFor(file.uri, anchor.id) + '>)');
       if (anchor.lineHint !== undefined) sections.push('**Imported line hint** ' + anchor.lineHint);
       const quote = annotationQuote(anchor) || anchor.preview;
       sections.push('**Note**\n\n' + (anchor.note ? literal(anchor.note) : '—'),

@@ -1,0 +1,92 @@
+[
+  {
+    "mode": "static",
+    "i": 0,
+    "open": 198,
+    "pointerDownToFocusMs": 6.699999999254942,
+    "focusToKeyMs": 10.400000002235174,
+    "keyToNextRafMs": 32.80000000074506,
+    "pointerDownToFirstKeyRafMs": 49.900000002235174
+  },
+  {
+    "mode": "gated",
+    "i": 0,
+    "open": 205.90000000223517,
+    "pointerDownToFocusMs": 7.100000001490116,
+    "focusToKeyMs": 73.60000000149012,
+    "keyToNextRafMs": 14.699999999254942,
+    "pointerDownToFirstKeyRafMs": 95.40000000223517
+  },
+  {
+    "mode": "gated",
+    "i": 1,
+    "open": 203.69999999925494,
+    "pointerDownToFocusMs": 7.899999998509884,
+    "focusToKeyMs": 69.60000000149012,
+    "keyToNextRafMs": 13.699999999254942,
+    "pointerDownToFirstKeyRafMs": 91.19999999925494
+  },
+  {
+    "mode": "static",
+    "i": 1,
+    "open": 202.89999999850988,
+    "pointerDownToFocusMs": 6.899999998509884,
+    "focusToKeyMs": 10.400000002235174,
+    "keyToNextRafMs": 30.699999999254942,
+    "pointerDownToFirstKeyRafMs": 48
+  },
+  {
+    "mode": "static",
+    "i": 2,
+    "open": 206.79999999701977,
+    "pointerDownToFocusMs": 6.700000002980232,
+    "focusToKeyMs": 11.599999997764826,
+    "keyToNextRafMs": 32.400000002235174,
+    "pointerDownToFirstKeyRafMs": 50.70000000298023
+  },
+  {
+    "mode": "gated",
+    "i": 2,
+    "open": 204.60000000149012,
+    "pointerDownToFocusMs": 7.200000002980232,
+    "focusToKeyMs": 75.5,
+    "keyToNextRafMs": 14.599999997764826,
+    "pointerDownToFirstKeyRafMs": 97.30000000074506
+  },
+  {
+    "mode": "gated",
+    "i": 3,
+    "open": 209.59999999776483,
+    "pointerDownToFocusMs": 6.900000002235174,
+    "focusToKeyMs": 72.39999999850988,
+    "keyToNextRafMs": 15.800000000745058,
+    "pointerDownToFirstKeyRafMs": 95.10000000149012
+  },
+  {
+    "mode": "static",
+    "i": 3,
+    "open": 199.90000000223517,
+    "pointerDownToFocusMs": 7.5,
+    "focusToKeyMs": 12.800000000745058,
+    "keyToNextRafMs": 34.599999997764826,
+    "pointerDownToFirstKeyRafMs": 54.899999998509884
+  },
+  {
+    "mode": "static",
+    "i": 4,
+    "open": 202.39999999850988,
+    "pointerDownToFocusMs": 6.699999999254942,
+    "focusToKeyMs": 11.199999999254942,
+    "keyToNextRafMs": 34,
+    "pointerDownToFirstKeyRafMs": 51.899999998509884
+  },
+  {
+    "mode": "gated",
+    "i": 4,
+    "open": 209.5,
+    "pointerDownToFocusMs": 7.800000000745058,
+    "focusToKeyMs": 71.19999999925494,
+    "keyToNextRafMs": 12.699999999254942,
+    "pointerDownToFirstKeyRafMs": 91.69999999925494
+  }
+]

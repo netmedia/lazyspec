@@ -9,6 +9,7 @@ import { setDirectivePages } from './markdown/nodes/directive';
 import { BlockHandle } from './blocks/handle';
 import { BlockKeys } from './blocks/keys';
 import { DocumentFind } from './blocks/find';
+import { mountBlockLayout } from './blocks/blockLayout';
 import { ParagraphFocus } from './blocks/paragraphFocus';
 import { fontFaces } from './fonts';
 import { ImageView } from './images/view';
@@ -75,6 +76,7 @@ function mountEditor(host: HTMLElement) {
     onUpdate: onEditorUpdate,
   });
 
+  if (host.dataset.mode === 'edit') mountBlockLayout(editor, page);
   const reader = host.dataset.mode === 'edit' ? mountReader(editor, props.commitFocused) : undefined;
   if (reader && topRow) mountViewSettings(topRow, reader);
   if (host.dataset.mode === 'edit') refreshChanges = mountChanges(editor);

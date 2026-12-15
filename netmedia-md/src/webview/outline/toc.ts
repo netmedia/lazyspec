@@ -4,6 +4,9 @@ import type { Editor, JSONContent } from '@tiptap/core';
 import type { Node, ResolvedPos } from '@tiptap/pm/model';
 import { isHistoryTransaction } from '@tiptap/pm/history';
 import { Plugin } from '@tiptap/pm/state';
+import { deferredToc } from './deferredToc';
+import { patchTocRows, rememberTocRows } from './tocEdits';
+import { localTextblockEdit } from './headingEdits';
 import { collectHeadings } from './headings';
 import type { Heading } from './headings';
 
@@ -71,11 +74,17 @@ export function runToc(editor: Editor, at: number) {
 export const AutoToc = Extension.create({
   name: 'autoToc',
   addProseMirrorPlugins() {
-    return [new Plugin({
+    return [deferredToc(), new Plugin({
       appendTransaction(transactions, before, after) {
         // Hydration preserves source bytes. Undo/redo already includes the original refresh.
         if (!transactions.some((tr) => tr.docChanged)
           || transactions.some((tr) => tr.getMeta('preventUpdate') || isHistoryTransaction(tr))) return;
+        const edit = localTextblockEdit(before.doc, after.doc);
+        if (edit) {
+          if (edit.type !== 'heading') return;
+          const patch = patchTocRows(before.doc, after, edit);
+          if (patch) return patch.docChanged ? patch : undefined;
+        }
         const ranges: { pos: number; node: Node }[] = [];
         after.doc.descendants((node, pos) => {
           if (node.type.name === 'managedToc') ranges.push({ pos, node });
@@ -89,9 +98,11 @@ export const AutoToc = Extension.create({
         const list = tocList(headings);
         const replacement = after.schema.nodes.managedToc.create(null, list ? after.schema.nodeFromJSON(list) : null);
         const tr = after.tr;
-        for (const { pos, node } of ranges.reverse()) {
+        for (let i = ranges.length - 1; i >= 0; i--) {
+          const { pos, node } = ranges[i];
           if (!node.eq(replacement)) tr.replaceWith(pos, pos + node.nodeSize, replacement);
         }
+        if (edit) rememberTocRows(tr, edit.blockPos, headings, ranges, replacement);
         // Appended to the heading edit so a single Undo restores the heading and its links.
         return tr.docChanged ? tr : undefined;
       },

@@ -2,6 +2,7 @@
 // Mermaid blocks are drawn in the print palette).
 // Triggered from the bubble's ⋯ menu, the block menu, or a VS Code command (`pageAction`, whole page).
 // The HTML always comes from the document (DOMSerializer on a fragment), never from the live DOM with its widgets.
+import { shortcutLabel } from './shortcuts';
 import type { Editor } from '@tiptap/core';
 import { DOMSerializer, Fragment } from '@tiptap/pm/model';
 import type { Node as PMNode, Schema } from '@tiptap/pm/model';
@@ -286,7 +287,7 @@ const ICON = {
 /** "Copy as rich text" / "Copy as markdown" for a fragment (a selection or one block). */
 export function copyItems(editor: Editor, frag: () => Fragment, section: string | undefined, close: () => void): PopItem[] {
   return [
-    { section, title: 'Copy as rich text', icon: ICON.copy(), hint: '⌥⌘C', run: () => { close(); void copyRichText(editor, frag()); } },
+    { section, title: 'Copy as rich text', icon: ICON.copy(), hint: shortcutLabel('copyRichText'), run: () => { close(); void copyRichText(editor, frag()); } },
     { section, title: 'Copy as markdown', icon: ICON.copy(), run: () => { close(); copyMarkdownText(editor, frag()); } },
   ];
 }

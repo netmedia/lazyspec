@@ -93,29 +93,38 @@ export function* findElement(index: BlockIndex, anchor: BookmarkAnchor, preferre
     if (preferred) yield preferred;
     for (const block of index.blocks) if (block !== preferred) yield block;
   };
-  function* visit(node: PMNode, from: number, block: Block): Generator<void, ElementHit | undefined> {
+  function* visit(node: PMNode, from: number, block: Block): Generator<ElementHit | undefined> {
     if (node.isText) return;
     const hit = identify(index.doc, node, from, block);
-    if (hit?.element.kind === target.kind && hit.element.key === target.key) return hit;
+    if (hit?.element.kind === target.kind && hit.element.key === target.key) yield hit;
     let pos = from + 1;
     for (let i = 0; i < node.childCount; i++) {
       const child = node.child(i);
       if (!child.isText) {
-        const match = yield* visit(child, pos, block);
-        if (match) return match;
-        yield;
+        yield* visit(child, pos, block);
+        yield undefined;
       }
       pos += child.nodeSize;
     }
   }
+  let best: ElementHit | undefined;
   for (const block of candidates()) {
     const old = block.pos + anchor.offset;
     const node = old < block.pos + block.node.nodeSize && index.doc.nodeAt(old);
     const hinted = node && identify(index.doc, node, old, block);
-    if (hinted && hinted.element.key === target.key && hinted.element.kind === target.kind) return hinted;
-    const match = yield* visit(block.node, block.pos, block);
-    if (match) return match;
+    if ((!anchor.detached || (block === preferred && block.hash === anchor.fingerprint.block)) &&
+        hinted && hinted.element.key === target.key && hinted.element.kind === target.kind) return hinted;
+    for (const match of visit(block.node, block.pos, block)) {
+      if (match) {
+        if (!anchor.detached) return match;
+        if (best) return;
+        best = match;
+      }
+      yield;
+    }
+    if (block === preferred && best) return best;
     yield;
   }
+  return best;
 }
 

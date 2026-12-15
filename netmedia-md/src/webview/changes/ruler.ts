@@ -22,10 +22,10 @@ function unionRects(rects: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>[])
   return rects.length ? new DOMRect(left, top, right - left, bottom - top) : new DOMRect();
 }
 
-type Tone = 'added' | 'removed' | 'moved';
+type Tone = 'added' | 'removed' | 'moved' | 'branch';
 
 export function markerColour(change: Change, textLength: (range: Range) => number): { tones: Tone[]; detail: string } {
-  if (change.kind === 'moved') return { tones: ['moved'], detail: 'Moved' };
+  if (change.kind === 'moved') return { tones: [change.origin === 'branch' ? 'branch' : 'moved'], detail: 'Moved' };
   const inserted = change.currentValue?.length ?? change.inserted.reduce((sum, range) => sum + textLength(range), 0);
   let removed = change.previousValue?.length ?? change.removed.reduce((sum, word) => sum + word.text.length, 0);
   if (change.kind === 'removed' && !removed) removed = change.removedMarkdown?.length ?? 0;
@@ -39,7 +39,7 @@ export function markerColour(change: Change, textLength: (range: Range) => numbe
     ? firstRemoval <= firstInsertion
       ? ['removed', 'added'] : ['added', 'removed']
     : hasRemoval ? ['removed'] : ['added'];
-  return { tones, detail: `+${inserted} / −${removed} characters` };
+  return { tones: change.origin === 'branch' ? ['branch'] : tones, detail: `+${inserted} / −${removed} characters` };
 }
 
 export function changeRect(editor: Editor, change: Change): DOMRect {
@@ -160,12 +160,14 @@ export function mountRuler(editor: Editor, changes: Change[], current: number | 
     marker.type = 'button';
     marker.style.pointerEvents = 'auto';
     marker.dataset.kind = change.kind;
-    marker.dataset.tone = change.kind;
+    // Working edits show what happened (red removed, green added, split when both); branch history is one blue tone.
+    marker.dataset.tone = colour.tones.join('-');
     marker.dataset.changeId = String(change.id);
     if (change.id === current) marker.setAttribute('aria-current', 'true');
-    marker.setAttribute('aria-label', label + ' · ' + colour.detail + ' · ' + authorLabel(authorFor(change, authors)));
+    const identity = authorLabel(authorFor(change, authors), change.origin);
+    marker.setAttribute('aria-label', label + ' · ' + colour.detail + ' · ' + identity);
     const tooltip = el('span', 'md-change-tooltip');
-    tooltip.append(el('span', '', label), el('span', '', colour.detail), el('span', '', authorLabel(authorFor(change, authors))));
+    tooltip.append(el('span', '', label), el('span', '', colour.detail), el('span', '', identity));
     marker.append(tooltip);
     // Pointer navigation keeps the editor's caret; keyboard navigation may
     // keep focus on the marker for repeated navigation.

@@ -1,12 +1,14 @@
 // View-only heading outline and in-document anchors. Opens docked when there is room, or as a popover.
 import { Extension } from '@tiptap/core';
-import { Plugin } from '@tiptap/pm/state';
+import { Plugin, type EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { scheduleWork } from '../deferredWork';
+import { plainTextblockEdit } from './headingEdits';
 import { displayedChangeRanges } from '../changes/plugin';
 import { el, svg } from '../menus/popup';
 import { syncDiagramRoom } from '../settings';
 import { anchorPlugin } from './anchors';
-import { collectHeadings, goToHeading, headingAtOffset, headingBranches, measureHeadingOffsets, renderHeadingRows, updateSectionDots } from './headings';
+import { collectHeadings, goToHeading, headingAtOffset, headingBranches, headingSteps, measureHeadingOffsets, renderHeadingRows, updateSectionDots } from './headings';
 import type { Heading, HeadingBranch, HeadingOffset, OutlineRow } from './headings';
 
 const MIN_HEADINGS = 3;
@@ -66,12 +68,14 @@ function outlineView(view: EditorView) {
   let docked = false;
   let current = -1;
   let offsets: HeadingOffset[] = [];
-  let offsetsDirty = true;
+  let cancelMeasure: (() => void) | undefined;
   let maxScroll = 0;
   let percent = -1;
   let scrollFrame = 0;
   let diagramEditing = false;
-  let frame = 0;
+  let cancelDraw: (() => void) | undefined;
+  let debounce: ReturnType<typeof setTimeout> | undefined;
+  const pendingHeadings = () => list.hasAttribute('aria-busy');
   const body = document.body;
   const scrollState = 'data-md-page-scrolling';
   let previewQuiet = false;
@@ -120,34 +124,36 @@ function outlineView(view: EditorView) {
     syncPreviewActions();
     if (!open) rowObserver?.disconnect();
   };
+  let space = 0, scrollbar = 0;
+  const readSpace = () => {
+    const room = parseFloat(getComputedStyle(nav).getPropertyValue('--md-minimap-room')) || 0;
+    const width = document.documentElement.clientWidth;
+    space = width - room - view.dom.getBoundingClientRect().right - 2 * GAP;
+    scrollbar = window.innerWidth - width;
+  };
   const layout = () => {
     const mode = document.body.dataset.outline ?? 'auto';
-    const show = headings.length >= MIN_HEADINGS && mode !== 'off';
-    const room = parseFloat(getComputedStyle(nav).getPropertyValue('--md-minimap-room')) || 0;
-    const space = document.documentElement.clientWidth - room - view.dom.getBoundingClientRect().right - 2 * GAP;
+    const show = (headings.length >= MIN_HEADINGS || pendingHeadings()) && mode !== 'off';
     // A small buffer when docking prevents rapid mode changes near the split-pane threshold.
     canDock = show && mode === 'auto' && space >= MIN_WIDTH - (canDock ? DOCK_BUFFER : 0);
     const wasDocked = docked;
     docked = canDock && !diagramEditing;
-    if (docked !== wasDocked || !show) open = false;
+    if ((!pendingHeadings() && docked !== wasDocked) || !show) open = false;
     nav.classList.toggle('md-outline-pop', !docked);
     toggle.hidden = !show;
     showPanel();
     const width = canDock ? Math.min(MAX_WIDTH, Math.floor(space)) : 0;
     nav.style.width = docked ? `${width}px` : '';
-    // Keep diagram geometry stable when the Outline is collapsed or a diagram enters its editing frame.
-    if (width) {
-      const scrollbar = window.innerWidth - document.documentElement.clientWidth;
-      view.dom.style.setProperty('--outline-end-inset', `${width + 2 * GAP + scrollbar}px`);
-    } else {
-      view.dom.style.removeProperty('--outline-end-inset');
-    }
+    // The inherited inset affects every descendant. Reserve it once rows are known or the user opens the panel.
+    if (width && pendingHeadings() && !open) return;
+    view.dom.style.setProperty('--outline-end-inset', width ? `${width + 2 * GAP + scrollbar}px` : '');
   };
   const setOpen = (value: boolean) => {
     open = value && !toggle.hidden;
-    showPanel();
+    if (open && pendingHeadings()) layout();
+    else showPanel();
     if (open) {
-      updateProgress(window.scrollY);
+      if (!pendingHeadings()) updateProgress(window.scrollY);
       revealRow();
     }
   };
@@ -155,21 +161,15 @@ function outlineView(view: EditorView) {
     const outside = toggle.hidden ? view.dom : toggle;
     if ((replacement || nav.contains(focused)) && hidden()) outside.focus({ preventScroll: true });
     else if (replacement) replacement.focus({ preventScroll: true });
-    else if (focused === toggle && toggle.hidden) (currentRow() ?? outside).focus({ preventScroll: true });
+    else if (focused === toggle && toggle.hidden) outside.focus({ preventScroll: true });
   };
-  const measureHeadings = () => {
-    const scroller = document.scrollingElement;
-    maxScroll = scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
-    offsets = measureHeadingOffsets(view, headings, window.scrollY);
-    offsetsDirty = false;
-  };
-  const updateBranch = (index: number) => {
+  const updateBranch = (index: number, heading = headings[index]) => {
     const branch = rows[index]?.branch;
     if (!branch) return;
-    const expanded = !!query || (overrides.get(headings[index].slug) ?? activePath.has(index));
+    const expanded = !!query || (overrides.get(heading.slug) ?? activePath.has(index));
     branch.group.hidden = !expanded;
     branch.chevron.setAttribute('aria-expanded', String(expanded));
-    branch.chevron.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} ${headings[index].text}`);
+    branch.chevron.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} ${heading.text}`);
     branch.chevron.disabled = !!query;
     branch.count.hidden = expanded;
   };
@@ -186,8 +186,7 @@ function outlineView(view: EditorView) {
   };
   const highlight = () => {
     scrollFrame = 0;
-    if (frame) return; // The pending draw will refresh heading positions first.
-    if (offsetsDirty) measureHeadings();
+    if (cancelDraw || debounce !== undefined) return;
     const scrollY = window.scrollY;
     if (open || percent < 0) updateProgress(scrollY);
     const atEnd = maxScroll > 2 && maxScroll - scrollY <= 2;
@@ -215,62 +214,151 @@ function outlineView(view: EditorView) {
     if (open && row && !row.item.closest('[hidden]')) rowObserver?.observe(row.jump);
   };
   const scheduleHighlight = () => { scrollFrame ||= requestAnimationFrame(highlight); };
-  const invalidateOffsets = () => { offsetsDirty = true; scheduleHighlight(); };
+  const invalidateOffsets = () => {
+    cancelMeasure?.();
+    if (drawnDoc !== view.state.doc) return;
+    cancelMeasure = scheduleWork((function* () {
+      offsets = yield* measureHeadingOffsets(view, headings);
+      const scroller = document.scrollingElement;
+      maxScroll = scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
+      cancelMeasure = undefined;
+      scheduleHighlight();
+    })(), 'outline');
+  };
   const onScroll = () => {
     if (open && !nav.contains(document.activeElement)) setOpen(false);
     scheduleHighlight();
   };
-  const draw = () => {
-    frame = 0;
-    changes = displayedChangeRanges(view.state);
-    if (drawnDoc === view.state.doc) {
-      updateDots();
-      if (offsetsDirty) scheduleHighlight();
-      return;
-    }
-    drawnDoc = view.state.doc;
-    const focused = document.activeElement;
-    const index = rows.findIndex(({ item }) => item.contains(focused));
-    const previous = headings[index]?.slug;
-    const next = collectHeadings(view.state.doc);
-    const sameRows = next.length === headings.length && next.every((h, index) => {
-      const old = headings[index];
-      return h.slug === old.slug && h.text === old.text && h.level === old.level;
-    });
-    headings = next;
-    invalidateOffsets(); // Edits can move headings even when the row labels are unchanged.
-    if (sameRows) {
-      updateDots();
-      return;
-    }
-    branches = headingBranches(headings);
-    searchText = headings.map(h => fold(h.text));
-    rows = renderHeadingRows(list, nav.id, headings, branches, h => {
-      // Positions go stale between draws, so look the heading up again by slug.
-      const fresh = collectHeadings(view.state.doc).find(x => x.slug === h.slug);
-      if (fresh) goToHeading(view, fresh);
-      else toggle.focus({ preventScroll: true });
-      setOpen(false);
-    }, (index, expanded) => {
-      overrides.set(headings[index].slug, expanded);
-      updateBranch(index);
-    });
-    list.append(empty);
-    current = -1;
-    percent = -1;
-    activePath.clear();
-    filterRows();
-    updateDots();
-    layout();
-    const row = rows[headings.findIndex(h => h.slug === previous)] ?? rows[Math.min(index, rows.length - 1)];
-    const replacement = index < 0 ? undefined : row && !row.item.closest('[hidden]') ? row.jump : filter;
-    restoreFocus(focused, replacement);
-  };
+  let hadDots = false;
+  let cancelDots: (() => void) | undefined;
   const updateDots = () => {
-    updateSectionDots(rows, headings, branches, changes ?? []);
+    changes = displayedChangeRanges(view.state);
+    cancelDots?.();
+    const ranges = changes ?? [];
+    if (hadDots || ranges.length) {
+      hadDots = true; // A cancelled clear can leave some dots on screen.
+      cancelDots = scheduleWork((function* () {
+        yield* updateSectionDots(rows, headings, branches, ranges);
+        hadDots = ranges.length > 0;
+      })(), 'outline');
+    }
     changeCount.textContent = changes?.length ? `${changes.length} ${changes.length === 1 ? 'change' : 'changes'}` : '';
   };
-  const schedule = () => { frame ||= requestAnimationFrame(draw); };
+  const finishPending = () => {
+    if (!pendingHeadings()) return;
+    const focused = document.activeElement;
+    list.removeAttribute('aria-busy');
+    layout();
+    restoreFocus(focused);
+  };
+  function* draw() {
+    const doc = view.state.doc;
+    if (drawnDoc === doc) {
+      cancelDraw = undefined;
+      finishPending();
+      updateDots();
+      return;
+    }
+    const edit = drawnDoc && plainTextblockEdit(drawnDoc, doc);
+    if (edit) {
+      // Positions belong to this projection. The shared document index is immutable.
+      if (edit.delta) {
+        const moved: Heading[] = [];
+        for (const h of headings) {
+          moved.push(h.pos >= edit.from ? { ...h, pos: h.pos + edit.delta } : h);
+          yield;
+        }
+        headings = moved;
+      }
+    } else {
+      const next = yield* headingSteps(doc);
+      let same = next.length === headings.length;
+      for (let i = 0; same && i < next.length; i++) {
+        const a = next[i], b = headings[i];
+        same = a.level === b.level;
+        yield;
+      }
+      if (!same) {
+        const nextBranches = yield* headingBranches(next);
+        const fragment = document.createDocumentFragment();
+        const nextRows = yield* renderHeadingRows(fragment, nav.id, next, nextBranches, slug => {
+          const fresh = collectHeadings(view.state.doc).find(x => x.slug === slug);
+          if (fresh) goToHeading(view, fresh);
+          else toggle.focus({ preventScroll: true });
+          setOpen(false);
+        }, (index, expanded) => {
+          overrides.set(headings[index].slug, expanded);
+          updateBranch(index);
+        });
+        const labels: string[] = [];
+        for (const [i, h] of next.entries()) {
+          labels.push(fold(h.text));
+          const branch = nextRows[i].branch;
+          if (branch) {
+            const expanded = overrides.get(h.slug) ?? false;
+            branch.group.hidden = !expanded;
+            branch.chevron.setAttribute('aria-expanded', String(expanded));
+            branch.chevron.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} ${h.text}`);
+            branch.count.hidden = expanded;
+          }
+          yield;
+        }
+        list.removeAttribute('aria-busy');
+        const focused = document.activeElement;
+        const index = rows.findIndex(({ item }) => item.contains(focused));
+        const previous = headings[index]?.slug;
+        headings = next;
+        branches = nextBranches;
+        searchText = labels;
+        rows = nextRows;
+        list.replaceChildren(fragment, empty);
+        empty.hidden = true;
+        current = percent = -1;
+        activePath.clear();
+        offsets = [];
+        if (filter.value.trim() || query) filterRows();
+        layout();
+        const row = rows[headings.findIndex(h => h.slug === previous)] ?? rows[Math.min(index, rows.length - 1)];
+        const replacement = index < 0 ? undefined : row && !row.item.closest('[hidden]') ? row.jump : filter;
+        restoreFocus(focused, replacement);
+      } else {
+        for (const [i, h] of next.entries()) {
+          const row = rows[i];
+          if (row.slug !== h.slug || row.jump.title !== h.text) {
+            row.slug = h.slug;
+            row.jump.title = h.text;
+            row.jump.querySelector('.md-outline-title')!.textContent = h.text;
+            searchText[i] = fold(h.text);
+            updateBranch(i, h);
+          }
+          yield;
+        }
+        headings = next;
+        if (query) filterRows();
+      }
+    }
+    drawnDoc = doc;
+    cancelDraw = undefined;
+    finishPending();
+    updateDots();
+    if (doc !== view.state.doc) schedule(true); // Catch up positions after prose edits during the first build.
+    else invalidateOffsets();
+  }
+  const schedule = (edited = false, headingsMayChange = true) => {
+    cancelDraw?.();
+    if (drawnDoc !== view.state.doc) cancelMeasure?.();
+    clearTimeout(debounce);
+    if (!rows.length && drawnDoc !== view.state.doc && headingsMayChange && !pendingHeadings()) {
+      list.setAttribute('aria-busy', 'true');
+      layout();
+    }
+    const start = () => {
+      debounce = undefined;
+      cancelDraw = scheduleWork(draw(), 'outline');
+    };
+    if (edited && drawnDoc && rows.length) debounce = setTimeout(start, 100);
+    else start();
+  };
   const close = () => {
     setOpen(false);
     toggle.focus({ preventScroll: true });
@@ -283,6 +371,7 @@ function outlineView(view: EditorView) {
     if (opening && event.detail === 0) (currentRow() ?? filter).focus({ preventScroll: true });
   });
   const onResize = () => {
+    readSpace(); // ResizeObserver runs after browser layout; the row commit then needs no layout reads.
     const focused = document.activeElement;
     layout();
     invalidateOffsets();
@@ -360,18 +449,26 @@ function outlineView(view: EditorView) {
   syncPreviewActions();
 
   return {
-    update: (v: EditorView, prev: { doc: unknown }) => {
+    update: (v: EditorView, prev: EditorState) => {
       view = v;
       if (v.state.doc === prev.doc) {
-        if (changes !== displayedChangeRanges(v.state)) schedule();
+        if (!cancelDraw && debounce === undefined && changes !== displayedChangeRanges(v.state)) schedule();
         return;
       }
-      if (quiet()) syncPreviewActions(true, true);
-      syncDiagramRoom(v.dom);
-      schedule();
+      const proseEdit = plainTextblockEdit(prev.doc, v.state.doc);
+      if (proseEdit) {
+        if (cancelDraw && !drawnDoc) return; // Local prose preserves the pending tree's rows and labels.
+      } else {
+        if (quiet()) syncPreviewActions(true, true);
+        syncDiagramRoom(v.dom);
+      }
+      schedule(true, !proseEdit);
     },
     destroy: () => {
-      cancelAnimationFrame(frame);
+      cancelDraw?.();
+      cancelMeasure?.();
+      cancelDots?.();
+      clearTimeout(debounce);
       cancelAnimationFrame(scrollFrame);
       observer?.disconnect();
       rowObserver?.disconnect();
