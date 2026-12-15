@@ -4,16 +4,17 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Change, Entry, itemTitle, Project, readText, searchIndex, Spec } from './model';
+import { Change, Entry, fileTitle, itemTitle, Project, readText, searchIndex, Spec } from './model';
 import { BASE_CSS, esc, icon } from './ui';
+import { linkTarget, Part, slug, Tab } from './links';
+export { linkTarget, slug };
 
 export type ReadTarget =
   | { kind: 'spec'; project: Project; spec: Spec }
   | { kind: 'change'; project: Project; change: Change }
   | { kind: 'bundle'; project: Project; title: string; changes: Change[]; id?: string; groups?: string[] };
 
-interface Part { file: string; heading: string }
-interface Tab { title: string; parts: Part[] }
+
 
 export interface ReadActions {
   edit(e: Entry): unknown;
@@ -41,7 +42,13 @@ export function readTabs(t: ReadTarget): Tab[] {
       if (!d) { continue; }
       title = d.isSpecs ? 'Specs' : d.title;
       if (d.isSpecs) { for (const cap of c.caps) { parts.push({ file: cap.path, heading: many ? `${itemTitle(c)} · ${cap.name}` : cap.name }); } }
-      else { for (const f of d.files) { parts.push({ file: f, heading: many ? itemTitle(c) + (d.files.length > 1 ? ` · ${path.basename(f)}` : '') : d.files.length > 1 ? path.relative(c.dir, f).replace(/\\/g, '/') : '' }); } }
+      else {
+        for (const f of d.files) {
+          // Several files (stories.md and stories/*.md): each under its title.
+          const name = d.files.length > 1 ? fileTitle(f) || path.relative(c.dir, f).replace(/\\/g, '/') : '';
+          parts.push({ file: f, heading: many ? itemTitle(c) + (name ? ` · ${name}` : '') : name });
+        }
+      }
     }
     if (parts.length) { tabs.push({ title: many || title === 'Specs' ? `${title} (${parts.length})` : title, parts }); }
   }
@@ -107,11 +114,12 @@ export class ReadPanel {
       case 'export': void this.actions.exportTarget(this.target); break;
       case 'refresh': void vscode.commands.executeCommand('lazyspec.refresh'); break;
       case 'link': {
-        // A link to another document of the project: that one; else the browser.
-        const href = m.href || '';
-        if (/^[a-z]+:/i.test(href)) { void vscode.env.openExternal(vscode.Uri.parse(href)); break; }
-        const file = path.resolve(path.dirname(m.file || ''), decodeURIComponent(href.split('#')[0]));
-        if (file) { void vscode.commands.executeCommand('lazyspec.openDocument', file); }
+        // A link: within the panel when it shows the file (its tab, at the anchor); else the document; else the browser.
+        const to = linkTarget(readTabs(this.target), m.file || '', m.href || '');
+        if (to.kind === 'external') { void vscode.env.openExternal(vscode.Uri.parse(to.url)); }
+        else if (to.kind === 'open') { void vscode.commands.executeCommand('lazyspec.openDocument', to.file); }
+        else if (to.tab === this.tab) { void this.panel.webview.postMessage({ cmd: 'goto', file: to.file, anchor: to.anchor }); }
+        else { this.tab = to.tab; void this.render({ file: to.file, line: 0, anchor: to.anchor }); }
         break;
       }
     }
@@ -125,7 +133,7 @@ export class ReadPanel {
     return `<pre>${esc(text)}</pre>`;
   }
 
-  private async render(at?: { file: string; line: number }) {
+  private async render(at?: { file: string; line: number; anchor?: string }) {
     const t = this.target;
     const tabs = readTabs(t);
     if (this.tab >= tabs.length) { this.tab = 0; }
@@ -299,7 +307,19 @@ document.addEventListener('keydown', e => {
 });
 // The file headers stick under the bar.
 document.documentElement.style.setProperty('--bar', document.querySelector('.bar').offsetHeight + 'px');
-if (jump) {
+${slug.toString()}
+/** A part, at a heading of it: by its id, or by the anchor its text makes. */
+function go(file, anchor) {
+  const sec = [...document.querySelectorAll('section.part')].find(s => s.dataset.file === file);
+  if (!sec) { return; }
+  const flat = s => s.replace(/-+/g, '-');
+  const h = anchor ? [...sec.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(x => x.id === anchor || flat(slug(x.textContent)) === flat(anchor)) : null;
+  const el = h || sec;
+  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - document.querySelector('.bar').offsetHeight - (h ? 40 : 0) });
+}
+window.addEventListener('message', e => { if (e.data && e.data.cmd === 'goto') { go(e.data.file, e.data.anchor); } });
+if (jump && jump.anchor !== undefined) { go(jump.file, jump.anchor); }
+else if (jump) {
   const sec = [...document.querySelectorAll('section.part')].find(s => s.dataset.file === jump.file);
   const id = sec && (items[jump.file] || {})[jump.line];
   if (id !== undefined && els[id]) { sel = [id]; els[id].scrollIntoView({ block: 'center' }); }

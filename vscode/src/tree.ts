@@ -4,7 +4,7 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Capability, Change, Doc, Entry, idLabel, itemTitle, plainInline, Project, readText, Requirement, Spec, Task, TaskGroup } from './model';
+import { Capability, Change, Doc, Entry, fileTitle, idLabel, itemTitle, plainInline, Project, readText, Requirement, Spec, Task, TaskGroup } from './model';
 
 export interface Section { title: string; line: number; level: number; children: Section[] }
 type Owner = Spec | Change;
@@ -86,6 +86,7 @@ function docIcon(id: string, isSpecs: boolean, isTasks: boolean): vscode.ThemeIc
   if (isTasks) { return i('checklist', 'green'); }
   if (/proposal/i.test(id)) { return i('lightbulb', 'amber'); }
   if (/design/i.test(id)) { return i('symbol-structure', 'ink'); }
+  if (/stor(y|ies)/i.test(id)) { return i('book', 'accent'); }
   return i('note', 'ink');
 }
 function capNote(c: Capability): string {
@@ -274,7 +275,8 @@ ${n.req}`;
         if (doc.isSpecs) { return change.caps.map(cap => ({ kind: 'cap', project, change, cap }) as Node); }
         if (doc.id === change.tasksDoc?.id) { return change.taskGroups.map(group => ({ kind: 'taskGroup', project, change, group }) as Node); }
         if (doc.files.length === 1) { return this.sections(project, change, doc.files[0], parseSections(doc.files[0])); }
-        return doc.files.map(file => ({ kind: 'file', project, change, file, label: path.relative(change.dir, file).replace(/\\/g, '/') }) as Node);
+        // Several files (stories.md and stories/*.md): each by its title, its path when it has none.
+        return doc.files.map(file => ({ kind: 'file', project, change, file, label: fileTitle(file) || path.relative(change.dir, file).replace(/\\/g, '/') }) as Node);
       }
       case 'file': return this.sections(n.project, n.change, n.file, parseSections(n.file));
       case 'cap': return this.reqs(n.project, n.change, n.cap.name, n.cap.path, n.cap.requirements);
