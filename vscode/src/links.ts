@@ -3,7 +3,7 @@
 import * as path from 'path';
 
 /** A part: a file, or a page made from several (md: its Markdown; file: its key, in the folder its links start from). */
-export interface Part { file: string; heading: string; md?: string }
+export interface Part { file: string; heading: string; md?: string; src?: string; icon?: string }
 export interface Tab { title: string; parts: Part[] }
 
 /** A heading's anchor as GitHub and VS Code write it: lower case, punctuation out, each space a hyphen. */

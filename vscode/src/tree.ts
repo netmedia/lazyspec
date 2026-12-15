@@ -159,6 +159,8 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         t.tooltip = md;
         t.contextValue = c.archived ? 'archivedChange' : stale ? 'staleChange' : 'change';
         t.id = `change:${c.dir}`;
+        // Written as stories: a click opens its main page (the brief and the story list).
+        if (isStoryChange(c)) { t.command = { command: 'lazyspec.readStory', title: 'Read', arguments: [n.project.root, c.dir, 'overview'] }; }
         return t;
       }
       case 'doc': {

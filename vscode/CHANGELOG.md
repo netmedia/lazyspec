@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.22.1
+
+- **A story change opens on its main page:** a click on the change in the tree opens Read on Stories (its brief and
+  story list), as a click on a story opens it at the story.
+- **A group of story changes reads as stories:** each change's main page and stories under Stories, then Tasks, Open
+  questions, Specs and the technical documents - no longer the old tabs per document.
+- **Easier to move around:** every story has its own header that stays on top while you read it (book icon, Source
+  opens its spec), the story list links to them, the criteria, tasks and dev notes are sub-headings, tasks show
+  ☐ / ☑, and the sources moved from the top of the story into its dev notes.
+
 ## 0.22.0
 
 - **The specs are the stories (Netmedia's `stories` schema, version 3):** a requirement with a `**Story**:` paragraph
