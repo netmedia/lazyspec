@@ -96,13 +96,13 @@ export function storyKey(dir: string, id: string): string { return path.join(dir
 
 /** A story's page: title, meta, the paragraph, the criteria, its tasks and its dev notes. */
 export function storyPage(s: Story, n: number, f: ChangeFiles | null): string {
-  const L = [`# ${storyHeading(s, n)}`, '', [s.priority, s.id, s.sources ? `Sources: ${s.sources}` : ''].filter(x => x).join(' · '), '', s.paragraph, '', '## Acceptance criteria', ''];
+  const L = [`**${[s.priority, s.id].filter(x => x).join(' · ')}**`, '', s.paragraph, '', '### Acceptance criteria', ''];
   s.criteria.forEach((c, i) => L.push(`${i + 1}. ${criterionText(c)}${c.id ? ` \`${c.id}\`` : ''}`));
   if (f) {
     const ts = storyTasks(read(f.tasks), s.id);
-    if (ts.length) { L.push('', '## Tasks', '', ...ts.map(t => `- [${t.done ? 'x' : ' '}] ${t.id ? t.id + ' ' : ''}${taskWithAc(t.text, s)}`)); }
+    if (ts.length) { L.push('', '### Tasks', '', ...ts.map(t => `- ${t.done ? '☑' : '☐'} ${t.id ? t.id + ' ' : ''}${taskWithAc(t.text, s)}`)); }
     const dn = devNotes(read(f.design), s.id);
-    if (dn) { L.push('', '## Dev notes', '', dn); }
+    if (dn || s.sources) { L.push('', '### Dev notes', '', ...(s.sources ? [`- **Sources:** ${s.sources}`] : []), dn); }
   }
   return L.join('\n') + '\n';
 }
@@ -110,8 +110,8 @@ export function storyPage(s: Story, n: number, f: ChangeFiles | null): string {
 /** The change's main page: the brief, then the stories, each linked to its page. */
 export function overviewPage(stories: Story[], f: ChangeFiles): string {
   const brief = read(f.brief).replace(/^# .*\n+/, '');
-  const list = stories.map((s, i) => `${i + 1}. **[${s.title}](#${slug(`# ${storyHeading(s, i + 1)}`.slice(2))})** · ${s.priority} — ${s.paragraph.split(/(?<=[.!?])\s/)[0]}`);
-  return ['## Stories', '', ...list, '', brief.trim()].join('\n') + '\n';
+  const list = stories.map((s, i) => `${i + 1}. **[${s.title}](#${slug(storyHeading(s, i + 1))})** · ${s.priority} — ${s.paragraph.split(/(?<=[.!?])\s/)[0]}`);
+  return ['### Stories', '', ...list, '', brief.trim().replace(/^## /gm, '### ')].join('\n') + '\n';
 }
 
 /** The story rules (PM Conventions SP 18), as stories.py check: one entry per problem. */

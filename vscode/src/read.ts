@@ -7,7 +7,7 @@ import * as vscode from 'vscode';
 import { Change, Entry, fileTitle, itemTitle, Project, readText, searchIndex, Spec } from './model';
 import { BASE_CSS, esc, icon } from './ui';
 import { linkTarget, Part, slug, Tab } from './links';
-import { changeStories, hasStories, overviewPage, parseStories, storyKey, storyPage } from './stories';
+import { changeStories, hasStories, overviewPage, parseStories, storyHeading, storyKey, storyPage } from './stories';
 import { isStoryChange, storyFiles } from './links-stories';
 export { linkTarget, slug };
 
@@ -36,7 +36,8 @@ export function readTabs(t: ReadTarget): Tab[] {
     if (st.length) { return [{ title: 'Stories', parts: st.map((s, i) => ({ file: storyKey(t.spec.dir, s.id || String(i)), heading: '', md: storyPage(s, i + 1, null) })) }, { title: 'Spec', parts: [{ file: t.spec.path, heading: '' }] }]; }
     return [{ title: 'Spec', parts: [{ file: t.spec.path, heading: '' }] }];
   }
-  if (t.kind === 'change' && isStoryChange(t.change)) { return storyTabs(t.change); }
+  if (t.kind === 'change' && isStoryChange(t.change)) { return storyTabs([t.change]); }
+  if (t.kind === 'bundle' && t.changes.length && t.changes.every(isStoryChange)) { return storyTabs(t.changes); }
   const changes = t.kind === 'change' ? [t.change] : t.changes;
   const many = changes.length > 1;
   const order: string[] = [];
@@ -64,15 +65,32 @@ export function readTabs(t: ReadTarget): Tab[] {
 }
 /** A story change: Stories first (the brief and the story list, then each story's page), the tasks and the other
  *  documents, the technical ones (Specs, Models, Research, Design) last. */
-function storyTabs(c: Change): Tab[] {
-  const f = storyFiles(c); const st = changeStories(f);
-  const tabs: Tab[] = [{ title: 'Stories', parts: [{ file: storyKey(c.dir, 'overview'), heading: '', md: overviewPage(st, f) },
-    ...st.map((s, i) => ({ file: storyKey(c.dir, s.id || String(i)), heading: '', md: storyPage(s, i + 1, f) }))] }];
+function storyTabs(changes: Change[]): Tab[] {
+  const many = changes.length > 1;
+  // Stories: each change's main page (its brief and story list), then its stories - each under its own header.
+  const parts: Part[] = [];
+  for (const c of changes) {
+    const f = storyFiles(c); const st = changeStories(f);
+    parts.push({ file: storyKey(c.dir, 'overview'), heading: itemTitle(c), md: overviewPage(st, f), src: f.brief, icon: 'layers' });
+    st.forEach((s, i) => parts.push({ file: storyKey(c.dir, s.id || String(i)), heading: storyHeading(s, i + 1), md: storyPage(s, i + 1, f), src: s.file, icon: 'book' }));
+  }
+  const tabs: Tab[] = [{ title: 'Stories', parts }];
+  // The other documents, a tab each (one part per change), the technical ones last.
   const tech = ['brief', 'proposal', 'models', 'research', 'design'];
-  const docs = [...c.docs.filter(d => !d.isSpecs && !tech.includes(d.id)), ...c.docs.filter(d => d.isSpecs), ...c.docs.filter(d => tech.includes(d.id))];
-  for (const d of docs) {
-    if (d.isSpecs) { if (c.caps.length) { tabs.push({ title: `Specs (${c.caps.length})`, parts: c.caps.map(cap => ({ file: cap.path, heading: cap.name })) }); } continue; }
-    if (d.files.length) { tabs.push({ title: d.title, parts: d.files.map(file => ({ file, heading: '' })) }); }
+  const ids: string[] = [];
+  for (const c of changes) { for (const d of c.docs) { if (!ids.includes(d.id)) { ids.push(d.id); } } }
+  const specsId = changes.flatMap(c => c.docs).find(d => d.isSpecs)?.id || 'specs';
+  const order = [...ids.filter(i => i !== specsId && !tech.includes(i)), specsId, ...tech.filter(i => ids.includes(i))];
+  for (const id of order) {
+    const ps: Part[] = []; let title = '';
+    for (const c of changes) {
+      const d = c.docs.find(x => x.id === id);
+      if (!d) { continue; }
+      title = d.isSpecs ? 'Specs' : d.title;
+      if (d.isSpecs) { ps.push(...c.caps.map(cap => ({ file: cap.path, heading: many ? `${itemTitle(c)} · ${cap.name}` : cap.name }))); }
+      else { ps.push(...d.files.map(file => ({ file, heading: many ? itemTitle(c) : '' }))); }
+    }
+    if (ps.length) { tabs.push({ title: title === 'Specs' || many ? `${title} (${ps.length})` : title, parts: ps }); }
   }
   return tabs;
 }
@@ -170,7 +188,8 @@ export class ReadPanel {
       let html = await this.renderMarkdown(part.md ?? readText(part.file));
       // Pictures next to the document.
       html = html.replace(/(<img[^>]*\ssrc=")(?![a-z]+:|data:|#)([^"]+)"/gi, (_m, pre, src) => `${pre}${this.panel.webview.asWebviewUri(vscode.Uri.file(path.resolve(path.dirname(part.file), decodeURIComponent(src))))}"`);
-      body += `<section class="part" data-file="${esc(part.file)}">${part.heading ? `<div class="part-head">${icon('file')}<span class="name" title="${esc(part.file)}">${esc(part.heading)}</span><a href="#" class="src" data-src="${esc(part.file)}">${icon('code')}Source</a></div>` : ''}${html}</section>`;
+      const src = part.src ?? (part.md === undefined ? part.file : '');
+      body += `<section class="part" data-file="${esc(part.file)}">${part.heading ? `<div class="part-head">${icon(part.icon || 'file')}<span class="name" title="${esc(src || part.heading)}">${esc(part.heading)}</span>${src ? `<a href="#" class="src" data-src="${esc(src)}">${icon('code')}Source</a>` : ''}</div>` : ''}${html}</section>`;
     }
     if (!body) {
       const w = t.kind === 'change' && !t.change.archived;
@@ -337,7 +356,8 @@ function go(file, anchor) {
   const flat = s => s.replace(/-+/g, '-');
   const find = root => [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(x => x.id === anchor || flat(slug(x.textContent)) === flat(anchor));
   // In its part first, then anywhere on the page (a story list linking the stories under it).
-  const h = anchor ? find(sec) || find(document) : null;
+  const head = root => [...root.querySelectorAll('section.part')].find(p => { const n = p.querySelector('.part-head .name'); return n && flat(slug(n.textContent)) === flat(anchor); });
+  const h = anchor ? find(sec) || find(document) || head(document) : null;
   const el = h || sec;
   window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - document.querySelector('.bar').offsetHeight - (h ? 40 : 0) });
 }

@@ -56,18 +56,18 @@ test('the stories schema: a requirement is a story - its page from the spec, tas
   const stories = st.changeStories(f);
   assert.deepStrictEqual(stories.map((s: { id: string }) => s.id), ['AGE-R-01', 'AGE-R-03']);  // tasks.md's order
   const page = st.storyPage(stories[1], 2, f);
-  assert.ok(page.includes('# Story 2 – Upit i odluka vlasnika'));
-  assert.ok(page.includes('P1 · AGE-R-03 · Sources: D5'));
+  assert.ok(page.startsWith('**P1 · AGE-R-03**'));
+  assert.ok(page.includes('- **Sources:** D5'));
   assert.ok(page.includes('Agencija šalje upit. Vlasnik odluči.'));
   assert.ok(!page.includes('MUST'));
   assert.ok(page.includes('1. Korisnik agencije pošalje upit. Upit čeka vlasnika. `AGE-S-20`'));
   assert.ok(page.includes('2. Dan je u međuvremenu zauzet. Vlasnik odobri upit. Aplikacija odbije odobrenje (409). `AGE-S-24`'));
-  assert.ok(page.includes('- [x] AGE-T-31 `POST /api/agency/bookings` (AC: 1)'));
-  assert.ok(page.includes('- [ ] AGE-T-35 Zauzetost u transakciji (AC: 2) (iz AGE-T-06)'));
-  assert.ok(page.includes('## Dev notes\n\n- **Routes:**\n  - `POST /api/bookings/{id}/approve` — Vlasnik'));
+  assert.ok(page.includes('- ☑ AGE-T-31 `POST /api/agency/bookings` (AC: 1)'));
+  assert.ok(page.includes('- ☐ AGE-T-35 Zauzetost u transakciji (AC: 2) (iz AGE-T-06)'));
+  assert.ok(page.includes('### Dev notes\n\n- **Sources:** D5\n- **Routes:**\n  - `POST /api/bookings/{id}/approve` — Vlasnik'));
   const ov = st.overviewPage(stories, f);
   assert.ok(ov.includes('2. **[Upit i odluka vlasnika](#story-2--upit-i-odluka-vlasnika)** · P1 — Agencija šalje upit.'));
-  assert.ok(ov.includes('## Problem'));
+  assert.ok(ov.includes('### Problem'));
   assert.deepStrictEqual(st.storyIssues(f), []);
   fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8').replace('**Story**: Agencija', 'Ova priča: Agencija').replace('- **THEN** upit čeka vlasnika', '- **THEN** upit čeka vlasnika\n- **E1 – x**: y → z'));
   const issues = st.storyIssues(f).join('\n');
