@@ -522,6 +522,10 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 - Read gets one tab per artifact in the schema's order; the details list each as `✓` or `○`.
 - A `models.md` artifact gets its own tab and export chapter; tables whose first column is *Change* / *Promjena* colour `+` `~` `-` rows, and the export draws a models diagram from ``### `Name` `` headings and `**Relations:**` / `**Veze:**` lines.
 - The schema's `language:` sets the export language (`hr`, `en`, `de`, `nl`).
+- An artifact of several files (Netmedia's `stories` schema: `stories.md` and `stories/*.md`) lists its files in
+  reading order - the overview first, then the pages by number - each under its title (*Story 4 – Upit i odluka
+  vlasnika*). In Read, the links between them stay in the panel: a link to a page or a scenario of the change opens
+  its tab at that heading; *← All stories* goes back.
 
 ### 16. Find a task, a requirement or a scenario
 

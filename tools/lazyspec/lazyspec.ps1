@@ -894,6 +894,11 @@ function Get-GlobRegex([string]$Pattern) {
     }
     return $sb.Append('$').ToString()
 }
+# Reading order: a folder's own file before the folder (stories.md, then stories/...), numbers as numbers.
+function Get-ReadingKey([string]$Rel) {
+    $k = ($Rel.Replace('\', '/') -replace '\.md$', '').ToLowerInvariant()
+    return [regex]::Replace($k, '\d+', { param($m) $m.Value.PadLeft(8, '0') })
+}
 function Get-ArtifactFiles([string]$Dir, [string]$Generates) {
     $pattern = $Generates.Replace('\', '/').TrimStart('.', '/')
     if ($pattern -notmatch '[*?{]') {
@@ -904,7 +909,8 @@ function Get-ArtifactFiles([string]$Dir, [string]$Generates) {
     $rx = Get-GlobRegex $pattern
     $base = $Dir.TrimEnd('\', '/')
     return @(Get-ChildItem -LiteralPath $Dir -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName.Substring($base.Length + 1).Replace('\', '/') -match $rx } | Sort-Object FullName | ForEach-Object { $_.FullName })
+        Where-Object { $_.FullName.Substring($base.Length + 1).Replace('\', '/') -match $rx } |
+        Sort-Object { Get-ReadingKey $_.FullName.Substring($base.Length + 1) } | ForEach-Object { $_.FullName })
 }
 # "open-questions" -> "Open questions".
 function Get-ArtifactTitle([string]$Id) {

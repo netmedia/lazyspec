@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.0
+
+- **The stories schema (Netmedia):** an artifact of several files - `stories.md` and `stories/*.md` - lists its
+  files in reading order: the overview first, then the pages by number (`stories/2-…` before `stories/10-…`).
+  Each is shown by its title (*Story 4 – Upit i odluka vlasnika*) in the tree and in Read, not by its path; the
+  stories artifact has its own icon.
+- **Links followed in Read:** a link in a document to a part already in the panel - another story page, the
+  overview, a scenario in the specs (`../specs/x/spec.md#scenario-…`), a heading on the same page (`#…`) - goes
+  there: its tab, scrolled to the heading. A link to a folder (`specs/`) opens its tab. Other documents open as
+  before; a folder link no longer tries to open the folder as a file.
+- **The same order in the PowerShell LazySpec:** files of a glob artifact in reading order, numbers as numbers.
+
 ## 0.20.0
 
 - **Syncs on Sonnet:** bringing documents up to date runs Claude Code with `--model sonnet` - the work is
