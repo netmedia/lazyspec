@@ -6,7 +6,7 @@ Write specs, runbooks, and project notes as formatted documents in VS Code. Edit
 
 - **Edit where you read.** Write and format headings, lists, checkboxes, tables, links, and images directly on the page. Use the slash menu to insert blocks, code, and templates.
 - **Build Mermaid flowcharts visually.** Add and move steps, draw and reroute connectors, and group related steps in colored Mermaid subgraphs. Edit inline or in a dedicated VS Code tab. Use the minimap to navigate large diagrams or copy the full drawing as a PNG.
-- **Keep source one click away.** Open VS Code’s text editor beside the visual document at the matching Markdown block. Sequence, class, state, entity-relationship, and Gantt diagrams can be rendered and edited in source.
+- **Keep source one click away.** Switch to VS Code’s Text Editor in the same tab group, or run **Show Markdown Source Beside** from the Command Palette. Sequence, class, state, entity-relationship, and Gantt diagrams can be rendered and edited in source.
 - **Follow line links from a chat.** With `mdEditor.openByDefault` on, a link such as “line 289” in Claude Code opens the visual editor, scrolls to the matching list item, table row, heading or paragraph, and briefly highlights it. The numbers refer to the Markdown source.
 - **Reference a file in chat.** Click **Copy Relative Markdown Path** in the editor title bar to copy a path such as `docs/spec.md` from the file’s workspace folder.
 - **Navigate long documents.** Use Cmd+F on macOS or Ctrl+F on Windows and Linux to find text in the visual editor. Enter and Shift+Enter move between matches. The Outline highlights your current section and jumps to headings.
@@ -22,7 +22,9 @@ Write specs, runbooks, and project notes as formatted documents in VS Code. Edit
 
 1. Install the supplied VSIX using **Extensions: Install from VSIX…** in the Command Palette. Reload VS Code when prompted.
 2. Click the **n** with the raised dot in a Markdown tab’s editor title bar to open Visual Markdown. You can also use **Reopen Editor With… → Configure default editor** to save your preferred Markdown editor.
-3. Type `/` to insert a block. To edit a Mermaid flowchart, use **Edit diagram** on the rendered diagram. Use **⇧⌘F8** on macOS or **Ctrl+Shift+F8** on Windows and Linux to open the Markdown source beside Visual Markdown. Press the same shortcut in the native Markdown editor to return to Visual Markdown.
+3. Type `/` to insert a block. To edit a Mermaid flowchart, use **Edit diagram** on the rendered diagram. Use the **n** title-bar button, **⇧⌘F8** on macOS, or **Ctrl+Shift+F8** on Windows and Linux to switch between Visual Markdown and VS Code’s Text Editor at the same source line. Unsaved edits carry over on VS Code 1.125 and later. If Visual Markdown is already open beside the text tab, the switch focuses that view.
+
+**Reopen Editor With… → Text Editor** keeps a pinned tab in text mode even with `mdEditor.openByDefault` enabled. **Configure Default Editor → Text Editor** sets your preference for future opens of that file type.
 
 Your Markdown file remains the source of truth. Opening it leaves the file untouched. Saving rewrites the blocks you edit and preserves the original text of untouched blocks.
 

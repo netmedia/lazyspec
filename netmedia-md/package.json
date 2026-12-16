@@ -2,7 +2,7 @@
   "name": "md",
   "displayName": "netmedia.md",
   "description": "Edit Markdown as a document, build Mermaid flowcharts visually, and compare revisions in VS Code.",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "icon": "icon.png",
   "publisher": "netmedia",
   "private": true,
@@ -380,6 +380,11 @@
       {
         "command": "mdEditor.showSource",
         "title": "Show Markdown Source Beside",
+        "category": "netmedia.md"
+      },
+      {
+        "command": "mdEditor.switchToText",
+        "title": "Switch to Text Editor",
         "category": "netmedia.md",
         "icon": {
           "light": "icons/toolbar-light.svg",
@@ -388,7 +393,7 @@
       },
       {
         "command": "mdEditor.toggleView",
-        "title": "Toggle netmedia.md / Text",
+        "title": "Switch to Visual Markdown",
         "category": "netmedia.md",
         "icon": {
           "light": "icons/toolbar-light.svg",
@@ -716,7 +721,7 @@
           "group": "navigation@-100"
         },
         {
-          "command": "mdEditor.showSource",
+          "command": "mdEditor.switchToText",
           "when": "activeCustomEditorId == mdEditor.word",
           "group": "navigation@-100"
         },
@@ -760,6 +765,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "mdEditor.switchToText",
+          "when": "activeCustomEditorId == mdEditor.word"
+        },
+        {
+          "command": "mdEditor.toggleView",
+          "when": "!isInDiffEditor && !activeCustomEditorId && resourceLangId == markdown || activeCustomEditorId && activeCustomEditorId != mdEditor.word && resourceExtname =~ /^\\.(md|markdown)$/i"
+        },
         {
           "command": "mdEditor.annotations.removeLostInFile",
           "when": "false"
@@ -954,7 +967,7 @@
         "when": "activeCustomEditorId == mdEditor.word && mdEditor.changesEnabled"
       },
       {
-        "command": "mdEditor.showSource",
+        "command": "mdEditor.switchToText",
         "key": "ctrl+shift+f8",
         "mac": "cmd+shift+f8",
         "when": "activeCustomEditorId == mdEditor.word && !inputFocus"
@@ -1076,7 +1089,7 @@
         "mdEditor.openByDefault": {
           "type": "boolean",
           "default": false,
-          "description": "Use netmedia.md as the default for .md files when no user-level *.md editor association is set.",
+          "description": "Open .md and .markdown files in netmedia.md by default, including links that open in a text tab. VS Code editor associations and explicit switches to Text Editor take precedence.",
           "order": 20
         },
         "mdEditor.assetsFolder": {

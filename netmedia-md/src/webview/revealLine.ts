@@ -2,10 +2,25 @@
 // holds it (list item, table row, heading, code line), centre it, put the caret there and flash it. Never edits the document.
 import type { Editor } from '@tiptap/core';
 import type { BlameBlock } from './changes/blameBlocks';
-import { sourceBlocks, type Projection } from './changes/selectionRange';
+import { caretTarget, copySourceMapping, sourceBlocks, type Projection } from './changes/selectionRange';
 
 const SETTLE_MS = 2000;
 const FLASH_MS = 1600;
+
+/** Source row of the visual caret, with a block fallback for syntax without a text span. */
+export function sourceLineAtCaret(editor: Editor, projection: Projection): number | undefined {
+  const { doc, selection } = editor.state;
+  const { head, $head } = selection;
+  const dom = editor.view.domAtPos(head).node;
+  const bounds = (dom instanceof Element ? dom : dom.parentElement)?.getBoundingClientRect();
+  if (bounds && (bounds.bottom <= 0 || bounds.top >= window.innerHeight)) return;
+  const mapping = copySourceMapping(doc, projection.source, projection);
+  const start = head < $head.end() ? head : head - 1;
+  const range = $head.parent.isTextblock && start >= $head.start() ? mapping.text(start, start + 1) : undefined;
+  const line = range ? mapping.line(range.from) :
+    caretTarget(doc, selection, sourceBlocks(editor, projection.source, projection), projection)?.lines.from;
+  return line === undefined ? undefined : line - 1;
+}
 
 /** Innermost block on the 1-based `line`; for a blank line, the last block that starts before it. */
 export function blockOnLine(blocks: BlameBlock[], line: number): BlameBlock | undefined {

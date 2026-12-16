@@ -5,7 +5,8 @@ import { imageRefs } from '../shared/imageRefs';
 import { VIEW_TYPE, type HostMessage, type WebviewMessage } from '../protocol';
 import { cleanUnusedImages, scanUnusedImages } from './cleanup';
 import { broadcastTabSettings, diagramTabs, initDiagramTabs, onDocumentChangeForTabs, simulateTabMessage } from './diagramTab';
-import { WordViewProvider, broadcastSettings, broadcastPaneLayout, postPageAction, entriesFor, onDocumentChange, showSource, showWordAtSource, wordViewActive } from './provider';
+import { WordViewProvider, broadcastSettings, broadcastPaneLayout, postPageAction, entriesFor, onDocumentChange, requestTextSwitch, showSource, showWordAtSource } from './provider';
+import { reopenActiveEditor } from './reopenEditor';
 import { syncDiffAssociations, syncOpenByDefault } from './settings';
 import { useTrash } from './workspace';
 import { registerComparison, simulateCompareMessage } from './compare';
@@ -118,19 +119,20 @@ export function activate(context: vscode.ExtensionContext) {
     registerAlwaysOpen(),
     ...BOOKMARK_COMMANDS.map(([id, action]) => vscode.commands.registerCommand(id, () => provider.bookmarkCommand(action))),
     vscode.commands.registerCommand('mdEditor.showSource', () => showSource()),
+    vscode.commands.registerCommand('mdEditor.switchToText', requestTextSwitch),
     vscode.commands.registerCommand('mdEditor.recoverDraft', () => openRecoveredDraft()),
     vscode.commands.registerCommand('mdEditor.toggleView', async () => {
-      if (wordViewActive()) return showSource();
-      const { activeTab, viewColumn } = vscode.window.tabGroups.activeTabGroup;
+      const { activeTab } = vscode.window.tabGroups.activeTabGroup;
       const input = activeTab?.input;
       if (input instanceof vscode.TabInputCustom) {
+        if (input.viewType === VIEW_TYPE) return requestTextSwitch();
         if (/\.(md|markdown)$/i.test(input.uri.path)) {
-          await vscode.commands.executeCommand('vscode.openWith', input.uri, VIEW_TYPE, viewColumn);
+          await reopenActiveEditor(VIEW_TYPE);
         }
         return;
       }
       const ed = vscode.window.activeTextEditor;
-      if (ed && ed.document.languageId === 'markdown') {
+      if (input instanceof vscode.TabInputText && ed?.document.languageId === 'markdown') {
         await showWordAtSource(ed);
       }
     }),

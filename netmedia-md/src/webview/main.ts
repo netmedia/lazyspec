@@ -38,7 +38,8 @@ import { css } from './styles';
 import { tableExtensions } from './tables';
 import { EditMarkMenu } from './menus/editMarkMenu';
 import { startDiagramTab } from './diagramTab';
-import { handleDrop, handlePaste, isApplyingMarkdown, onEditorUpdate, sendImage, setFrontmatter, startSync } from './sync';
+import { handleDrop, handlePaste, sendImage, startImageUploads } from './imageUploads';
+import { isApplyingMarkdown, onEditorUpdate, setFrontmatter, startSync } from './sync';
 
 const style = document.createElement('style');
 style.textContent = fontFaces + '\n' + css;
@@ -80,6 +81,7 @@ function mountEditor(host: HTMLElement) {
   const reader = host.dataset.mode === 'edit' ? mountReader(editor, props.commitFocused) : undefined;
   if (reader && topRow) mountViewSettings(topRow, reader);
   if (host.dataset.mode === 'edit') refreshChanges = mountChanges(editor);
+  startImageUploads(editor);
   startSync(editor, page, props.show, props.commitFocused, reader, reader ? mountWishlist(host) : undefined);
   if (host.dataset.mode === 'edit') mountMinimap(editor);
   if (host.dataset.mode !== 'diagram') mountPreviewScrollState();

@@ -71,6 +71,8 @@ export type HostMessage =
   /** Full document text. Sent on load and whenever the document changes from outside the webview. */
   | { type: 'update'; markdown: string; version: number; external?: true; diskMerge?: true; readingPosition?: ReadingPosition }
   | { type: 'editAccepted'; revision: number }
+  | { type: 'prepareTextSwitch' }
+  | { type: 'textSwitchCancelled' }
   | { type: 'draftStored'; requestId: number }
   /** 0-based. `exact`: centre and flash that line's own block; otherwise align the top-level block with the top. */
   | { type: 'revealSourceLine'; line: number; exact?: true }

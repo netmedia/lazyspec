@@ -63,6 +63,7 @@ export type WebviewMessage =
   | { type: 'readingPosition'; position: ReadingPosition }
   /** User clicked the frontmatter "Properties" strip or pressed the source shortcut inside the webview. */
   | { type: 'showSource'; line?: number }
+  | { type: 'switchToText'; line?: number; revision?: number }
   /** Open the `index`-th mermaid block (body `text`) in its own diagram tab (Super Edit). */
   | { type: 'openDiagramTab'; index: number; text: string }
   /** A diagram tab finished editing (Done): close it. */

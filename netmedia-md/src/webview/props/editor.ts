@@ -1,6 +1,5 @@
 // Properties editor UI: renders the rows for the parsed frontmatter and turns each edit into one yamlLines call that is
 // written through setFrontmatter. DOM is built with textContent only; the YAML text itself is only ever edited by yamlLines.
-import { ariaShortcut, shortcutLabel } from '../shortcuts';
 import { showSourceBeside } from '../sync';
 import { addProp, deleteProp, parseProps, renameKey, setValue, type Prop, type PropKind } from './yamlLines';
 
@@ -117,8 +116,7 @@ export function createEditor(root: HTMLElement, setFrontmatter: (t: string) => v
       preview.title = p.raw;
       const btn = el('button', 'md-pbtn', 'Edit in source');
       btn.type = 'button';
-      btn.title = `Edit in source (${shortcutLabel('showSource')})`;
-      btn.setAttribute('aria-keyshortcuts', ariaShortcut('showSource'));
+      btn.title = 'Edit in source beside Visual Markdown';
       btn.addEventListener('click', showSourceBeside);
       box.append(preview, btn);
       return box;

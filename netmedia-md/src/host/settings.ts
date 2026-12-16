@@ -99,7 +99,7 @@ export async function syncOpenByDefault(state: vscode.Memento) {
   const cur = cfg.inspect<Record<string, string>>('editorAssociations')?.globalValue;
   const assoc: Record<string, string> = cur && typeof cur === 'object' && !Array.isArray(cur) ? { ...cur } : {};
   if (on) {
-    if (assoc['*.md'] !== undefined) return;
+    if (cfg.get<Record<string, string>>('editorAssociations')?.['*.md'] !== undefined) return;
     assoc['*.md'] = VIEW_TYPE;
     await cfg.update('editorAssociations', assoc, vscode.ConfigurationTarget.Global);
     await state.update(OWNED_KEY, true);

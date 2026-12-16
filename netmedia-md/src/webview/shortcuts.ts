@@ -6,7 +6,7 @@ const SHORTCUTS = {
   previous: 'Mod+Alt+J',
   next: 'Mod+Alt+L',
   lightbulb: 'Mod+.',
-  showSource: 'Mod+Shift+F8',
+  switchView: 'Mod+Shift+F8',
   copyClaudeReference: { mac: 'Control+Meta+K', other: 'Alt+K' },
   copyRichText: 'Mod+Alt+C',
   nextChange: 'Alt+F5',

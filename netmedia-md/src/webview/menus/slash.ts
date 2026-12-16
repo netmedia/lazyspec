@@ -23,7 +23,7 @@ import { addComment, toggleBookmark } from '../bookmarks/bookmarks';
 import { keymapShortcut, shortcutLabel } from '../shortcuts';
 
 interface SlashHost {
-  /** Save an image file through the host (sync.ts `sendImage`). */
+  /** Save an image file through the host (imageUploads.ts). */
   saveImage(file: File): void;
   /** Ask the host for linkable pages (`listPages` → `pages`). */
   listPages(): Promise<PageRef[]>;
