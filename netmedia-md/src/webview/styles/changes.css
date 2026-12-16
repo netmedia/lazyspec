@@ -219,9 +219,14 @@ body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 
 }
 .md-change-branch:is(.md-from-git, .md-change-property, .md-change-card) { --history-strike: var(--change-branch); }
 @media screen {
-  .md-change-block.md-change-branch {
+  .md-change-block.md-change-branch:not(.md-change-deletion) {
     --change-color: var(--change-branch);
     box-shadow: -3px 0 var(--change-branch);
+  }
+  hr.md-change-block.md-change-branch { overflow: visible; } /* hr clips the marker by default */
+  hr.md-change-block.md-change-branch::before {
+    content: ''; position: absolute; inset-inline-start: -3px; top: 50%; transform: translateY(-50%);
+    width: 3px; height: 14px; background: var(--change-branch);
   }
   /* The table clips an outer shadow, so draw row and cell lines inside the cells. */
   .md-page tr.md-change-block.md-change-branch > :is(td, th):first-child,
@@ -241,7 +246,7 @@ body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 
     text-decoration: none;
   }
   :is(.md-change-removed, .md-change-deletion).md-from-git { background: var(--change-history-fill); }
-  .md-change-deletion.md-from-git :is(pre, td, th) { background: transparent; }
+  .md-page .md-change-deletion.md-from-git :is(pre, tr > :is(td, th), code) { background: transparent; }
   .md-change-branch:is(.md-change-code-plus, .md-change-ghost),
   .md-change-branch.md-change-code-removed::before { color: var(--change-branch); }
   .md-change-marker[data-tone="branch"] { background: var(--change-branch); }

@@ -13,6 +13,7 @@ const post = vi.hoisted(() => {
 it('flashes only newer external changes, coalesces marks and toast, and honors reduced motion', () => {
   vi.useFakeTimers();
   let reduced = false;
+  let left = 100;
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: reduced })));
   const page = document.body.appendChild(document.createElement('div'));
   const ed = new Editor({ element: page, extensions: extensions(), onUpdate: onEditorUpdate });
@@ -23,7 +24,7 @@ it('flashes only newer external changes, coalesces marks and toast, and honors r
   try {
     startSync(ed, page, () => {}, () => {});
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return new DOMRect(100, this.textContent?.startsWith('Offscreen') ? 1800 : 80, 500, 20);
+      return new DOMRect(left, this.textContent?.startsWith('Offscreen') ? 1800 : 80, 500, 20);
     });
     update(1, 'First\n\nOffscreen old\n', true);
     expect(layer()).toBeNull();
@@ -53,9 +54,12 @@ it('flashes only newer external changes, coalesces marks and toast, and honors r
     expect(layer()?.children.length).toBe(2);
     expect(message()).toBe(firstToast);
     expect(message()?.textContent).toBe('Updated from disk · 2 sections');
-    vi.advanceTimersByTime(1499);
+    left = 91; // the change ruler appeared: the page moved sideways without resizing
+    vi.advanceTimersToNextFrame();
+    expect((layer()?.firstElementChild as HTMLElement).style.left).toBe('91px');
+    vi.advanceTimersByTime(2480);
     expect(layer()).not.toBeNull();
-    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(20);
     expect(layer()).toBeNull();
 
     reduced = true;
@@ -64,7 +68,7 @@ it('flashes only newer external changes, coalesces marks and toast, and honors r
     target.scrollIntoView = vi.fn();
     document.querySelector<HTMLButtonElement>('.md-external-show')?.click();
     expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' });
-    vi.advanceTimersByTime(1999);
+    vi.advanceTimersByTime(2499);
     expect(layer()).not.toBeNull();
     vi.advanceTimersByTime(1);
     expect(layer()).toBeNull();

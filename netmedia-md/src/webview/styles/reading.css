@@ -1,4 +1,4 @@
-/* Reading Mode keeps document content and browsing controls available. */
+/* Reading Mode hides editing controls; the text itself stays editable. */
 .md-reading :is(.md-props, .md-handle, .md-tbl-ui, .md-imgbar, .md-img-resize, .md-img-relink,
   .md-preview-edit, .md-preview-source, .md-wishlist-button, .md-bubble) { display: none !important; }
 .md-page .md-focus-paragraph {
