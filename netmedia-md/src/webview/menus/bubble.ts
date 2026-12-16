@@ -19,6 +19,8 @@ import { toast } from '../toast';
 import { turnIntoItems } from './turnInto';
 import { shortcutLabel, type ShortcutChord } from '../shortcuts';
 import { bubbleMoreItems } from '../pageActions';
+import { editMarkActive, hasEditMark, removeEditMarks, setEditMark } from './editMarks';
+import { ADDED_KEY, DELETED_KEY } from './editMarkMenu';
 
 type BubbleAction = {
   label: string | (() => SVGElement);
@@ -50,7 +52,7 @@ const BUBBLE: BubbleAction[] = [
 function canFormat(editor: Editor) {
   const { selection } = editor.state;
   return editor.isEditable && !selection.empty && !editor.isActive('codeBlock') && !editor.isActive('rawBlock') &&
-    !('node' in selection) && !('$anchorCell' in selection);
+    !('node' in selection);
 }
 
 /** Read the native range when a drag or Reading Mode has not updated the PM selection yet. */
@@ -98,6 +100,14 @@ export function bubbleExtensions(): Extension[] {
     root.append(btn);
     return { b, btn };
   });
+  const edits = el('button', 'md-btn md-edit-button');
+  edits.type = 'button';
+  edits.append(I.editMark());
+  edits.title = 'Mark edit: added or deleted';
+  edits.setAttribute('aria-label', edits.title);
+  edits.setAttribute('aria-haspopup', 'menu');
+  edits.addEventListener('mousedown', e => e.preventDefault());
+  root.append(edits);
   // Word View only: send the selected lines to the AI chat set in mdEditor.aiChat (Claude Code, Copilot or clipboard).
   const ai = el('button', 'md-btn md-ai');
   ai.type = 'button';
@@ -116,7 +126,7 @@ export function bubbleExtensions(): Extension[] {
   root.append(el('span', 'md-sep'), more);
   let drop: Popup | undefined;
   const closeDrop = () => drop?.close();
-  const buttons = [turn, ...items.map(({ btn }) => btn), ...(wordView ? [ai] : []), more];
+  const buttons = [turn, ...items.map(({ btn }) => btn), edits, ...(wordView ? [ai] : []), more];
   let active = turn;
   const focusButton = (button: HTMLButtonElement) => {
     active.tabIndex = -1;
@@ -163,6 +173,16 @@ export function bubbleExtensions(): Extension[] {
     },
     onTransaction({ transaction }) {
       if (transaction.docChanged) changed = true;
+      // Block conversion, links and sending to AI need text in one place; several cells can only be marked.
+      const cells = this.editor.state.selection instanceof CellSelection;
+      for (const node of root.querySelectorAll<HTMLElement>(':scope > button, :scope > .md-sep'))
+        node.hidden = cells && node !== edits;
+      if (active.hidden) {
+        active.tabIndex = -1;
+        active = buttons.find(button => !button.hidden) ?? turn;
+        active.tabIndex = 0;
+      }
+      edits.classList.toggle('on', hasEditMark(this.editor));
       for (const { b, btn } of items) {
         if (!b.active) continue;
         const on = b.active(this.editor);
@@ -228,6 +248,17 @@ export function bubbleExtensions(): Extension[] {
         p.focus(btn);
       };
       turn.addEventListener('click', dropdown(turn, 'md-turn-menu', 'Turn into', () => turnIntoItems(editor, closeDrop)));
+      const editItems = (): PopItem[] => {
+        const choice = (title: string, name: 'docAdded' | 'docDeleted', key: ShortcutChord): PopItem => ({
+          title, hint: shortcutLabel(key), section: 'Mark edit', checked: editMarkActive(editor, name), radio: true, current: editMarkActive(editor, name),
+          icon: el('span', `md-edit ${name === 'docAdded' ? 'md-edit-added' : 'md-edit-deleted'}`, 'a'),
+          run: () => { closeDrop(); setEditMark(editor, name); },
+        });
+        return [choice('Added', 'docAdded', ADDED_KEY), choice('Deleted', 'docDeleted', DELETED_KEY),
+          ...(hasEditMark(editor) ? [{ title: 'Remove mark', icon: I.removeMark(), run: () => { closeDrop(); removeEditMarks(editor); } }] : [])];
+      };
+      edits.addEventListener('click', () => root.style.setProperty('--edit-menu-left', `${edits.offsetLeft}px`));
+      edits.addEventListener('click', dropdown(edits, 'md-edit-menu', 'Mark edit', editItems));
       more.addEventListener('click', dropdown(more, 'md-more-menu', 'More', () => bubbleMoreItems(editor, closeDrop)));
     },
   });

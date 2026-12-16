@@ -39,7 +39,7 @@ interface Entry {
   sourceLine?: number;
   ready?: boolean;
   fitAvailableWidth?: boolean;
-  pendingReveal?: number;
+  pendingReveal?: Extract<HostMessage, { type: 'revealSourceLine' }>;
   pendingWishlist?: boolean;
   positions: ReturnType<typeof readingPositions>;
   bookmarks: ReturnType<ReturnType<typeof createBookmarks>>;
@@ -129,7 +129,7 @@ export async function showWordAtSource(source: vscode.TextEditor) {
 /** Show the netmedia.md view of `uri` (reuse an open one, else open in `viewColumn`), scrolled to `line` when given. */
 export async function showWordAtLine(
   uri: vscode.Uri, viewColumn: vscode.ViewColumn | undefined, line?: number,
-  opts: { sameGroup?: boolean; preserveFocus?: boolean; preview?: boolean } = {},
+  opts: { sameGroup?: boolean; preserveFocus?: boolean; preview?: boolean; exact?: true } = {},
 ) {
   const find = () => {
     // sameGroup (always-open): only a Word view in the originating group counts; toggleView reuses any view.
@@ -143,8 +143,9 @@ export async function showWordAtLine(
     en = find();
   }
   if (!en || line === undefined) return;
-  if (en.ready) post(en, { type: 'revealSourceLine', line });
-  else en.pendingReveal = line;
+  const reveal = { type: 'revealSourceLine' as const, line, ...(opts.exact ? { exact: opts.exact } : {}) };
+  if (en.ready) post(en, reveal);
+  else en.pendingReveal = reveal;
 }
 /** External document changes → `update` to every Word view of that document, except its own edit being applied. */
 export function onDocumentChange(e: vscode.TextDocumentChangeEvent) {
@@ -271,7 +272,7 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
         post(en, { type: 'openWishlist' });
       }
       if (en.pendingReveal !== undefined) {
-        post(en, { type: 'revealSourceLine', line: en.pendingReveal });
+        post(en, en.pendingReveal);
         en.pendingReveal = undefined;
       }
       return;

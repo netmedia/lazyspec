@@ -175,3 +175,10 @@ it('starts a task list after a paragraph on its own line, and saves it byte for 
   const kept = edited.type.create(null, [edited.child(0), doc.child(1), doc.child(2)]);
   expect(composeBody(kept, map).text).toBe(body.replace('P.', 'P more.'));
 });
+
+it('keeps old text of a comparison outside the document marks', () => {
+  const { dom } = review('<del>a </del><ins>old</ins> x.\n', '<del>a </del><ins>new</ins> x.\n');
+  expect(dom.querySelector('.md-change-removed')?.textContent).toBe('old');
+  expect(dom.querySelector('.md-change-removed')?.closest('.md-edit')).toBeNull();
+  expect(dom.querySelector('.md-change-inserted')?.closest('ins.md-edit')).not.toBeNull();
+});

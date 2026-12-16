@@ -2,7 +2,7 @@
   "name": "md",
   "displayName": "netmedia.md",
   "description": "Edit Markdown as a document, build Mermaid flowcharts visually, and compare revisions in VS Code.",
-  "version": "1.6.1",
+  "version": "1.8.0",
   "icon": "icon.png",
   "publisher": "netmedia",
   "private": true,
@@ -1162,7 +1162,7 @@
           "type": "boolean",
           "scope": "application",
           "default": false,
-          "description": "Open Word View in read-only Reading Mode."
+          "description": "Open Word View in Reading Mode. Click document text or activate a task checkbox to edit that document."
         },
         "mdEditor.paragraphFocus": {
           "type": "boolean",

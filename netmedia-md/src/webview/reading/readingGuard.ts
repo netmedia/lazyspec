@@ -9,6 +9,10 @@ export const ReadingGuard = Extension.create<{ applyingMarkdown: () => boolean }
     const editor = this.editor;
     return [new Plugin({
       filterTransaction: (tr) => !tr.docChanged || editor.options.editable || this.options.applyingMarkdown(),
+      props: {
+        // ProseMirror handles mousedown even when read-only and can prevent native text selection.
+        handleDOMEvents: { mousedown: view => !view.editable },
+      },
     })];
   },
 });

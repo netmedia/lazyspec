@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core';
 import type { LineAuthor } from '../../protocol';
 import { post } from '../bridge';
 import { el, svg } from '../menus/popup';
+import { markGitHistory } from './historyLabel';
 import type { Change } from './types';
 
 export type ChangeAuthors = { added: LineAuthor[]; removed: LineAuthor[] };
@@ -39,7 +40,7 @@ export function closeButton(close: () => void): HTMLButtonElement {
   return button;
 }
 
-export function mountChangeCard(editor: Editor | undefined, change: Change, index: number, total: number, author: LineAuthor | undefined, source: string, close: () => void, review?: ReviewActions | ''): HTMLElement {
+export function mountChangeCard(editor: Editor | undefined, change: Change, index: number, total: number, author: LineAuthor | undefined, source: string, close: () => void, review?: ReviewActions | '', gitBase = change.origin === 'branch'): HTMLElement {
   const card = el('div', 'md-pop md-change-card');
   if (change.origin === 'branch') card.classList.add('md-change-branch');
   card.setAttribute('role', 'region');
@@ -58,7 +59,10 @@ export function mountChangeCard(editor: Editor | undefined, change: Change, inde
   const hasBothValues = previousValue !== undefined && currentValue !== undefined;
   if (hasBothValues || change.origin === 'branch' && (previousValue !== undefined || currentValue !== undefined)) {
     const values = el('div', 'md-change-description');
-    if (previousValue !== undefined) values.append(el('span', 'md-change-removed', previousValue));
+    if (previousValue !== undefined) {
+      const previous = el('span', 'md-change-removed', previousValue);
+      values.append(gitBase ? markGitHistory(previous) : previous);
+    }
     if (hasBothValues) values.append(document.createTextNode(' → '));
     if (currentValue !== undefined) values.append(el('span', 'md-change-inserted', currentValue));
     card.append(values);

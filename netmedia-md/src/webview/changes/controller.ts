@@ -10,6 +10,7 @@ import { mountBlame } from './blame';
 import { mountClaudeReference } from './claudeReference';
 import { authorFor, mountChangeCard, type ChangeAuthors } from './card';
 import { classifyBranch } from './branchTone';
+import { markGitHistory } from './historyLabel';
 import { computeChanges } from './diff';
 import { reviewHunks } from './reviewHunks';
 import { lf } from './reviewText';
@@ -138,7 +139,7 @@ export function mountChanges(editor: Editor): () => void {
     const focusedMarker = ruler?.root.contains(document.activeElement);
     clearUi();
     const current = changes[index];
-    if (updateDecorations) showChanges(editor, changes, current?.id, select, currentBody);
+    if (updateDecorations) showChanges(editor, changes, current?.id, select, currentBody, gitBase);
     if (changes.length) {
       const property = current?.detail === 'property' ? current : changes.find(change => change.detail === 'property');
       if (property) {
@@ -151,7 +152,10 @@ export function mountChanges(editor: Editor): () => void {
             if (change.origin === 'branch') row.classList.add('md-change-branch');
             row.dataset.changeId = String(change.id);
             row.append(el('span', '', (change.note ?? '') + ': '));
-            if (change.previousValue !== undefined) row.append(el('span', 'md-change-removed', change.previousValue));
+            if (change.previousValue !== undefined) {
+              const previous = el('span', 'md-change-removed', change.previousValue);
+              row.append(gitBase ? markGitHistory(previous) : previous);
+            }
             if (change.previousValue !== undefined && change.currentValue !== undefined) row.append(document.createTextNode(' → '));
             if (change.currentValue !== undefined) row.append(el('span', 'md-change-inserted', change.currentValue));
             propertyDiff.append(row);
@@ -169,7 +173,7 @@ export function mountChanges(editor: Editor): () => void {
           acceptReason: unavailable ?? (gitBase ? undefined : 'Choose a Git comparison base in a Git repository to accept changes.'),
           rejectReason: unavailable,
           run: action => requestReview(action, ranges),
-        });
+        }, gitBase);
       }
       if (jump && current) {
         const rect = changeRect(editor, current);

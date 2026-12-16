@@ -108,7 +108,7 @@ try {
     await settings.click();
     await page.getByRole('menuitemcheckbox', { name: 'Reading Mode' }).click();
     assert.equal(await editor.getAttribute('contenteditable'), 'false');
-    assert.ok(await page.getByRole('checkbox').isDisabled());
+    assert.ok(await page.getByRole('checkbox').isEnabled());
     assert.ok(!await page.getByRole('button', { name: /Properties/ }).isVisible());
     await waitForHighlight('Starting paragraph.');
     const style = await highlight.evaluate(p => {
@@ -185,8 +185,12 @@ try {
     await send({ type: 'pageAction', action: 'toggleReadingMode' });
     await send({ type: 'update', version: 3, markdown: updated.replace('Completed task', 'Updated task') });
     await page.getByText('Updated task', { exact: true }).waitFor();
-    assert.ok(await page.getByRole('checkbox').isDisabled());
+    const task = page.getByRole('checkbox');
+    assert.ok(await task.isEnabled());
     assert.ok(!(await read()).some(message => message.type === 'edit'), 'host updates in Reading Mode leave Markdown untouched');
+    await task.press('Space');
+    assert.equal(await editor.getAttribute('contenteditable'), 'true');
+    assert.equal(await task.isChecked(), false);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(`Passed reading, paragraph navigation, return and resume in ${theme} at ${width}px`);

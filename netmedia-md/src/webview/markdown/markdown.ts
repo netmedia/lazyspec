@@ -7,6 +7,7 @@ import type { JSONContent } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { extensions } from './schema';
 import { setRefDefs } from './nodes/links';
+import { expandEdits, pairEdits } from './nodes/edits';
 
 export function splitFrontmatter(md: string): { frontmatter: string; body: string } {
   const m = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/.exec(md);
@@ -23,7 +24,7 @@ function manager() {
 export function parse(body: string): JSONContent {
   setRefDefs(body); // reference links keep their [text][label] form only for labels this document defines
   blockCache = new WeakMap();
-  return wrapStrayInlines(manager().parse(body));
+  return fromParser(manager().parse(body));
 }
 
 /** Containers whose content must be blocks. */
@@ -46,8 +47,10 @@ function wrapStrayInlines(node: JSONContent): JSONContent {
   return { ...node, content: out };
 }
 
+const fromParser = (json: JSONContent) => pairEdits(wrapStrayInlines(json));
+
 export function serialize(doc: JSONContent): string {
-  return manager().serialize(doc);
+  return manager().serialize(expandEdits(doc));
 }
 
 const ALERT = /^((?:>\s*)+)\\\[!([A-Za-z]+)\\\]/;
@@ -217,7 +220,7 @@ const trimEndLines = (s: string) => s.replace(/\n[ \t\n]*$/, '');
 /** Serialized non-empty groups of a source slice parsed on its own (document's reference definitions apply). */
 function normalize(slice: string): string[] {
   try {
-    return serializeBlocks(docFromJSON(wrapStrayInlines(manager().parse(slice))), false).filter((b) => b !== '');
+    return serializeBlocks(docFromJSON(fromParser(manager().parse(slice))), false).filter((b) => b !== '');
   } catch {
     return [];
   }

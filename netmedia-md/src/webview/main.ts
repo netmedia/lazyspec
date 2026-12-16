@@ -37,6 +37,7 @@ import { mountViewSettings } from './settings';
 import { mountWishlist } from './wishlist';
 import { css } from './styles';
 import { tableExtensions } from './tables';
+import { EditMarkMenu } from './menus/editMarkMenu';
 import { startDiagramTab } from './diagramTab';
 import { handleDrop, handlePaste, isApplyingMarkdown, onEditorUpdate, sendImage, setFrontmatter, startSync } from './sync';
 
@@ -66,7 +67,7 @@ function mountEditor(host: HTMLElement) {
   const editor = new Editor({
     element: page,
     // editor-only extensions (need a view) stay out of the shared schema list used by the headless toMarkdown
-    extensions: [...extensions({ placeholder: true }), ...bubbleExtensions(), slashExtension({ saveImage: sendImage, listPages, listImages: images.listImages, listLinkTargets }), BlockHandle, BlockKeys, ...(host.dataset.mode !== 'diagram' && host.dataset.mode !== 'drive' ? [DocumentFind] : []), ...(host.dataset.mode === 'edit' ? [TrackChanges, ParagraphFocus, ReadingGuard.configure({ applyingMarkdown: isApplyingMarkdown }), AutoToc] : []), ...tableExtensions(), emojiExtension(), dateExtension(), OutlineExtension, HeadingLink, LinkCard, BrokenLinks, FootnoteHover, MermaidView, ImageView.configure({ bridge: images })],
+    extensions: [...extensions({ placeholder: true }), ...bubbleExtensions(), EditMarkMenu, slashExtension({ saveImage: sendImage, listPages, listImages: images.listImages, listLinkTargets }), BlockHandle, BlockKeys, ...(host.dataset.mode !== 'diagram' && host.dataset.mode !== 'drive' ? [DocumentFind] : []), ...(host.dataset.mode === 'edit' ? [TrackChanges, ParagraphFocus, ReadingGuard.configure({ applyingMarkdown: isApplyingMarkdown }), AutoToc] : []), ...tableExtensions(), emojiExtension(), dateExtension(), OutlineExtension, HeadingLink, LinkCard, BrokenLinks, FootnoteHover, MermaidView, ImageView.configure({ bridge: images })],
     content: '',
     editorProps: {
       attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Document', spellcheck: 'true' },

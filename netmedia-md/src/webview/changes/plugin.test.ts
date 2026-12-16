@@ -40,6 +40,17 @@ describe('track changes decorations', () => {
     expect(dom.querySelector('.md-change-inserted.md-change-branch')?.textContent?.trim()).toBe('New');
     expect(dom.querySelector('.md-change-removed.md-change-branch, .md-change-removed-word.md-change-branch .md-change-removed')?.textContent?.trim()).toBe('Old');
     expect(dom.querySelector('.md-change-inserted:not(.md-change-branch)')?.textContent?.trim()).toBe('fresh');
+    const removed = Array.from(dom.querySelectorAll<HTMLElement>('.md-change-removed'));
+    expect(removed.map(node => node.textContent)).toEqual(['Old', 'stale']);
+    for (const node of removed) {
+      expect(node.classList.contains('md-from-git')).toBe(true);
+      expect(node.title).toBe('From Git · read-only');
+      expect(node.getAttribute('aria-description')).toBe(node.title);
+      expect(node.closest('[contenteditable="false"]')).toBeTruthy();
+    }
+    expect(dom.querySelector('.md-change-inserted.md-from-git')).toBeNull();
+    showChanges(editor, changes, undefined, () => {}, current, false);
+    expect(dom.querySelector('.md-from-git')).toBeNull();
   });
 
   it('shows committed blocks and a read-only card with blame', () => {
@@ -49,7 +60,9 @@ describe('track changes decorations', () => {
     const change = changes[0];
     change.origin = 'branch';
     showChanges(editor, [change], change.id, () => {});
-    expect(editor.view.dom.querySelector('.md-change-deletion.md-change-branch')?.textContent).toBe('Old block.');
+    const block = editor.view.dom.querySelector<HTMLElement>('.md-change-deletion.md-change-branch.md-from-git');
+    expect(block?.textContent).toBe('Old block.');
+    expect(block?.title).toBe('From Git · read-only');
     const author = { line: 3, commit: 'abc1234', author: 'Ana', date: '2026-11-01', summary: 'Update' };
     const card = mountChangeCard(editor, change, 0, 1, author, 'Branch · main', () => {}, { run: vi.fn() });
     try {
@@ -70,6 +83,8 @@ describe('track changes decorations', () => {
     try {
       expect(card.querySelector('.md-change-removed')?.textContent).toBe(previousValue);
       expect(card.querySelector('.md-change-inserted')?.textContent).toBe(currentValue);
+      expect(card.querySelector<HTMLElement>('.md-change-removed.md-from-git')?.title).toBe(previousValue ? 'From Git · read-only' : undefined);
+      expect(card.querySelector('.md-change-inserted.md-from-git')).toBeNull();
       expect(card.textContent).not.toContain('→');
     } finally { card.remove(); }
   });

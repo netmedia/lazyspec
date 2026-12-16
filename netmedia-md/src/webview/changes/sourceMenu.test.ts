@@ -11,7 +11,7 @@ const sources: ChangesSourceOption[] = [
   { source: 'branch', label: 'Branch…', detail: '' },
   { source: 'commit', label: 'Earlier commit…', detail: '' },
 ];
-function fixture(selected: 'staged' | 'branch' = 'staged') {
+function fixture(selected: 'staged' | 'branch' | 'save' = 'staged') {
   const host = document.createElement('div');
   document.body.append(host);
   const post = vi.fn();
@@ -28,7 +28,7 @@ function fixture(selected: 'staged' | 'branch' = 'staged') {
 }
 afterEach(() => { document.body.click(); document.body.replaceChildren(); });
 
-it.each(['branch', 'staged'] as const)('shows all sources with a legend only under the selected %s', selected => {
+it.each(['branch', 'staged', 'save'] as const)('shows all sources with a legend only under the selected %s', selected => {
   const { trigger, menu, options } = fixture(selected);
   expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
   expect(menu.getAttribute('aria-label')).toBe('Compare with');
@@ -38,7 +38,15 @@ it.each(['branch', 'staged'] as const)('shows all sources with a legend only und
   const [active] = checked;
   expect(trigger.textContent).toBe('Compare with ' + active.firstChild?.textContent);
   expect(menu.querySelectorAll('.md-source-legend')).toHaveLength(1);
-  expect(active.querySelector('.md-source-legend')?.textContent).toBe(selected === 'branch' ? 'addedremovedon branch' : 'addedremoved');
+  const swatches = [...active.querySelectorAll<HTMLElement>('.md-source-legend > span')];
+  expect(swatches.map(swatch => swatch.textContent)).toEqual(selected === 'branch'
+    ? ['Working addition', 'Working removal', 'Branch addition or move', 'Branch removal']
+    : ['Working addition', 'Working removal']);
+  expect(swatches.map(swatch => swatch.className)).toEqual(selected === 'branch'
+    ? ['added', 'removed md-from-git', 'branch-added', 'removed branch-removed md-from-git']
+    : ['added', selected === 'save' ? 'removed' : 'removed md-from-git']);
+  expect(swatches.filter(swatch => swatch.title).map(swatch => swatch.title)).toEqual(
+    Array(selected === 'branch' ? 2 : selected === 'staged' ? 1 : 0).fill('From Git · read-only'));
 });
 
 it('moves focus, picks with Enter, and closes with Escape or outside click', () => {

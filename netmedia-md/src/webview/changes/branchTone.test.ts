@@ -16,6 +16,27 @@ function compare(base: string, head: string, current: string) {
 }
 
 describe('classifyBranch', () => {
+  it('puts branch markers on the added list item and table row and on the changed code block', () => {
+    const base = [
+      '- List anchor', '| Name | Value |\n| --- | --- |\n| Keep | One |',
+      '```ts\nconst first = 1;\nconst third = 3;\nconst fourth = 4;\nconst fifth = 5;\n```',
+    ].join('\n\n');
+    const current = base.replace('List anchor', 'List anchor\n- Branch item')
+      .replace('| Keep | One |', '| Keep | One |\n| Branch | Row |')
+      .replace('const first = 1;', 'const first = 1;\nconst second = 2;');
+    const { changes } = compare(base, current, current);
+    const editor = new Editor({ element: document.createElement('div'), extensions: [...extensions(), TrackChanges], content: parse(current) });
+    try {
+      showChanges(editor, changes, undefined, () => {}, current);
+      const dom = editor.view.dom;
+      expect(dom.querySelector('li.md-change-block.md-change-branch')?.textContent).toBe('Branch item');
+      expect(dom.querySelector('tr.md-change-block.md-change-branch')?.textContent).toBe('BranchRow');
+      expect(dom.querySelector('pre.md-change-block.md-change-branch .md-change-code-inserted')?.textContent).toContain('const second = 2;');
+      expect(dom.querySelector('.md-from-git')).toBeNull();
+      expect(editor.isEditable).toBe(true);
+    } finally { editor.destroy(); }
+  });
+
   it('marks a committed paragraph addition as branch', () => {
     const head = 'Intro\n\nCommitted';
     const { changes, inserted } = compare('Intro', head, head);

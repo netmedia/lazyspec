@@ -1,9 +1,11 @@
 // ProseMirror-only display decorations and their revision-scoped state.
 import { Extension, type Editor } from '@tiptap/core';
-import { type Node as PMNode } from '@tiptap/pm/model';
+import { type Mark, type Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type DecorationAttrs } from '@tiptap/pm/view';
 import { codeInsertMark, historyWidget, inContainer, movedGhost, removedBlock, removedImage, removedWord } from './widgets';
+import { EDIT_MARKS } from '../markdown/nodes/edits';
+import { markGitHistory } from './historyLabel';
 import type { Change } from './types';
 
 export const changesKey = new PluginKey<DecorationSet>('mdChanges');
@@ -18,6 +20,12 @@ export function displayedChangeRanges(state: EditorState): readonly ChangeRange[
 function branchWidget(node: HTMLElement, origin: Change['origin']): HTMLElement {
   if (origin === 'branch') node.classList.add('md-change-branch');
   return node;
+}
+
+/** Old text beside a document <ins>/<del> is not part of that mark; other formatting still applies to it. */
+function outsideEdits(doc: PMNode, at: number): readonly Mark[] | undefined {
+  const marks = doc.resolve(at).nodeBefore?.marks;
+  return marks?.some(mark => mark.type.name in EDIT_MARKS) ? marks.filter(mark => !(mark.type.name in EDIT_MARKS)) : undefined;
 }
 
 /** The block that carries a change inside a line of text: the innermost text block, not its whole list. */
@@ -41,8 +49,9 @@ function blockAttrs(change: Change, kind: Change['kind']): DecorationAttrs {
   return { class: classes.join(' '), 'data-kind': kind, ...(change.origin === 'working' ? { 'data-working-kind': kind } : {}) };
 }
 
-export function changeDecorations(doc: PMNode, changes: Change[], currentBody = ''): DecorationSet {
+export function changeDecorations(doc: PMNode, changes: Change[], currentBody = '', gitBase = true): DecorationSet {
   const decorations: Decoration[] = [];
+  const history = (node: HTMLElement) => gitBase ? markGitHistory(node) : node;
   for (const change of changes) {
     const { from, to, kind, id } = change;
     if (from < 0 || to > doc.content.size || from > to) continue;
@@ -51,7 +60,7 @@ export function changeDecorations(doc: PMNode, changes: Change[], currentBody = 
       const resolved = doc.resolve(from);
       const anchor = resolved.parent.type.name === 'tableRow' ? resolved.before(resolved.depth) : from;
       const parent = doc.resolve(anchor).parent;
-      decorations.push(historyWidget(anchor, () => inContainer(branchWidget(removedBlock(doc.type.schema, change, currentBody), change.origin), parent)));
+      decorations.push(historyWidget(anchor, () => inContainer(history(branchWidget(removedBlock(doc.type.schema, change, currentBody), change.origin)), parent)));
     } else {
       const node = doc.nodeAt(from);
       const decorate = (pos: number, size: number, as = kind) => decorations.push(Decoration.node(pos, pos + size, blockAttrs(change, as)));
@@ -76,7 +85,7 @@ export function changeDecorations(doc: PMNode, changes: Change[], currentBody = 
         decorations.push(Decoration.inline(range.from, range.to, { class: classes.join(' '), 'data-change-id': String(id) }));
       }
       if (change.detail === 'image' && change.previousValue !== undefined)
-        decorations.push(historyWidget(from, () => branchWidget(removedImage(doc.type.schema, change), change.origin)));
+        decorations.push(historyWidget(from, () => history(branchWidget(removedImage(doc.type.schema, change), change.origin))));
       // Code history and its '+' glyph precede the caret, in that order,
       // so the caret at a changed line's start is drawn on the current line.
       for (const word of change.removed) {
@@ -84,20 +93,20 @@ export function changeDecorations(doc: PMNode, changes: Change[], currentBody = 
           decorations.push(historyWidget(word.at, () => {
             const mark = removedWord(word.text, change.detail === 'code', id);
             mark.dataset.changeId = String(id);
-            return branchWidget(mark, word.origin ?? change.origin);
-          }, change.detail === 'code' ? -2 : -1));
+            return history(branchWidget(mark, word.origin ?? change.origin));
+          }, change.detail === 'code' ? -2 : -1, outsideEdits(doc, word.at)));
       }
       if (change.detail === 'code') for (const range of change.inserted)
         decorations.push(historyWidget(range.from, () => branchWidget(codeInsertMark(), range.origin ?? change.origin)));
     }
     if (change.movedFrom !== undefined && change.movedFrom >= 0 && change.movedFrom <= doc.content.size)
-      decorations.push(historyWidget(change.movedFrom, () => branchWidget(movedGhost(doc.resolve(change.movedFrom!).parent), change.origin)));
+      decorations.push(historyWidget(change.movedFrom, () => history(branchWidget(movedGhost(doc.resolve(change.movedFrom!).parent), change.origin))));
   }
   return DecorationSet.create(doc, decorations);
 }
 
-export function showChanges(editor: Editor, changes: Change[], _current: number | undefined, _select: (id: number) => void, currentBody = ''): void {
-  const set = changes.length ? changeDecorations(editor.state.doc, changes, currentBody) : DecorationSet.empty;
+export function showChanges(editor: Editor, changes: Change[], _current: number | undefined, _select: (id: number) => void, currentBody = '', gitBase = true): void {
+  const set = changes.length ? changeDecorations(editor.state.doc, changes, currentBody, gitBase) : DecorationSet.empty;
   const ranges = changes.map(({ from, to, kind, detail }): ChangeRange => ({ from, to, kind, detail }));
   editor.view.dispatch(editor.state.tr.setMeta(changesKey, set).setMeta(rangesKey, ranges).setMeta('addToHistory', false));
 }

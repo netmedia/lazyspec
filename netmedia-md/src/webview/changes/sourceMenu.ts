@@ -2,6 +2,7 @@
 import { shortcutLabel } from '../shortcuts';
 import type { ChangesSourceOption, HostMessage, WebviewMessage } from '../../protocol';
 import { el } from '../menus/popup';
+import { markGitHistory } from './historyLabel';
 
 type Base = Extract<HostMessage, { type: 'changesBase' }>;
 type Update = Base | Extract<HostMessage, { type: 'changesState' }> | Extract<WebviewMessage, { type: 'changesStatus' }>;
@@ -12,10 +13,15 @@ function button(className: string, label: string) {
   return node;
 }
 
-function legend(branch: boolean) {
+function legend(source: Base['source']) {
   const row = el('span', 'md-source-legend');
-  row.append(el('span', 'added', 'added'), el('span', 'removed', 'removed'));
-  if (branch) row.append(el('span', 'branch', 'on branch'));
+  row.append(el('span', 'added', 'Working addition'));
+  const removed = el('span', 'removed', 'Working removal');
+  row.append(source === 'save' ? removed : markGitHistory(removed));
+  if (source === 'branch') row.append(
+    el('span', 'branch-added', 'Branch addition or move'),
+    markGitHistory(el('span', 'removed branch-removed', 'Branch removal')),
+  );
   return row;
 }
 
@@ -97,7 +103,7 @@ export function mountSourceMenu(host: HTMLElement, send: (message: WebviewMessag
     node.tabIndex = -1;
     node.title = item.detail;
     if (item.target) node.append(el('span', 'md-source-detail', item.detail));
-    if (selected) node.append(legend(item.source === 'branch'));
+    if (selected) node.append(legend(item.source));
     node.addEventListener('click', () => {
       close(true);
       send({ type: 'changesPickSource', source: item.source, ...(item.target && { target: item.target }) });

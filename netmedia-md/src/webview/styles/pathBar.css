@@ -29,10 +29,12 @@
 .md-source-option[aria-checked="true"] { background: var(--vscode-list-activeSelectionBackground, var(--subtle)); color: var(--vscode-list-activeSelectionForeground, var(--fg)); }
 .md-source button:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -1px; }
 .md-source-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.md-source-legend .added { --tone: var(--change-added); }
-.md-source-legend .branch { background: var(--change-branch-text); }
-.md-source-legend .added { background: color-mix(in srgb, var(--tone) 20%, transparent); text-decoration-line: underline; text-decoration-color: var(--tone); text-decoration-thickness: 2px; }
-.md-source-legend .removed { text-decoration: line-through var(--change-removed) 2px; }
+.md-source-legend .added { background: var(--change-added-text); }
+.md-source-legend .removed { text-decoration: line-through var(--change-removed); }
+.md-source-legend .removed.md-from-git { background: var(--change-history-fill); }
+.md-source-legend .branch-removed { text-decoration-color: var(--change-branch); }
+.md-source-legend .branch-added { border-inline-start: 3px solid var(--change-branch); padding-inline-start: 4px; }
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-source-legend :is(.added, .removed, .branch-added) { background: none; outline: 1px solid currentColor; text-decoration-color: currentColor; }
 body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-source-popup,
 body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-source-option[aria-checked="true"] { outline: 1px solid var(--vscode-contrastActiveBorder, currentColor); }
 @media (max-width: 480px) { .md-source-popup { position: fixed; inset: 44px 8px auto auto; max-width: calc(100vw - 16px); } }

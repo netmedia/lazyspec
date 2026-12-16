@@ -23,6 +23,7 @@ import { preserveMergeSelection } from './merge/selection';
 import { navigateChanges } from './changes/types';
 import { mountExternalFlash } from './external/flash';
 import { matchesShortcut } from './shortcuts';
+import { revealExactLine } from './revealLine';
 export { setChangesNavigator } from './changes/types';
 
 let editor: Editor;
@@ -432,7 +433,8 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
       if (before && source) flashExternal(before, { source, frontmatter });
     } else if (m.type === 'revealSourceLine') {
       reader?.cancelRestore();
-      revealSourceLine(m.line);
+      if (!m.exact || !revealExactLine(editor, currentMarkdown(), sourceProjection(), m.line)) revealSourceLine(m.line);
+      lastSourceReveal = window.scrollY;
     } else if (m.type === 'editAccepted') {
       acknowledged = Math.max(acknowledged, m.revision);
       if (acknowledged === revision && timer === undefined && pendingCheckpoint === lastSent) recordCheckpoint();

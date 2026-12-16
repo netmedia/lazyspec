@@ -3,17 +3,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { DEFAULT_SETTINGS } from '../../protocol';
 import { post } from '../bridge';
-import { ParagraphFocus } from '../blocks/paragraphFocus';
+import { ParagraphFocus, viewportParagraph } from '../blocks/paragraphFocus';
+import { parse } from '../markdown/markdown';
 import { extensions } from '../markdown/schema';
 import { applyPaneLayout, applySettings } from '../settings';
 import { mountReader } from './reader';
 import { rememberReadingJump } from './anchors';
+import { ReadingGuard } from './readingGuard';
 
 vi.mock('../bridge', () => ({ post: vi.fn() }));
 
 let editor: Editor | undefined;
 afterEach(() => {
+  const element = editor?.options.element;
   editor?.destroy();
+  if (element instanceof HTMLElement) element.remove();
+  document.getSelection()?.removeAllRanges();
   document.body.className = '';
   document.body.removeAttribute('data-page-width');
   document.body.removeAttribute('data-outline');
@@ -22,6 +27,165 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.mocked(post).mockClear();
+});
+
+describe('editing a document in Reading Mode', () => {
+  const locked = { ...DEFAULT_SETTINGS, readingMode: true, paragraphFocus: false };
+
+  function fixture(markdown = 'Text to edit.\n\n[A link](https://example.test)') {
+    vi.useFakeTimers();
+    const element = document.body.appendChild(document.createElement('div'));
+    const ed = editor = new Editor({ element, extensions: [...extensions(), ParagraphFocus, ReadingGuard], content: parse(markdown) });
+    const reader = mountReader(ed, vi.fn());
+    applySettings(locked, reader);
+    reader.load(undefined);
+    const dom = ed.view.dom;
+    const p = dom.querySelector('p')!;
+    const hit = vi.spyOn(ed.view, 'posAtCoords').mockReturnValue({ pos: 5, inside: 0 });
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    return { ed, reader, dom, p, hit, scroll };
+  }
+
+  const click = (target: Element, init: MouseEventInit = {}) =>
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 123, clientY: 210, ...init }));
+
+  it('unlocks only this reader and leaves the caret, focus and scroll at the click', () => {
+    const { ed, reader, dom, p, hit, scroll } = fixture();
+    const focus = vi.spyOn(dom, 'focus');
+    const before = ed.state.doc;
+    click(p);
+    vi.runOnlyPendingTimers();
+    expect(ed.isEditable).toBe(true);
+    expect(reader.isReading()).toBe(false);
+    expect(ed.state.doc).toBe(before);
+    expect(hit).toHaveBeenCalledWith({ left: 123, top: 210 });
+    expect(ed.state.selection.from).toBe(5);
+    expect(ed.state.selection.empty).toBe(true);
+    expect(document.activeElement).toBe(dom);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(scroll).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+
+    applySettings({ ...locked, textSize: 20 }, reader);
+    expect(ed.isEditable).toBe(true);
+    reader.toggleMode();
+    expect(ed.isEditable).toBe(false);
+    reader.toggleMode();
+    expect(ed.isEditable).toBe(true);
+    applySettings(locked, reader);
+    applySettings(DEFAULT_SETTINGS, reader);
+    expect(ed.isEditable).toBe(true);
+    expect(post).toHaveBeenNthCalledWith(1, { type: 'setReadingMode', enabled: true });
+    expect(post).toHaveBeenNthCalledWith(2, { type: 'setReadingMode', enabled: false });
+    expect(post).toHaveBeenCalledTimes(2);
+    applySettings(locked, reader);
+    expect(ed.isEditable).toBe(false);
+    click(p);
+    vi.runOnlyPendingTimers();
+    applySettings(DEFAULT_SETTINGS, reader);
+    applySettings(locked, reader);
+    expect(ed.isEditable).toBe(false);
+  });
+
+  it('keeps drag and double-click selections locked', () => {
+    const { ed, p } = fixture();
+    const selection = document.getSelection()!;
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 });
+    p.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(false);
+    selection.setBaseAndExtent(p.firstChild!, 0, p.firstChild!, 4);
+    click(p);
+    vi.runOnlyPendingTimers();
+    expect(ed.isEditable).toBe(false);
+    expect(selection.toString()).toBe('Text');
+    selection.collapse(p.firstChild!, 0);
+    click(p);
+    selection.setBaseAndExtent(p.firstChild!, 0, p.firstChild!, 4);
+    click(p, { detail: 2 });
+    p.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+    vi.runOnlyPendingTimers();
+    expect(ed.isEditable).toBe(false);
+    expect(selection.toString()).toBe('Text');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('ignores modified clicks, other buttons, links, controls, widgets and dialogs', () => {
+    const { ed, p, dom, hit } = fixture();
+    for (const init of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }, { button: 2 }]) click(p, init);
+    const link = dom.querySelector('a')!;
+    ed.commands.setTextSelection({ from: 1, to: 5 });
+    document.getSelection()!.setBaseAndExtent(p.firstChild!, 0, p.firstChild!, 4);
+    const open = vi.fn((event: Event) => {
+      expect(ed.state.selection.empty).toBe(true);
+      event.preventDefault();
+    });
+    link.addEventListener('click', open);
+    click(link);
+    expect(open).toHaveBeenCalledOnce();
+    const button = dom.appendChild(document.createElement('button'));
+    click(button);
+    const details = dom.appendChild(document.createElement('details'));
+    click(details.appendChild(document.createElement('summary')));
+    const radio = dom.appendChild(document.createElement('input'));
+    radio.type = 'radio';
+    click(radio);
+    expect(radio.checked).toBe(true);
+    for (const parent of [dom.appendChild(document.createElement('dialog')), dom.appendChild(document.createElement('div'))]) {
+      if (parent.tagName === 'DIV') parent.setAttribute('contenteditable', 'false');
+      click(parent.appendChild(document.createElement('span')));
+      parent.remove();
+    }
+    const history = dom.appendChild(document.createElement('div'));
+    history.className = 'md-change-history';
+    click(history);
+    click(history.appendChild(document.createElement('span')));
+    vi.runOnlyPendingTimers();
+    expect(ed.isEditable).toBe(false);
+    expect(hit).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it.each(['click', 'Space'])('unlocks and toggles a task checkbox with %s', action => {
+    const { ed, reader, dom, scroll } = fixture('- [ ] First task\n- [x] Second task');
+    const [first, second] = dom.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    expect([first.disabled, second.disabled]).toEqual([false, false]);
+    if (action === 'click') click(first);
+    else {
+      first.focus();
+      const space = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true });
+      first.dispatchEvent(space);
+      expect(space.defaultPrevented).toBe(false);
+      expect(reader.isReading()).toBe(true);
+      // jsdom does not synthesize the native keyboard activation click.
+      first.click();
+    }
+    expect(reader.isReading()).toBe(false);
+    expect(first.checked).toBe(true);
+    expect(second.checked).toBe(true);
+    expect(ed.state.doc.firstChild?.firstChild?.attrs.checked).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('moves paragraph focus with the arrow keys while locked', () => {
+    const { ed, reader, dom, scroll } = fixture('First.\n\nSecond.');
+    reader.applySettings(true, true);
+    const [first, second] = dom.querySelectorAll('p');
+    vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 60, 100, 20));
+    vi.spyOn(second, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 100, 20));
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      dom.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+    vi.advanceTimersToNextFrame();
+    press('ArrowDown');
+    expect(viewportParagraph(ed)).toBe(second);
+    press('ArrowUp');
+    expect(viewportParagraph(ed)).toBe(first);
+    expect(reader.isReading()).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+  });
 });
 
 it('samples the latest offset once per save timer and flushes a pending checkpoint on pagehide', () => {

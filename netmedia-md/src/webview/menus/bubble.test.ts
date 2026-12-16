@@ -25,7 +25,7 @@ it.each([
     editor.view.dispatch(editor.state.tr.setMeta('mdBubble', 'show'));
     const buttons = Array.from(host.ownerDocument.querySelectorAll<HTMLButtonElement>('.md-bubble > button'));
     expect(buttons.map(button => button.title)).toEqual([
-      'Turn into', ...['Bold', 'Italic', 'Strikethrough', 'Code', 'Link'].map((title, i) => `${title} (${keys[i]})`), 'Send to Claude Code', 'More: copy and export',
+      'Turn into', ...['Bold', 'Italic', 'Strikethrough', 'Code', 'Link'].map((title, i) => `${title} (${keys[i]})`), 'Mark edit: added or deleted', 'Send to Claude Code', 'More: copy and export',
     ]);
   } finally {
     editor.destroy();

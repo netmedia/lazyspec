@@ -18,6 +18,7 @@ import { LinkAll } from './nodes/links';
 import { knownExternalSchemes, linkDestination } from '../../shared/linkDestination';
 import { ManagedToc } from './nodes/managedToc';
 import { MarkdownTaskList, OrderedListSplit } from './nodes/lists';
+import { DocAdded, DocDeleted } from './nodes/edits';
 import { RawBlock, RawHtml, RawInline } from './nodes/raw';
 import { CommentDirective } from './nodes/directive';
 import { keymapShortcut } from '../shortcuts';
@@ -95,6 +96,8 @@ export function extensions(opts: { placeholder?: boolean } = {}): AnyExtension[]
     RawBlock,
     RawHtml,
     RawInline,
+    DocAdded,
+    DocDeleted,
     ManagedToc,
     Details,
     DetailsSummary,

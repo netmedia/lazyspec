@@ -50,6 +50,8 @@ const RICH_STYLE: Record<string, string> = {
   hr: `border:0;border-top:1px solid ${LINE};margin:16px 0`,
   p: 'margin:0 0 10px',
   mark: 'background:#fff8c5',
+  ins: 'background:#C6EFCE;color:#000;text-decoration:none',
+  del: 'background:#FFC7CE;color:#000;text-decoration:line-through',
   img: 'max-width:100%',
 };
 const ALERT = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i;

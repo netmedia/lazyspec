@@ -10,6 +10,9 @@ import { matchesShortcut } from '../shortcuts';
 
 const VISIBLE_TOP = 56;
 const SAVE_DELAY = 220;
+const CLICK_DELAY = 500;
+const INTERACTIVE = 'a, button, summary, input, select, textarea, label, audio[controls], video[controls], iframe, [tabindex], [contenteditable="false"], [role="button"], [role="link"], [role="checkbox"]';
+const TASK_CHECKBOX = 'ul[data-type="taskList"] > li[data-checked] > label > input[type="checkbox"]';
 
 export function mountReader(editor: Editor, commitProperties: () => void) {
   const { view } = editor;
@@ -18,6 +21,8 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
   const events = new AbortController();
   const { signal } = events;
   let reading = false;
+  let hostReading: boolean | undefined;
+  let clickTimer: ReturnType<typeof setTimeout> | undefined;
   let ready = false;
   let restore: ReadingPosition | undefined;
   let back: ReadingPosition | undefined;
@@ -83,10 +88,6 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
       if (observed === undefined && (resumeTimer !== undefined || observer)) refreshParagraph();
     });
   };
-  const syncChecklist = () => {
-    dom.querySelectorAll<HTMLInputElement>('li[data-checked] > label > input[type="checkbox"]')
-      .forEach((input) => { input.disabled = reading; });
-  };
   const moveParagraph = (direction: -1 | 1) => {
     const current = viewportParagraph(editor);
     const paragraphs = Array.from(dom.querySelectorAll('p'));
@@ -123,9 +124,10 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
     return true;
   };
   // Host snapshots apply absolute values; only a local toggle should take keyboard focus.
-  const setMode = (enabled: boolean, interactive = false) => {
+  const setMode = (enabled: boolean, interactive = false, keepViewport = false) => {
     if (reading === enabled) return;
-    const position = ready && !document.hidden ? captureReadingPosition(view) : undefined;
+    clearTimeout(clickTimer);
+    const position = !keepViewport && ready && !document.hidden ? captureReadingPosition(view) : undefined;
     const paragraph = reading ? viewportParagraph(editor) : null;
     if (enabled && ready) {
       commitProperties();
@@ -141,7 +143,6 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
         ? { role: 'document', 'aria-label': 'Document in Reading Mode', tabindex: '0' }
         : editAttributes },
     });
-    syncChecklist();
     const block = position && applyPosition(position);
     if (!reading && interactive) {
       const target = paragraph instanceof HTMLElement && visible(paragraph) ? paragraph : firstParagraph() ?? block;
@@ -150,6 +151,45 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
     if (interactive) dom.focus({ preventScroll: true });
     refreshParagraph();
   };
+  const cancelClick = () => clearTimeout(clickTimer);
+  dom.addEventListener('pointerdown', cancelClick, { capture: true, signal });
+  dom.addEventListener('dblclick', cancelClick, { capture: true, signal });
+  dom.addEventListener('click', event => {
+    clearTimeout(clickTimer);
+    if (!reading || event.defaultPrevented || event.button !== 0 || event.detail > 1
+      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest('dialog, [role="dialog"], .md-change-history')) return;
+    if (target.matches(TASK_CHECKBOX)) {
+      // Native click (including Space) is followed by the task item's change handler.
+      setMode(false, false, true);
+      return;
+    }
+    const selection = document.getSelection();
+    const link = target.closest('a');
+    if (link && !target.closest('[contenteditable="false"]:not(.ProseMirror)')) {
+      // Chromium can retain a previous text selection when a link is clicked.
+      // Keep selection gestures over the link, and let the existing link handler open it otherwise.
+      if (!view.state.selection.empty && (!selection?.rangeCount || !selection.getRangeAt(0).intersectsNode(link))) {
+        const at = view.state.doc.resolve(view.posAtDOM(link, 0));
+        view.dispatch(view.state.tr.setSelection(TextSelection.near(at)));
+      }
+      return;
+    }
+    const control = target.closest(INTERACTIVE);
+    if (!event.detail || target === dom || (control && control !== dom) || selection?.isCollapsed === false) return;
+    const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
+    const doc = view.state.doc;
+    if (!hit || !doc.resolve(hit.pos).parent.inlineContent) return;
+    // Let a second click or a native text selection cancel the edit gesture.
+    clickTimer = setTimeout(() => {
+      if (doc !== view.state.doc || !dom.contains(target) || document.getSelection()?.isCollapsed === false
+        || document.querySelector('dialog[open]')) return;
+      setMode(false, false, true);
+      dom.focus({ preventScroll: true });
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, hit.pos)));
+    }, CLICK_DELAY);
+  }, { capture: true, signal });
   const toggleMode = () => {
     setMode(!reading, true);
     post({ type: 'setReadingMode', enabled: reading });
@@ -201,6 +241,7 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
   }, { signal });
   editor.on('destroy', () => {
     clearTimeout(timer);
+    clearTimeout(clickTimer);
     if (frame !== undefined) cancelAnimationFrame(frame);
     stopFollowing();
     events.abort();
@@ -208,7 +249,6 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
 
   return {
     load(position: unknown) {
-      if (reading) syncChecklist();
       if (ready) {
         refreshParagraph();
         return;
@@ -232,7 +272,10 @@ export function mountReader(editor: Editor, commitProperties: () => void) {
     canGoBack: () => !!back,
     backToPosition,
     applySettings(readingMode: boolean, paragraphFocus: boolean) {
-      setMode(readingMode);
+      if (hostReading !== readingMode) {
+        hostReading = readingMode;
+        setMode(readingMode);
+      }
       setParagraph(paragraphFocus);
     },
     toggleMode,

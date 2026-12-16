@@ -4,6 +4,7 @@ import { anchorSlug, slugs } from '../../shared/slug';
 import { el, svg } from '../menus/popup';
 import { applySettings, mountViewSettings } from '../settings';
 import { authorFor, authorLabel, mountChangeCard, type ChangeAuthors } from '../changes/card';
+import { GIT_READ_ONLY } from '../changes/historyLabel';
 import { markerGeometry, separateMarkers, markerColour } from '../changes/ruler';
 import { mountChangeViewSwitch } from '../changes/viewSwitch';
 import { buildCompareRows } from './rows';
@@ -52,6 +53,8 @@ export function mountCompare(host: HTMLElement) {
   document.head.append(Object.assign(el('style', ''), { textContent: compareCss }));
   host.classList.add('md-compare');
   const tools = el('header', 'md-compare-tools');
+  const historyLabel = el('span', 'md-compare-history-label', GIT_READ_ONLY);
+  historyLabel.hidden = true;
   const panes = el('div', 'md-compare-panes');
   const original = pane('original', 'Original · read-only');
   const modified = pane('modified', 'Your file · working tree');
@@ -116,7 +119,7 @@ export function mountCompare(host: HTMLElement) {
   function showCard() {
     const review = reviews[active];
     if (!review) { closeCard(); return; }
-    const next = mountChangeCard(undefined, review.change, active, reviews.length, authorFor(review.change, authors), source, closeCard, '');
+    const next = mountChangeCard(undefined, review.change, active, reviews.length, authorFor(review.change, authors), source, closeCard, '', !historyLabel.hidden);
     if (card) { card.replaceChildren(...next.childNodes); next.remove(); }
     else card = next;
     card.classList.add('md-compare-card');
@@ -271,7 +274,7 @@ export function mountCompare(host: HTMLElement) {
   const next = arrow('Next change', 1, 'M6 13l6 6 6-6');
   prev.disabled = next.disabled = true;
   navigation.append(prev, next, status);
-  tools.append(navigation, syncLabel, button('Open Source Diff', () => post({ type: 'compareSource' })));
+  tools.append(navigation, syncLabel, button('Open Source Diff', () => post({ type: 'compareSource' })), historyLabel);
   host.append(tools, panes);
   mountViewSettings(tools);
   const viewSwitch = mountChangeViewSwitch(tools, 'compare');
@@ -313,6 +316,7 @@ export function mountCompare(host: HTMLElement) {
   onHostMessage(message => {
     if (message.type === 'settings') { applySettings(message.settings); return; }
     if (message.type === 'compareError') {
+      historyLabel.hidden = true;
       shown = undefined;
       viewSwitch.hidden = true;
       closeCard();
@@ -327,6 +331,7 @@ export function mountCompare(host: HTMLElement) {
       return;
     }
     if (message.type !== 'compareDocument') return;
+    historyLabel.hidden = !message.gitOnly;
     viewSwitch.hidden = !message.canOpenDocument;
     source = message.originalLabel ?? 'Original · read-only';
     original.heading.textContent = original.heading.title = source;
