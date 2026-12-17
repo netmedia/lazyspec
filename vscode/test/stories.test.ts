@@ -82,3 +82,29 @@ test('links in the editor: the heading an anchor names', () => {
   assert.strictEqual(anchorHeading(md, 'story-2-upit'), 'Story 2 – Upit');
   assert.strictEqual(anchorHeading(md, 'nothing'), '');
 });
+
+test('stories: three labelled paragraphs (Story_Purpose, _Details, _EntryPoints), the old one-line and two-line forms still work', () => {
+  const st = require('../src/stories');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-story3-'));
+  const spec = path.join(dir, 'spec.md');
+  const body = '\n**Priority**: P1 · **Sources**: S2\n\nSustav MORA (MUST) ispuniti kriterije prihvaćanja ovog zahtjeva.\n\n#### Scenario: REZ-S-1 Dodavanje\n- **WHEN** vlasnik doda brod\n- **THEN** brod je na popisu\n';
+  fs.writeFileSync(spec, '## ADDED Requirements\n\n### Requirement: REZ-R-14 Evidencija brodova\n**Story_Purpose**: Kao vlasnik, želim voditi evidenciju brodova.\n**Story_Details**: Brodove dodajem na istom obrascu.\n**Story_EntryPoints**: Do obrasca dolazim s popisa. Prazan popis brodova vodi me na dodavanje broda.\n' + body
+    + '\n### Requirement: REZ-R-15 Posada\n**Story**: Jedan redak priče.\n' + body
+    + '\n### Requirement: REZ-R-16 Stari oblik\n**Story**:\nTekst u retku ispod oznake.\n' + body);
+  assert.ok(st.hasStories(fs.readFileSync(spec, 'utf8')));
+  const [a, b, c] = st.parseStories(spec);
+  assert.deepStrictEqual(a.paragraphs, ['Kao vlasnik, želim voditi evidenciju brodova.', 'Brodove dodajem na istom obrascu.', 'Do obrasca dolazim s popisa. Prazan popis brodova vodi me na dodavanje broda.']);
+  assert.deepStrictEqual(b.paragraphs, ['Jedan redak priče.']);
+  assert.deepStrictEqual(c.paragraphs, ['Tekst u retku ispod oznake.']);
+  const page = st.storyPage(a, 1, null);
+  assert.ok(page.includes('Kao vlasnik, želim voditi evidenciju brodova.\n\nBrodove dodajem na istom obrascu.\n\nDo obrasca dolazim s popisa. Prazan popis brodova vodi me na dodavanje broda.\n\n### Acceptance criteria'));
+  assert.ok(!page.includes('Story_') && !page.includes('Dev notes'));
+  assert.ok(st.storyPage(b, 2, null).includes('Jedan redak priče.\n\n### Acceptance criteria'));
+  const real = 'D:/Development/RagusaNautica/ERP/openspec/changes/g1-booking-core/specs/fleet/spec.md';
+  if (fs.existsSync(real)) {
+    const all = st.parseStories(real); const r14 = all.find((s: { id: string }) => s.id === 'REZ-R-14');
+    assert.strictEqual(r14.paragraphs.length, 3);
+    assert.ok(st.storyPage(r14, 1, null).includes('Prazan popis brodova vodi me na dodavanje broda.'));
+    assert.ok(all.some((s: { id: string; paragraphs: string[] }) => s.id === 'REZ-R-15' && s.paragraphs.length === 3));
+  }
+});

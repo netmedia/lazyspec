@@ -191,7 +191,7 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         const t = new vscode.TreeItem(storyHeading(s, n.n), C.None);
         t.description = [s.priority, s.id].filter(x => x).join(' · ');
         t.iconPath = new vscode.ThemeIcon('book', new vscode.ThemeColor('lazyspec.accent'));
-        t.tooltip = new vscode.MarkdownString(`**${storyHeading(s, n.n)}**  \n${s.paragraph}  \n${s.criteria.length} acceptance criteria`);
+        t.tooltip = new vscode.MarkdownString(`**${storyHeading(s, n.n)}**  \n${s.paragraphs.join('  \n')}  \n${s.criteria.length} acceptance criteria`);
         t.command = { command: 'lazyspec.readStory', title: 'Read', arguments: [n.project.root, n.change.dir, s.id] };
         t.id = `story:${n.change.dir}:${s.id || n.n}`;
         return t;

@@ -523,7 +523,7 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 - A `models.md` artifact gets its own tab and export chapter; tables whose first column is *Change* / *Promjena* colour `+` `~` `-` rows, and the export draws a models diagram from ``### `Name` `` headings and `**Relations:**` / `**Veze:**` lines.
 - The schema's `language:` sets the export language (`hr`, `en`, `de`, `nl`).
 - An artifact of several files lists them in reading order (numbers as numbers), each under its title.
-- **Netmedia's `stories` schema** (the specs are the stories: a requirement with a `**Story**:` paragraph is a
+- **Netmedia's `stories` schema** (the specs are the stories: a requirement with `**Story_Purpose**:`, `**Story_Details**:` and `**Story_EntryPoints**:` lines - three paragraphs shown in that order; the old one-line `**Story**:` still reads - is a
   story, its scenarios the acceptance criteria): the change lists its stories first (*Story 2 – Upit i odluka
   vlasnika*, P1), then Tasks and Open questions, and the rest under **Technical** (Brief, Specs, Models, Research,
   Design). Read opens on **Stories**: the brief with the story list, then every story's page - its paragraph, the
