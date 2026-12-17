@@ -8,7 +8,7 @@ import * as path from 'path';
 import { slug } from './links';
 
 export interface Criterion { id: string; name: string; given: string; when: string; then: string; and: string[] }
-export interface Story { id: string; title: string; paragraph: string; priority: string; sources: string; criteria: Criterion[]; file: string; line: number }
+export interface Story { id: string; title: string; paragraph: string; paragraphs: string[]; priority: string; sources: string; criteria: Criterion[]; file: string; line: number }
 export interface StoryTask { id: string; text: string; done: boolean }
 
 const read = (f: string) => { try { return fs.readFileSync(f, 'utf8').replace(/\r/g, ''); } catch { return ''; } };
@@ -16,26 +16,32 @@ const ID = /^([A-Z][A-Z0-9]{1,5}-[A-Z]-\d{2,})\s+(.*)$/;
 const sentence = (t: string) => { t = t.trim(); if (!t) { return t; } t = t[0].toUpperCase() + t.slice(1); return /[.!?…”"]$/.test(t) ? t : t + '.'; };
 
 /** A spec's text has stories: a requirement with a "**Story**:" line. */
-export function hasStories(text: string): boolean { return /^\*\*Story\*\*:/m.test(text); }
+export function hasStories(text: string): boolean { return /^\*\*Story(?:_Purpose|_Details|_EntryPoints)?\*\*:/m.test(text); }
+
+const STORY_LABELS = ['Story_Purpose', 'Story_Details', 'Story_EntryPoints'];
 
 /** The stories of a spec file (requirements with a "**Story**:" line), in file order. */
 export function parseStories(file: string): Story[] {
   const text = read(file); const out: Story[] = [];
   const lines = text.split('\n'); let cur: Story | null = null; let scn: Criterion | null = null;
+  let parts: Record<string, string> = {}; let open = '';
+  const done = () => { if (cur) { const p = STORY_LABELS.some(k => parts[k]) ? STORY_LABELS.map(k => parts[k]).filter(x => x) : (parts.Story ? [parts.Story] : []); cur.paragraphs = p; cur.paragraph = p[0] || ''; } parts = {}; open = ''; };
   lines.forEach((l, i) => {
     let m = /^###\s+Requirement:\s*(.+?)\s*$/.exec(l);
     if (m) {
       const im = ID.exec(m[1]);
-      cur = { id: im ? im[1] : '', title: im ? im[2] : m[1], paragraph: '', priority: '', sources: '', criteria: [], file, line: i + 1 };
+      done();
+      cur = { id: im ? im[1] : '', title: im ? im[2] : m[1], paragraph: '', paragraphs: [], priority: '', sources: '', criteria: [], file, line: i + 1 };
       out.push(cur); scn = null; return;
     }
-    if (/^#{1,3}\s/.test(l)) { cur = null; scn = null; return; }
+    if (/^#{1,3}\s/.test(l)) { done(); cur = null; scn = null; return; }
     if (!cur) { return; }
     const c: Story = cur;
     m = /^####\s+(?:Scenario|Scenarij|Szenario):\s*(.+?)\s*$/.exec(l);
     if (m) { const im = ID.exec(m[1]); scn = { id: im ? im[1] : '', name: im ? im[2] : m[1], given: '', when: '', then: '', and: [] }; c.criteria.push(scn); return; }
     if (!scn) {
-      if ((m = /^\*\*Story\*\*:\s*(.*)$/.exec(l))) { c.paragraph = m[1].trim(); }
+      if ((m = /^\*\*(Story_Purpose|Story_Details|Story_EntryPoints|Story)\*\*:\s*(.*)$/.exec(l))) { open = m[1]; parts[m[1]] = m[2].trim(); }
+      else if (open && l.trim() && !l.startsWith('**') && !parts[open]) { parts[open] = l.trim(); open = ''; }  // old form: the text on the line below the label
       else if ((m = /^\*\*Priority\*\*:\s*(P\d)/.exec(l))) { c.priority = m[1]; const s = /\*\*Sources\*\*:\s*(.*)$/.exec(l); c.sources = s ? s[1].trim() : ''; }
       return;
     }
@@ -45,6 +51,7 @@ export function parseStories(file: string): Story[] {
       if (k === 'GIVEN') { sc.given = v; } else if (k === 'WHEN') { sc.when = v; } else if (k === 'THEN') { sc.then = v; } else { sc.and.push(v); }
     }
   });
+  done();
   return out.filter(s => s.paragraph);
 }
 
@@ -96,7 +103,7 @@ export function storyKey(dir: string, id: string): string { return path.join(dir
 
 /** A story's page: title, meta, the paragraph, the criteria, its tasks and its dev notes. */
 export function storyPage(s: Story, n: number, f: ChangeFiles | null): string {
-  const L = [`**${[s.priority, s.id].filter(x => x).join(' · ')}**`, '', s.paragraph, '', '### Acceptance criteria', ''];
+  const L = [`**${[s.priority, s.id].filter(x => x).join(' · ')}**`, '', ...s.paragraphs.flatMap(p => [p, '']), '### Acceptance criteria', ''];
   s.criteria.forEach((c, i) => L.push(`${i + 1}. ${criterionText(c)}${c.id ? ` \`${c.id}\`` : ''}`));
   if (f) {
     const ts = storyTasks(read(f.tasks), s.id);
@@ -123,7 +130,7 @@ export function storyIssues(f: ChangeFiles): string[] {
     for (const blk of text.split(/\n(?=### Requirement:)/).slice(1)) {
       const head = blk.split('\n')[0].replace(/^### Requirement:\s*/, '');
       const body = blk.split(/\n(?=#### )/)[0].split('\n').slice(1).filter(l => l.trim() && !l.startsWith('<!--'));
-      if (!body.some(l => l.startsWith('**Story**:'))) { out.push(`${head}: no "**Story**:" paragraph`); continue; }
+      if (!body.some(l => /^\*\*Story(?:_Purpose|_Details|_EntryPoints)?\*\*:/.test(l))) { out.push(`${head}: no "**Story**:" paragraph`); continue; }
       if (body.some(l => !l.startsWith('**') && !/\bMUST\b|\bSHALL\b/.test(l))) { out.push(`${head}: text outside the story line`); }
       if (!body.some(l => /\bMUST\b|\bSHALL\b/.test(l))) { out.push(`${head}: the normative line is missing`); }
       if (!body.some(l => /^\*\*Priority\*\*: P[123]\b/.test(l))) { out.push(`${head}: "**Priority**: P1|P2|P3" is missing`); }
