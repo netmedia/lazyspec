@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.2
+
+- **A story from three lines:** a requirement with `**Story_Purpose**:`, `**Story_Details**:` and `**Story_EntryPoints**:`
+  lines shows its three paragraphs, in that order, on the story page. The old one-line `**Story**:` still reads.
+
 ## 0.22.1
 
 - **A story change opens on its main page:** a click on the change in the tree opens Read on Stories (its brief and
