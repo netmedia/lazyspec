@@ -241,7 +241,20 @@ function artifactFiles(dir, generates) {
     return isFile(p) ? [p] : [];
   }
   const rx = globRegex(pattern);
-  return walk(dir).filter((f) => rx.test(path.relative(dir, f).replace(/\\/g, "/"))).sort();
+  return walk(dir).filter((f) => rx.test(path.relative(dir, f).replace(/\\/g, "/"))).sort(byPath(dir));
+}
+function byPath(dir) {
+  const parts = (f) => path.relative(dir, f).replace(/\\/g, "/").replace(/\.md$/i, "").split("/");
+  return (a, b) => {
+    const x = parts(a), y = parts(b);
+    for (let i = 0; i < Math.min(x.length, y.length); i++) {
+      const c = x[i].localeCompare(y[i], void 0, { numeric: true, sensitivity: "base" });
+      if (c) {
+        return c;
+      }
+    }
+    return x.length - y.length;
+  };
 }
 var DEFAULT_WORKFLOW = {
   name: "spec-driven",
@@ -1218,11 +1231,11 @@ function removeEntries(p, entries) {
   const report = [];
   const direct = entries.filter((e) => e.item.type !== "spec" || e.kind === "sec");
   const main = entries.filter((e) => e.item.type === "spec" && e.kind !== "sec");
-  const byPath = /* @__PURE__ */ new Map();
+  const byPath2 = /* @__PURE__ */ new Map();
   for (const e of direct) {
-    byPath.set(e.path, [...byPath.get(e.path) || [], e]);
+    byPath2.set(e.path, [...byPath2.get(e.path) || [], e]);
   }
-  for (const [file, group] of byPath) {
+  for (const [file, group] of byPath2) {
     if (!fs2.existsSync(file)) {
       continue;
     }
@@ -1532,13 +1545,14 @@ function syncState(p) {
       const self = selfHash(dep.doc.files);
       const now = snapshot(p, dep.ups);
       const old = rec[dep.doc.id];
-      if (!old || old.self !== self) {
+      const was = old?.up || {};
+      const upChanged = [.../* @__PURE__ */ new Set([...Object.keys(was), ...Object.keys(now)])].some((k) => !was[k] || !now[k] || was[k].hash !== now[k].hash);
+      if (!old || old.self !== self && !upChanged) {
         rec[dep.doc.id] = { self, up: now };
         changed = true;
         continue;
       }
       const diffs = [];
-      const was = old.up || {};
       for (const rel2 of [.../* @__PURE__ */ new Set([...Object.keys(was), ...Object.keys(now)])].sort(byName)) {
         const a = was[rel2], b = now[rel2];
         if (a && b && a.hash === b.hash) {

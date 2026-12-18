@@ -18,6 +18,8 @@ import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask }
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
 import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
+import { isStoryChange, storyFiles } from './links-stories';
+import { storyIssues, storyKey } from './stories';
 import { changedFiles, finishReview, initReview, setStaleCheck, onReviewBranch, prState, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
@@ -431,7 +433,7 @@ function targetOf(arg: unknown): { project: Project; change?: Change; spec?: Spe
   }
   const n = arg as Node;
   if ('kind' in n) {
-    if (n.kind === 'change' || n.kind === 'doc' || n.kind === 'cap' || n.kind === 'taskGroup' || n.kind === 'task' || n.kind === 'file') { return { project: n.project, change: n.change }; }
+    if (n.kind === 'change' || n.kind === 'doc' || n.kind === 'cap' || n.kind === 'taskGroup' || n.kind === 'task' || n.kind === 'file' || n.kind === 'story' || n.kind === 'technical') { return { project: n.project, change: n.change }; }
     if (n.kind === 'spec') { return { project: n.project, spec: n.spec }; }
     if (n.kind === 'group') { return { project: n.project, group: n.id }; }
     if (n.kind === 'req' || n.kind === 'scn' || n.kind === 'sec') { return n.owner.type === 'spec' ? { project: n.project, spec: n.owner } : { project: n.project, change: n.owner }; }
@@ -601,8 +603,13 @@ async function syncCommand(node?: unknown, nodes?: unknown[], all = false, direc
   if (pick?.v === 'mark') { for (const i of items) { setInSync(proj, i.change); } reload(); void vscode.window.showInformationMessage(`${what}: marked as in sync.`); }
   // The agent done: each change marked as in sync against what it was given (the prompt's snapshot each).
   if (pick?.v === 'update') {
-    const many = items.length > 1;
-    await agentTask(proj, `Update ${what}`, many ? `sync-${items.length}-changes` : `sync-${items[0].change.name}`, syncPromptMany(proj, items), rel => items.map(i => saveSyncSnapshot(proj, i.change, i.stale, rel, many)));
+    // A change the agent is already updating isn't given to it a second time.
+    const busy = items.filter(i => syncingChanges().has(i.change.name)).map(i => i.change.name);
+    const todo = items.filter(i => !busy.includes(i.change.name));
+    if (busy.length) { void vscode.window.showInformationMessage(`${busy.join(', ')}: already being updated by the agent - ${todo.length ? 'skipped' : 'not started again'}.`); }
+    if (!todo.length) { return; }
+    const many = todo.length > 1, label = many ? `${todo.length} changes` : todo[0].change.name;
+    await agentTask(proj, `Update ${label}`, many ? `sync-${todo.length}-changes` : `sync-${todo[0].change.name}`, syncPromptMany(proj, todo), rel => todo.map(i => saveSyncSnapshot(proj, i.change, i.stale, rel, many)), todo.map(i => i.change.name));
   }
 }
 
@@ -629,7 +636,7 @@ async function revertSource(arg?: unknown) {
   const t = targetOf(arg);
   if (!t?.change) { return; }
   const p = t.project, c = t.change;
-  const { files, cannot } = revertPlan(p, c);
+  const { files, cannot, check } = revertPlan(p, c);
   if (!files.length) {
     void vscode.window.showWarningMessage(`${c.name}: nothing to revert${cannot.length ? ` - ${cannot.join('; ')}` : ''}. Undo (since the last commit) or Update with the agent instead.`);
     return;
@@ -647,7 +654,7 @@ async function revertSource(arg?: unknown) {
     void vscode.commands.executeCommand('setContext', 'lazyspec.revertPending', true);
     const what = files.length === 1 ? files[0].rel : `${files.length} files`;
     const how = files.map(f => f.how === 'commit' ? 'as committed' : 'its requirements as they were').filter((x, i, l) => l.indexOf(x) === i).join(', ');
-    void vscode.window.showWarningMessage(`Revert ${what} to what ${c.name}'s documents were written from (${how})? The diff shows it: left now, right after.${cannot.length ? ` Not reverted: ${cannot.join('; ')}.` : ''} An edit that wasn't committed is lost.`, 'Revert', 'Cancel')
+    void vscode.window.showWarningMessage(`Revert ${what} to what ${c.name}'s documents were written from (${how})? The diff shows it: left now, right after.${cannot.length ? ` Not reverted: ${cannot.join('; ')}.` : ''}${check.length ? ` Check after the revert: ${check.join('; ')}.` : ''} An edit that wasn't committed is lost.`, 'Revert', 'Cancel')
       .then(pick => settleRevert(pick === 'Revert'));
   });
   // The diffs closed either way (their right side is a temporary file).
@@ -796,7 +803,7 @@ function reloadSoon() {
 function select(n: Node | undefined) {
   if (!n) { return; }
   let s: Selected = null;
-  if (n.kind === 'change' || n.kind === 'doc' || n.kind === 'cap' || n.kind === 'taskGroup' || n.kind === 'task' || n.kind === 'file') { s = { kind: 'change', project: n.project, change: n.change }; }
+  if (n.kind === 'change' || n.kind === 'doc' || n.kind === 'cap' || n.kind === 'taskGroup' || n.kind === 'task' || n.kind === 'file' || n.kind === 'story' || n.kind === 'technical') { s = { kind: 'change', project: n.project, change: n.change }; }
   else if (n.kind === 'req' || n.kind === 'scn' || n.kind === 'sec') { s = n.owner.type === 'spec' ? { kind: 'spec', project: n.project, spec: n.owner } : { kind: 'change', project: n.project, change: n.owner }; }
   else if (n.kind === 'spec') { s = { kind: 'spec', project: n.project, spec: n.spec }; }
   else if (n.kind === 'group') { s = { kind: 'group', project: n.project, id: n.id }; }
@@ -1008,7 +1015,21 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
   reg('lazyspec.initOpenSpec', initOpenSpec);
   reg('lazyspec.writeDoc', writeDoc);
-  reg('lazyspec.validate', async (arg?: { root?: string }) => { const p = await pickProject(arg); if (p) { runCli(p, ['validate', '--all', '--strict', '--no-interactive'], 'Validate'); } });
+  reg('lazyspec.validate', async (arg?: { root?: string }) => {
+    const p = await pickProject(arg);
+    if (!p) { return; }
+    runCli(p, ['validate', '--all', '--strict', '--no-interactive'], 'Validate');
+    // The story rules (Netmedia's stories schema, SP 18) on every active change written as stories.
+    const issues = p.changes.filter(c => !c.archived && isStoryChange(c)).flatMap(c => storyIssues(storyFiles(c)).map(x => `${c.name}: ${x}`));
+    if (issues.length) {
+      output.appendLine(`Stories (${issues.length}):`); issues.forEach(x => output.appendLine(`  ${x}`)); output.show(true);
+      void vscode.window.showWarningMessage(`Stories: ${issues.length} problem(s) - see the LazySpec output.`);
+    }
+  });
+  reg('lazyspec.readStory', (root: string, dir: string, id: string) => {
+    const p = projectOf(root); const c = p?.changes.find(x => x.dir === dir);
+    if (p && c) { ReadPanel.show({ kind: 'change', project: p, change: c }, readActions, { file: storyKey(c.dir, id), line: 0, anchor: '' }); }
+  });
   reg('lazyspec.archive', async (arg?: unknown) => {
     let t = targetOf(arg);
     if (!t?.change) { const p = await pickProject(); const c = p && await pickChange(p); if (p && c) { t = { project: p, change: c }; } }

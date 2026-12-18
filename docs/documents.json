@@ -17,7 +17,11 @@
         ["30.11.2026", "0.9.0", "Out of date shared with the team: each change's .lazyspec-sync.json, committed"],
         ["03.12.2026", "0.10.0", "netmedia.yaml: the export folder and translation settings shared by every Netmedia tool; how it works, the VS Code and LazySpec for Claude chapters (every tool), every screen and prompt with screenshots, process diagrams"],
         ["04.12.2026", "0.11.0", "Initialize OpenSpec and the first change in VS Code; a click on a group reads it; undo several or all, and a sync taken back fully"],
-        ["04.12.2026", "0.12.0", "VS Code in its own look (screenshots retaken); New Change asks the group, the schema and the proposal everywhere; Initialize OpenSpec in the terminal UI; saved wholes in LazySpec for Claude"]
+        ["04.12.2026", "0.12.0", "VS Code in its own look (screenshots retaken); New Change asks the group, the schema and the proposal everywhere; Initialize OpenSpec in the terminal UI; saved wholes in LazySpec for Claude"],
+        ["15.12.2026", "0.21.0", "The stories schema: story pages in reading order and by title; links between them followed in Read"],
+        ["15.12.2026", "0.22.0", "The specs are the stories: story pages from the specs, tasks and dev notes; Technical; Ctrl+click on links in the formatted editor"],
+        ["17.12.2026", "0.22.2", "A story from three lines: Story_Purpose, Story_Details and Story_EntryPoints shown as three paragraphs"],
+        ["18.12.2026", "0.23.0", "Where a story comes from: Justification on the story page (Made up marked), effort in the header and the list, the SP 18.6 checks on stories schema 4"]
       ]
     },
     {
@@ -33,7 +37,8 @@
         ["30.11.2026", "0.9.0", "Out of date shared with the team: each change's .lazyspec-sync.json, committed"],
         ["03.12.2026", "0.10.0", "netmedia.yaml: the export folder and translation settings shared by every Netmedia tool"],
         ["04.12.2026", "0.11.0", "Undo several (Space, a) or everything (A); a synced change's out-of-date record offered back"],
-        ["04.12.2026", "0.12.0", "n: the new change's group, schema and proposal; Enter where there is no openspec/: openspec init"]
+        ["04.12.2026", "0.12.0", "n: the new change's group, schema and proposal; Enter where there is no openspec/: openspec init"],
+        ["09.12.2026", "0.20.0", "Sync runs: lazyspec: syncModel: (default sonnet), one sync per change, the files a run changed listed"]
       ]
     },
     {

@@ -1,9 +1,86 @@
 # Changelog
 
-## 0.19.5
+## 0.23.1
 
 - **Your Markdown editor choice stays:** LazySpec sets the formatted editor for `**/openspec/**/*.md` only while no
   editor is set for it, and no longer writes it back over another editor you chose (for example netmedia.md).
+
+## 0.23.0
+
+- **Where a story comes from (stories schema 4, SP 18.6):** the story page shows **Justification** between Tasks and
+  Dev notes - `design.md`'s `## Justification` → `### <ID> <title>`: *Origin*, *Requested by*, *Made up* and
+  *Functional not included*. The spec's `**Sources**:` line moved there from Dev notes; a story with its own *Origin*
+  shows that instead.
+- **Made up stands out:** the *Made up* bullet is marked ⚠ on the story page, and the story list marks each story
+  with made-up parts (*⚠ made up*), until the spec approver confirms them.
+- **Effort:** read from the dev notes' *Complexity vs. effort* (`effort: tiny | small | medium | large`) and shown
+  in the story's header (*P1 · AGE-R-03 · medium*) and in the story list.
+- **Checks:** with a stories schema of version 4 or higher (`openspec/schemas/stories/schema.yaml`), Validate also
+  reports what `stories.py` reports: no `## Justification` or one after `## Stories`, a story without its
+  justification, none of Origin / Requested by / Made up, no Functional not included, no Complexity vs. effort with
+  an effort, no Technical work, no Technical not included. On version 3 or older, none of these.
+
+## 0.22.2
+
+- **A story from three lines:** a requirement with `**Story_Purpose**:`, `**Story_Details**:` and `**Story_EntryPoints**:`
+  lines shows its three paragraphs, in that order, on the story page. The old one-line `**Story**:` still reads.
+
+## 0.22.1
+
+- **A story change opens on its main page:** a click on the change in the tree opens Read on Stories (its brief and
+  story list), as a click on a story opens it at the story.
+- **A group of story changes reads as stories:** each change's main page and stories under Stories, then Tasks, Open
+  questions, Specs and the technical documents - no longer the old tabs per document.
+- **Easier to move around:** every story has its own header that stays on top while you read it (book icon, Source
+  opens its spec), the story list links to them, the criteria, tasks and dev notes are sub-headings, tasks show
+  ☐ / ☑, and the sources moved from the top of the story into its dev notes.
+
+## 0.22.0
+
+- **The specs are the stories (Netmedia's `stories` schema, version 3):** a requirement with a `**Story**:` paragraph
+  is a story and its scenarios are the acceptance criteria. LazySpec puts the story page together from three files:
+  the paragraph and the criteria from the spec (numbered, as sentences: *"Vlasnik doda agenciju i dva korisnika. Oba
+  se prijave…"*), the tasks from `tasks.md`'s group `(<REQ-ID>)` (their scenario IDs shown as AC numbers) and the dev
+  notes from `design.md`'s `## Stories`. The normative line OpenSpec needs is not shown.
+- **The change's tree:** the stories first (*Story 2 – …*, priority and ID), then Tasks and Open questions;
+  Brief, Specs, Models, Research and Design under one collapsed **Technical** node. A click on a story opens Read at it.
+- **Read opens on Stories:** the brief with the story list (each linked to its page), then every story's page; the
+  other documents after, the technical ones last. **Scope:** a living spec of stories reads the same way.
+- **Validate** also checks the story rules (one paragraph, priority, the normative line, no A1/E1 paths, a task group
+  and dev notes per story, no *priča*) and lists what is wrong in the LazySpec output.
+- **Links in the formatted editor:** Ctrl+click (Cmd+click on macOS) opens a link - the web in the browser, a
+  document of the project in the formatted editor at the heading its anchor names, `#…` a heading of the same
+  document; hovering shows where it goes. A plain click still edits the link's text.
+- The PowerShell LazySpec shows the specs of a stories change as they are.
+
+## 0.21.0
+
+- **The stories schema (Netmedia):** an artifact of several files - `stories.md` and `stories/*.md` - lists its
+  files in reading order: the overview first, then the pages by number (`stories/2-…` before `stories/10-…`).
+  Each is shown by its title (*Story 4 – Upit i odluka vlasnika*) in the tree and in Read, not by its path; the
+  stories artifact has its own icon.
+- **Links followed in Read:** a link in a document to a part already in the panel - another story page, the
+  overview, a scenario in the specs (`../specs/x/spec.md#scenario-…`), a heading on the same page (`#…`) - goes
+  there: its tab, scrolled to the heading. A link to a folder (`specs/`) opens its tab. Other documents open as
+  before; a folder link no longer tries to open the folder as a file.
+- **The same order in the PowerShell LazySpec:** files of a glob artifact in reading order, numbers as numbers.
+
+## 0.20.0
+
+- **Syncs on Sonnet:** bringing documents up to date runs Claude Code with `--model sonnet` - the work is
+  mechanical. Setting `lazyspec.sync.model` (empty: Claude Code's default); answers and other tasks unchanged.
+- **One sync per change at a time:** a change already being updated can't be sent again (two quick clicks used
+  to start two runs); Update several skips the ones already running and says so.
+- **Not marked without the OpenSpec CLI:** *openspec CLI not found: not marked in sync* - also for Claude Code in
+  the terminal. The output lists the files a run changed, or *no file changed*.
+- **Your edit no longer hides what changed upstream:** editing an out-of-date tasks.md or design.md used to mark
+  it as current; now it stays out of date until it's synced or marked (an edit with nothing changed upstream is
+  still taken as current). Revert says *<document> edited since: check it* for such a document.
+- **The same in the PowerShell LazySpec:** sync runs on `sonnet` (`lazyspec: syncModel:` in `openspec/config.yaml`;
+  empty: Claude Code's default), one sync per change at a time, and the files a run changed (or *no file changed*)
+  after it.
+- **Shorter sync prompts:** a requirement's before and now are printed once per prompt; later documents that need
+  it refer to it.
 
 ## 0.19.4
 

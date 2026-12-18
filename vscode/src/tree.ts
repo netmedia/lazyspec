@@ -4,7 +4,9 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Capability, Change, Doc, Entry, idLabel, itemTitle, plainInline, Project, readText, Requirement, Spec, Task, TaskGroup } from './model';
+import { Capability, Change, Doc, Entry, fileTitle, idLabel, itemTitle, plainInline, Project, readText, Requirement, Spec, Task, TaskGroup } from './model';
+import { changeStories, Story, storyHeading } from './stories';
+import { isStoryChange, storyFiles } from './links-stories';
 
 export interface Section { title: string; line: number; level: number; children: Section[] }
 type Owner = Spec | Change;
@@ -22,7 +24,9 @@ export type Node =
   | { kind: 'spec'; project: Project; spec: Spec }
   | { kind: 'req'; project: Project; owner: Owner; cap: string; file: string; req: Requirement }
   | { kind: 'scn'; project: Project; owner: Owner; cap: string; file: string; req: string; name: string; line: number }
-  | { kind: 'sec'; project: Project; owner: Owner; file: string; section: Section };
+  | { kind: 'sec'; project: Project; owner: Owner; file: string; section: Section }
+  | { kind: 'story'; project: Project; change: Change; story: Story; n: number }
+  | { kind: 'technical'; project: Project; change: Change; docs: Doc[] };
 
 export interface Settings { grouped: boolean; showArchived: boolean; sort: 'name' | 'name-desc' | 'recent'; documents: 'formatted' | 'preview' | 'source' }
 export interface Hooks { stale(p: Project, c: Change): boolean; syncing(p: Project, c: Change): boolean }
@@ -86,6 +90,7 @@ function docIcon(id: string, isSpecs: boolean, isTasks: boolean): vscode.ThemeIc
   if (isTasks) { return i('checklist', 'green'); }
   if (/proposal/i.test(id)) { return i('lightbulb', 'amber'); }
   if (/design/i.test(id)) { return i('symbol-structure', 'ink'); }
+  if (/stor(y|ies)/i.test(id)) { return i('book', 'accent'); }
   return i('note', 'ink');
 }
 function capNote(c: Capability): string {
@@ -154,6 +159,8 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         t.tooltip = md;
         t.contextValue = c.archived ? 'archivedChange' : stale ? 'staleChange' : 'change';
         t.id = `change:${c.dir}`;
+        // Written as stories: a click opens its main page (the brief and the story list).
+        if (isStoryChange(c)) { t.command = { command: 'lazyspec.readStory', title: 'Read', arguments: [n.project.root, c.dir, 'overview'] }; }
         return t;
       }
       case 'doc': {
@@ -177,6 +184,23 @@ abstract class BaseTree implements vscode.TreeDataProvider<Node> {
         else if (isTasks) { t.description = `${n.change.done}/${n.change.total}`; }
         else if (d.extra) { t.description = 'not in the workflow'; }
         if (!d.isSpecs && d.files.length) { t.command = docCommand(d.files[0]); t.resourceUri = vscode.Uri.file(d.files[0]); t.contextValue = 'document'; }
+        return t;
+      }
+      case 'story': {
+        const s = n.story;
+        const t = new vscode.TreeItem(storyHeading(s, n.n), C.None);
+        t.description = [s.priority, s.id].filter(x => x).join(' · ');
+        t.iconPath = new vscode.ThemeIcon('book', new vscode.ThemeColor('lazyspec.accent'));
+        t.tooltip = new vscode.MarkdownString(`**${storyHeading(s, n.n)}**  \n${s.paragraphs.join('  \n')}  \n${s.criteria.length} acceptance criteria`);
+        t.command = { command: 'lazyspec.readStory', title: 'Read', arguments: [n.project.root, n.change.dir, s.id] };
+        t.id = `story:${n.change.dir}:${s.id || n.n}`;
+        return t;
+      }
+      case 'technical': {
+        const t = new vscode.TreeItem('Technical', C.Collapsed);
+        t.description = n.docs.map(d => d.isSpecs ? 'Specs' : d.title).join(', ');
+        t.iconPath = new vscode.ThemeIcon('tools', new vscode.ThemeColor('lazyspec.ink'));
+        t.id = `technical:${n.change.dir}`;
         return t;
       }
       case 'file': {
@@ -268,13 +292,24 @@ ${n.req}`;
   /** The children every kind of node shares (below a change, a spec). */
   protected detailChildren(n: Node): Node[] {
     switch (n.kind) {
-      case 'change': return n.change.docs.map(doc => ({ kind: 'doc', project: n.project, change: n.change, doc }) as Node);
+      case 'change': {
+        const { change, project } = n;
+        const doc = (d: Doc) => ({ kind: 'doc', project, change, doc: d }) as Node;
+        if (!isStoryChange(change)) { return change.docs.map(doc); }
+        // Stories: the stories first, then the tasks and the other documents; the technical ones under one node.
+        const tech = ['brief', 'proposal', 'models', 'research', 'design'];
+        const stories = changeStories(storyFiles(change)).map((story, i) => ({ kind: 'story', project, change, story, n: i + 1 }) as Node);
+        const technical = change.docs.filter(d => d.isSpecs || tech.includes(d.id));
+        return [...stories, ...change.docs.filter(d => !d.isSpecs && !tech.includes(d.id)).map(doc), ...(technical.length ? [{ kind: 'technical', project, change, docs: technical } as Node] : [])];
+      }
+      case 'technical': return n.docs.map(d => ({ kind: 'doc', project: n.project, change: n.change, doc: d }) as Node);
       case 'doc': {
         const { change, doc, project } = n;
         if (doc.isSpecs) { return change.caps.map(cap => ({ kind: 'cap', project, change, cap }) as Node); }
         if (doc.id === change.tasksDoc?.id) { return change.taskGroups.map(group => ({ kind: 'taskGroup', project, change, group }) as Node); }
         if (doc.files.length === 1) { return this.sections(project, change, doc.files[0], parseSections(doc.files[0])); }
-        return doc.files.map(file => ({ kind: 'file', project, change, file, label: path.relative(change.dir, file).replace(/\\/g, '/') }) as Node);
+        // Several files (stories.md and stories/*.md): each by its title, its path when it has none.
+        return doc.files.map(file => ({ kind: 'file', project, change, file, label: fileTitle(file) || path.relative(change.dir, file).replace(/\\/g, '/') }) as Node);
       }
       case 'file': return this.sections(n.project, n.change, n.file, parseSections(n.file));
       case 'cap': return this.reqs(n.project, n.change, n.cap.name, n.cap.path, n.cap.requirements);

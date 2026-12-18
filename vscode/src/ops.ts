@@ -338,9 +338,12 @@ export function syncState(p: Project): Map<string, StaleDoc[]> {
       const self = selfHash(dep.doc.files);
       const now = snapshot(p, dep.ups);
       const old = rec[dep.doc.id];
-      if (!old || old.self !== self) { rec[dep.doc.id] = { self, up: now }; changed = true; continue; }
+      const was = old?.up || {};
+      // New, or the document itself changed with nothing upstream changed: what it depends on now is its baseline. Edited while
+      // a spec moved: still out of date (the record kept, so the diffs against what it was written from stay).
+      const upChanged = [...new Set([...Object.keys(was), ...Object.keys(now)])].some(k => !was[k] || !now[k] || was[k].hash !== now[k].hash);
+      if (!old || (old.self !== self && !upChanged)) { rec[dep.doc.id] = { self, up: now }; changed = true; continue; }
       const diffs: Diff[] = [];
-      const was = old.up || {};
       for (const rel of [...new Set([...Object.keys(was), ...Object.keys(now)])].sort(byName)) {
         const a = was[rel], b = now[rel];
         if (a && b && a.hash === b.hash) { continue; }
@@ -364,16 +367,20 @@ export function syncState(p: Project): Map<string, StaleDoc[]> {
  *  the texts noted (a changed one back, an added one out, a removed one in again); a file changed outside its
  *  requirements without a committed version to go back to can't be. Nothing written here: the new texts. */
 export interface RevertFile { file: string; rel: string; now: string; then: string; how: 'commit' | 'requirements' }
-export function revertPlan(p: Project, c: Change): { files: RevertFile[]; cannot: string[] } {
+export function revertPlan(p: Project, c: Change): { files: RevertFile[]; cannot: string[]; check: string[] } {
   const { rec } = readChangeSync(p, c);
-  const files: RevertFile[] = [], cannot: string[] = [];
+  // check: documents edited by hand since - reverted around, to be looked at after.
+  const files: RevertFile[] = [], cannot: string[] = [], check: string[] = [];
   // Each file the documents are written from: which version each document follows (its noted hash).
   const by = new Map<string, { doc: string; hash: string }[]>();
   const nowHash = new Map<string, string>();
   for (const dep of changeDeps(c)) {
     const old = rec[dep.doc.id];
-    if (!old || old.self !== selfHash(dep.doc.files)) { continue; }
+    if (!old) { continue; } // an edited one too: it is out of date (syncState keeps it), so what it was written from goes back
     const now = snapshot(p, dep.ups);
+    // Edited by hand while what it follows moved: after the revert it keeps the new wording and would later be taken as current.
+    const moved = [...new Set([...Object.keys(old.up || {}), ...Object.keys(now)])].some(k => (old.up || {})[k]?.hash !== now[k]?.hash);
+    if (moved && old.self !== selfHash(dep.doc.files)) { check.push(`${dep.doc.title || dep.doc.id} edited since`); }
     for (const rel of new Set([...Object.keys(old.up || {}), ...Object.keys(now)])) {
       nowHash.set(rel, now[rel]?.hash || '');
       by.set(rel, [...(by.get(rel) || []), { doc: dep.doc.title || dep.doc.id, hash: (old.up || {})[rel]?.hash || '' }]);
@@ -412,7 +419,7 @@ export function revertPlan(p: Project, c: Change): { files: RevertFile[]; cannot
       else { cannot.push(`${rel}: changed outside its requirements, and no commit has the version the documents were written from`); }
     }
   }
-  return { files, cannot };
+  return { files, cannot, check };
 }
 /** A change's documents marked as in sync: each as it is now (self), against what it's written from - as that is
  *  now, or ($snap: document id -> its snapshot, from a sync prompt) as it was when the agent got the prompt; then
@@ -446,6 +453,21 @@ export function saveSyncSnapshot(p: Project, c: Change, stale: StaleDoc[], promp
 }
 export function readSyncSnapshot(file: string): SyncSnapshot | null {
   try { const s = JSON.parse(readText(file)); return s && s.change && s.docs ? s : null; } catch { return null; }
+}
+/** The files of a sync snapshot's asked documents changed since it was written (their hash now vs s.docs[id].self, per stale doc); null when the snapshot can't be read. Call before setInSyncFromFile (which deletes it). */
+export function syncRunChanges(p: Project, file: string): string[] | null {
+  const s = readSyncSnapshot(file);
+  if (!s) { return null; }
+  p.load();
+  const c = p.changes.find(x => x.name === s.change && !x.archived);
+  if (!c) { return null; }
+  const out: string[] = [];
+  for (const [id, d] of Object.entries(s.docs)) {
+    const doc = c.docs.find(x => x.id === id);
+    if (!d.stale || !doc || selfHash(doc.files) === d.self) { continue; }
+    out.push(...doc.files.map(f => relPath(p.root, f).replace(/\\/g, '/')));
+  }
+  return out;
 }
 /** The agent done: its change marked as in sync against the prompt's snapshot - what each document is written
  *  from as it was then, but the files the agent was to update as they are now (its own work doesn't put the
@@ -489,11 +511,13 @@ export function doneSyncPrompts(p: Project, stale: Map<string, StaleDoc[]>): str
 }
 /** Several changes brought up to date in one go: each change's prompt, one after the other. */
 export function syncPromptMany(p: Project, items: { change: Change; stale: StaleDoc[] }[]): string {
+  const shown = new Set<string>();
   if (items.length === 1) { return syncPrompt(p, items[0].change, items[0].stale); }
   return `# LazySpec: bring documents of ${items.length} changes up to date\n\nDo each part below, one change after the other: ${items.map(i => i.change.name).join(', ')}.\n\n`
-    + items.map(i => syncPrompt(p, i.change, i.stale)).join('\n---\n\n');
+    + items.map(i => syncPrompt(p, i.change, i.stale, shown)).join('\n---\n\n');
 }
-export function syncPrompt(p: Project, c: Change, stale: StaleDoc[]): string {
+/** shown: the (file, requirement, before, now) blocks already printed in this prompt (shared across changes): later ones are a reference. */
+export function syncPrompt(p: Project, c: Change, stale: StaleDoc[], shown = new Set<string>()): string {
   let sb = `# LazySpec: bring documents of the change ${c.name} up to date\n\nProject root: the current folder. The change: openspec/changes/${c.name}/.\n\n`;
   for (const st of stale) {
     sb += `## ${st.doc.files.map(f => relPath(p.root, f)).join(', ')}\n\nIt was written before these changed:\n\n`;
@@ -502,10 +526,13 @@ export function syncPrompt(p: Project, c: Change, stale: StaleDoc[]): string {
       sb += d.req ? `- ${d.file}: requirement "${d.req}" ${what}\n` : `- ${d.file}: ${what}\n`;
     }
     sb += `\nUpdate it so that it matches them: add what's new, change what changed, take out what was removed. A task already done ([x]) whose requirement was removed or changed: don't delete it, keep it and add \` (review: its requirement changed)\` to its text. Keep the numbering, the groups and the document's OpenSpec format (\`openspec instructions ${st.doc.id} --change ${c.name}\`).\n`;
-    const shown = st.diffs.filter(d => d.req);
-    if (shown.length) {
+    const withReq = st.diffs.filter(d => d.req);
+    if (withReq.length) {
       sb += '\n### The requirements, before and now\n';
-      for (const d of shown) {
+      for (const d of withReq) {
+        const key = `${d.file}\0${d.req}\0${d.old}\0${d.now}`; // two documents can have different baselines for one requirement
+        if (shown.has(key)) { sb += `\n#### ${d.mark} ${d.req} (${d.file}): see ${d.req} above\n`; continue; }
+        shown.add(key);
         sb += `\n#### ${d.mark} ${d.req} (${d.file})\n`;
         if (d.old) { sb += `\nBefore:\n\n\`\`\`markdown\n${d.old}\n\`\`\`\n`; }
         if (d.now) { sb += `\nNow:\n\n\`\`\`markdown\n${d.now}\n\`\`\`\n`; }

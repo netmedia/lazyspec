@@ -4,16 +4,19 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { Change, Entry, itemTitle, Project, readText, searchIndex, Spec } from './model';
+import { Change, Entry, fileTitle, itemTitle, Project, readText, searchIndex, Spec } from './model';
 import { BASE_CSS, esc, icon } from './ui';
+import { linkTarget, Part, slug, Tab } from './links';
+import { changeStories, hasStories, overviewPage, parseStories, storyHeading, storyKey, storyPage } from './stories';
+import { isStoryChange, storyFiles } from './links-stories';
+export { linkTarget, slug };
 
 export type ReadTarget =
   | { kind: 'spec'; project: Project; spec: Spec }
   | { kind: 'change'; project: Project; change: Change }
   | { kind: 'bundle'; project: Project; title: string; changes: Change[]; id?: string; groups?: string[] };
 
-interface Part { file: string; heading: string }
-interface Tab { title: string; parts: Part[] }
+
 
 export interface ReadActions {
   edit(e: Entry): unknown;
@@ -27,7 +30,14 @@ export interface ReadActions {
 /** The tabs: a spec's file; a change's documents in its workflow's order; several changes: a tab per kind of
  *  document, each change's part under its title (the documents no workflow names last). */
 export function readTabs(t: ReadTarget): Tab[] {
-  if (t.kind === 'spec') { return [{ title: 'Spec', parts: [{ file: t.spec.path, heading: '' }] }]; }
+  if (t.kind === 'spec') {
+    // A living spec of stories: each requirement as its story page.
+    const st = hasStories(readText(t.spec.path)) ? parseStories(t.spec.path) : [];
+    if (st.length) { return [{ title: 'Stories', parts: st.map((s, i) => ({ file: storyKey(t.spec.dir, s.id || String(i)), heading: '', md: storyPage(s, i + 1, null) })) }, { title: 'Spec', parts: [{ file: t.spec.path, heading: '' }] }]; }
+    return [{ title: 'Spec', parts: [{ file: t.spec.path, heading: '' }] }];
+  }
+  if (t.kind === 'change' && isStoryChange(t.change)) { return storyTabs([t.change]); }
+  if (t.kind === 'bundle' && t.changes.length && t.changes.every(isStoryChange)) { return storyTabs(t.changes); }
   const changes = t.kind === 'change' ? [t.change] : t.changes;
   const many = changes.length > 1;
   const order: string[] = [];
@@ -41,9 +51,46 @@ export function readTabs(t: ReadTarget): Tab[] {
       if (!d) { continue; }
       title = d.isSpecs ? 'Specs' : d.title;
       if (d.isSpecs) { for (const cap of c.caps) { parts.push({ file: cap.path, heading: many ? `${itemTitle(c)} · ${cap.name}` : cap.name }); } }
-      else { for (const f of d.files) { parts.push({ file: f, heading: many ? itemTitle(c) + (d.files.length > 1 ? ` · ${path.basename(f)}` : '') : d.files.length > 1 ? path.relative(c.dir, f).replace(/\\/g, '/') : '' }); } }
+      else {
+        for (const f of d.files) {
+          // Several files (stories.md and stories/*.md): each under its title.
+          const name = d.files.length > 1 ? fileTitle(f) || path.relative(c.dir, f).replace(/\\/g, '/') : '';
+          parts.push({ file: f, heading: many ? itemTitle(c) + (name ? ` · ${name}` : '') : name });
+        }
+      }
     }
     if (parts.length) { tabs.push({ title: many || title === 'Specs' ? `${title} (${parts.length})` : title, parts }); }
+  }
+  return tabs;
+}
+/** A story change: Stories first (the brief and the story list, then each story's page), the tasks and the other
+ *  documents, the technical ones (Specs, Models, Research, Design) last. */
+function storyTabs(changes: Change[]): Tab[] {
+  const many = changes.length > 1;
+  // Stories: each change's main page (its brief and story list), then its stories - each under its own header.
+  const parts: Part[] = [];
+  for (const c of changes) {
+    const f = storyFiles(c); const st = changeStories(f);
+    parts.push({ file: storyKey(c.dir, 'overview'), heading: itemTitle(c), md: overviewPage(st, f), src: f.brief, icon: 'layers' });
+    st.forEach((s, i) => parts.push({ file: storyKey(c.dir, s.id || String(i)), heading: storyHeading(s, i + 1), md: storyPage(s, i + 1, f), src: s.file, icon: 'book' }));
+  }
+  const tabs: Tab[] = [{ title: 'Stories', parts }];
+  // The other documents, a tab each (one part per change), the technical ones last.
+  const tech = ['brief', 'proposal', 'models', 'research', 'design'];
+  const ids: string[] = [];
+  for (const c of changes) { for (const d of c.docs) { if (!ids.includes(d.id)) { ids.push(d.id); } } }
+  const specsId = changes.flatMap(c => c.docs).find(d => d.isSpecs)?.id || 'specs';
+  const order = [...ids.filter(i => i !== specsId && !tech.includes(i)), specsId, ...tech.filter(i => ids.includes(i))];
+  for (const id of order) {
+    const ps: Part[] = []; let title = '';
+    for (const c of changes) {
+      const d = c.docs.find(x => x.id === id);
+      if (!d) { continue; }
+      title = d.isSpecs ? 'Specs' : d.title;
+      if (d.isSpecs) { ps.push(...c.caps.map(cap => ({ file: cap.path, heading: many ? `${itemTitle(c)} · ${cap.name}` : cap.name }))); }
+      else { ps.push(...d.files.map(file => ({ file, heading: many ? itemTitle(c) : '' }))); }
+    }
+    if (ps.length) { tabs.push({ title: title === 'Specs' || many ? `${title} (${ps.length})` : title, parts: ps }); }
   }
   return tabs;
 }
@@ -58,7 +105,7 @@ export class ReadPanel {
   private tab = 0;
   private entries: Entry[] = [];
 
-  static show(target: ReadTarget, actions: ReadActions, at?: { file: string; line: number }) {
+  static show(target: ReadTarget, actions: ReadActions, at?: { file: string; line: number; anchor?: string }) {
     const key = ReadPanel.keyOf(target);
     let p = ReadPanel.panels.get(key);
     if (!p) {
@@ -100,18 +147,19 @@ export class ReadPanel {
       case 'agent': if (sel.length) { void this.actions.agent(sel); } break;
       case 'source': {
         const tab = readTabs(this.target)[this.tab];
-        const file = m.file || sel[0]?.path || tab?.parts[0]?.file;
+        const file = m.file || sel[0]?.path || tab?.parts.find(x => !x.md)?.file;
         if (file) { void vscode.commands.executeCommand('lazyspec.openFile', file, m.line || sel[0]?.line || 0); }
         break;
       }
       case 'export': void this.actions.exportTarget(this.target); break;
       case 'refresh': void vscode.commands.executeCommand('lazyspec.refresh'); break;
       case 'link': {
-        // A link to another document of the project: that one; else the browser.
-        const href = m.href || '';
-        if (/^[a-z]+:/i.test(href)) { void vscode.env.openExternal(vscode.Uri.parse(href)); break; }
-        const file = path.resolve(path.dirname(m.file || ''), decodeURIComponent(href.split('#')[0]));
-        if (file) { void vscode.commands.executeCommand('lazyspec.openDocument', file); }
+        // A link: within the panel when it shows the file (its tab, at the anchor); else the document; else the browser.
+        const to = linkTarget(readTabs(this.target), m.file || '', m.href || '');
+        if (to.kind === 'external') { void vscode.env.openExternal(vscode.Uri.parse(to.url)); }
+        else if (to.kind === 'open') { void vscode.commands.executeCommand('lazyspec.openDocument', to.file); }
+        else if (to.tab === this.tab) { void this.panel.webview.postMessage({ cmd: 'goto', file: to.file, anchor: to.anchor }); }
+        else { this.tab = to.tab; void this.render({ file: to.file, line: 0, anchor: to.anchor }); }
         break;
       }
     }
@@ -125,7 +173,7 @@ export class ReadPanel {
     return `<pre>${esc(text)}</pre>`;
   }
 
-  private async render(at?: { file: string; line: number }) {
+  private async render(at?: { file: string; line: number; anchor?: string }) {
     const t = this.target;
     const tabs = readTabs(t);
     if (this.tab >= tabs.length) { this.tab = 0; }
@@ -137,10 +185,11 @@ export class ReadPanel {
     this.entries.forEach((e, i) => { (itemsByFile[e.path] ||= {})[e.line] = i; });
     let body = '';
     for (const part of tabs[this.tab]?.parts || []) {
-      let html = await this.renderMarkdown(readText(part.file));
+      let html = await this.renderMarkdown(part.md ?? readText(part.file));
       // Pictures next to the document.
       html = html.replace(/(<img[^>]*\ssrc=")(?![a-z]+:|data:|#)([^"]+)"/gi, (_m, pre, src) => `${pre}${this.panel.webview.asWebviewUri(vscode.Uri.file(path.resolve(path.dirname(part.file), decodeURIComponent(src))))}"`);
-      body += `<section class="part" data-file="${esc(part.file)}">${part.heading ? `<div class="part-head">${icon('file')}<span class="name" title="${esc(part.file)}">${esc(part.heading)}</span><a href="#" class="src" data-src="${esc(part.file)}">${icon('code')}Source</a></div>` : ''}${html}</section>`;
+      const src = part.src ?? (part.md === undefined ? part.file : '');
+      body += `<section class="part" data-file="${esc(part.file)}">${part.heading ? `<div class="part-head">${icon(part.icon || 'file')}<span class="name" title="${esc(src || part.heading)}">${esc(part.heading)}</span>${src ? `<a href="#" class="src" data-src="${esc(src)}">${icon('code')}Source</a>` : ''}</div>` : ''}${html}</section>`;
     }
     if (!body) {
       const w = t.kind === 'change' && !t.change.archived;
@@ -299,7 +348,22 @@ document.addEventListener('keydown', e => {
 });
 // The file headers stick under the bar.
 document.documentElement.style.setProperty('--bar', document.querySelector('.bar').offsetHeight + 'px');
-if (jump) {
+${slug.toString()}
+/** A part, at a heading of it: by its id, or by the anchor its text makes. */
+function go(file, anchor) {
+  const sec = [...document.querySelectorAll('section.part')].find(s => s.dataset.file === file);
+  if (!sec) { return; }
+  const flat = s => s.replace(/-+/g, '-');
+  const find = root => [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(x => x.id === anchor || flat(slug(x.textContent)) === flat(anchor));
+  // In its part first, then anywhere on the page (a story list linking the stories under it).
+  const head = root => [...root.querySelectorAll('section.part')].find(p => { const n = p.querySelector('.part-head .name'); return n && flat(slug(n.textContent)) === flat(anchor); });
+  const h = anchor ? find(sec) || find(document) || head(document) : null;
+  const el = h || sec;
+  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - document.querySelector('.bar').offsetHeight - (h ? 40 : 0) });
+}
+window.addEventListener('message', e => { if (e.data && e.data.cmd === 'goto') { go(e.data.file, e.data.anchor); } });
+if (jump && jump.anchor !== undefined) { go(jump.file, jump.anchor); }
+else if (jump) {
   const sec = [...document.querySelectorAll('section.part')].find(s => s.dataset.file === jump.file);
   const id = sec && (items[jump.file] || {})[jump.line];
   if (id !== undefined && els[id]) { sel = [id]; els[id].scrollIntoView({ block: 'center' }); }

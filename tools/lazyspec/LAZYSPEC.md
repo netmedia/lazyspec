@@ -124,6 +124,11 @@ section in its details: which document, and what changed (`+` added, `~` changed
 kept and marked for review) or **mark them as in sync**. Asked once per project whether to watch for it
 (`lazyspec: syncCheck: on | off`).
 
+**The model of a sync run** — the agent runs `y`, update them, start with `--model sonnet` (here and in the
+background; not the answer, `claude -c -p ...`, or other tasks). `lazyspec: syncModel: <name>` in
+`openspec/config.yaml` changes it (`opus`, a full model name); empty (`syncModel: ""`) leaves it to Claude's own
+default. One sync per change: while a run for a change is going, `y` on it says so and starts no second one.
+
 When the agent is done, the change is marked as in sync by itself:
 
 - **In the background**: when Claude Code ends with exit code 0, `openspec validate <change> --strict
@@ -132,6 +137,9 @@ When the agent is done, the change is marked as in sync by itself:
   says why.
 - **Here**: `/exit` also ends with 0 when you stopped it halfway, so LazySpec asks on return (*mark as in
   sync?*, yes first).
+- **What it changed**: in the background, the run screen lists the files the agent changed (the out-of-date
+  documents it was asked to update) or says *no file changed*; a run that left everything as it was is still
+  validated and marked.
 - **Saved prompt**: nothing ran, so nothing is marked. Later, when the agent has changed a document the prompt
   names and the change is still out of date, LazySpec offers to mark it, once per session.
 

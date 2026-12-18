@@ -12,7 +12,7 @@ import { Entry, Project, searchIndex } from '../src/model';
 import {
   blockEnd, doneSyncPrompts, hunkSummary, itemBlock, newModifyChange, removeEntries, revisionPrompt, saveSyncSnapshot,
   savePrompt, setConfigBundle, setConfigValue, setInSync, setInSyncFromFile, setTaskText, syncPrompt, syncState, undoFile,
-  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord, setChangeGroup, addConfigGroup, revertPlan, git,
+  undoHunk, undoRows, writeItemEdit, syncPromptMany, undoMany, changedSyncRecords, undoSyncRecord, setChangeGroup, addConfigGroup, revertPlan, git, syncRunChanges, StaleDoc,
 } from '../src/ops';
 
 const repo = path.resolve(__dirname, '..', '..', '..');
@@ -169,6 +169,27 @@ test('out of date: the same .lazyspec-sync.json as lazyspec.ps1, byte for byte (
     assert.strictEqual(read(path.join(dir, rel)), written, 'and has nothing to add to it');
     syncState(load(mine));
     assert.strictEqual(read(path.join(mine, rel)), written, 'the extension writes the same bytes as LazySpec');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(mine, { recursive: true, force: true }); }
+});
+
+test('out of date: lazyspec.ps1 keeps the same record when a document is edited while a spec changed', { skip: process.platform !== 'win32' && !fs.existsSync('/usr/local/bin/pwsh') && !fs.existsSync('/opt/homebrew/bin/pwsh') }, () => {
+  const dir = copyDemo();
+  const mine = copyDemo();
+  try {
+    const ch = path.join('openspec', 'changes', '01-add-user-signup');
+    for (const d of [dir, mine]) { setConfigValue(load(d), 'syncCheck', 'on'); syncState(load(d)); }
+    for (const d of [dir, mine]) {
+      fs.appendFileSync(path.join(d, ch, 'specs', 'user-accounts', 'spec.md'), '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n');
+      fs.appendFileSync(path.join(d, ch, 'tasks.md'), '\n- [ ] 9.9 Extra\n');
+    }
+    const rel = path.join(ch, '.lazyspec-sync.json');
+    const before = read(path.join(dir, rel));
+    const ps = process.platform === 'win32' ? 'powershell.exe' : 'pwsh';
+    cp.execFileSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(repo, 'tools', 'lazyspec', 'lazyspec.ps1'), '-Root', dir, '-Keys', 'snap', '-Frames', path.join(dir, 'frames.txt')], { stdio: 'ignore', timeout: 120000 });
+    assert.ok(syncState(load(mine)).get('01-add-user-signup')?.some(s => s.doc.id === 'tasks'), 'the extension: still out of date');
+    // The edited spec itself is re-baselined (nothing upstream of it moved); the tasks keep what they were written from.
+    assert.strictEqual(read(path.join(mine, rel)), read(path.join(dir, rel)), 'the same bytes as LazySpec');
+    assert.strictEqual(JSON.parse(read(path.join(dir, rel))).docs.tasks.up['specs/user-accounts/spec.md'], JSON.parse(before).docs.tasks.up['specs/user-accounts/spec.md'], 'the tasks baseline kept');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(mine, { recursive: true, force: true }); }
 });
 
@@ -450,7 +471,14 @@ test('revert: what the documents were written from put back - requirement by req
     syncState(load(dir));
     fs.writeFileSync(proposal, proposalText.replace('24 hours', '48 hours'));
     fs.writeFileSync(design, designText + '\nUnverified accounts go after 48 hours.\n');
-    syncState(load(dir));
+    // The agent rewrote the design only (its snapshot, taken before): it follows the proposal as it is now.
+    p = load(dir);
+    const stDocs = syncState(p).get('01-add-user-signup')!;
+    const snapFile = saveSyncSnapshot(p, change(p), stDocs.filter(s => s.doc.id === 'design'), savePrompt(p, 'sync-x', 'x'));
+    const snapJson = JSON.parse(read(snapFile));
+    snapJson.docs = { design: snapJson.docs.design };
+    fs.writeFileSync(snapFile, JSON.stringify(snapJson));
+    setInSyncFromFile(p, snapFile);
     p = load(dir);
     plan = revertPlan(p, change(p));
     assert.strictEqual(plan.files.length, 0, 'not reverted');
@@ -467,5 +495,83 @@ test('revert: what the documents were written from put back - requirement by req
       assert.deepStrictEqual(plan.files.map(f => f.how), ['commit']);
       assert.strictEqual(plan.files[0].then.replace(/\r/g, ''), original.replace(/\r/g, ''));
     }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('out of date: a document edited while a spec changed stays out of date; edited alone it is re-baselined; marked in sync after', () => {
+  const dir = copyDemo();
+  const ch = path.join(dir, 'openspec', 'changes', '01-add-user-signup');
+  const name = '01-add-user-signup';
+  try {
+    setConfigValue(load(dir), 'syncCheck', 'on');
+    syncState(load(dir));
+    // Edited alone: nothing upstream moved, so it is the new baseline.
+    fs.appendFileSync(path.join(ch, 'tasks.md'), '\n- [ ] 9.9 Extra\n');
+    assert.strictEqual(syncState(load(dir)).size, 0, 'edited alone: in sync');
+    // A spec changes, then the tasks are edited: still out of date, the diffs kept.
+    fs.appendFileSync(path.join(ch, 'specs', 'user-accounts', 'spec.md'), '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n');
+    assert.ok(syncState(load(dir)).get(name)?.some(s => s.doc.id === 'tasks'), 'spec changed: out of date');
+    fs.appendFileSync(path.join(ch, 'tasks.md'), '\n- [ ] 9.10 More\n');
+    const st = syncState(load(dir)).get(name)!;
+    const tasks = st?.find(s => s.doc.id === 'tasks');
+    assert.ok(tasks, 'edited while the spec moved: still out of date');
+    assert.ok(tasks!.diffs.some(d => d.mark === '+' && d.req === 'Nickname'), 'the upstream diff still shows');
+    const p = load(dir);
+    setInSync(p, p.changes.find(c => c.name === name)!);
+    assert.strictEqual(syncState(load(dir)).size, 0, 'marked in sync: in sync');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('sync prompt: a requirement block shared by two documents is printed once, the second refers to it', () => {
+  const dir = copyDemo();
+  try {
+    setConfigValue(load(dir), 'syncCheck', 'on');
+    syncState(load(dir));
+    fs.appendFileSync(path.join(dir, 'openspec', 'changes', '01-add-user-signup', 'specs', 'user-accounts', 'spec.md'), '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n');
+    const p = load(dir);
+    const c = p.changes.find(x => x.name === '01-add-user-signup')!;
+    const docs = syncState(p).get(c.name)!;
+    const tasks = docs.find(d => d.doc.id === 'tasks')!;
+    const other = c.docs.find(d => d.id === 'design')!;
+    const two = [tasks, { ...tasks, doc: other }]; // two documents written from the same spec, the same baseline
+    const s = syncPrompt(p, c, two);
+    assert.strictEqual(s.split('The system SHALL keep a nickname.').length - 1, 1, 'the text once');
+    assert.ok(s.includes('Nickname (') && s.includes('): see Nickname above'), 'the second refers to it');
+    assert.strictEqual(s.split('requirement "Nickname" added').length - 1, two.length, 'every document keeps its list line');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('sync prompt: documents with different baselines for one requirement each get their own Before', () => {
+  const dir = copyDemo();
+  try {
+    setConfigValue(load(dir), 'syncCheck', 'on');
+    syncState(load(dir));
+    fs.appendFileSync(path.join(dir, 'openspec', 'changes', '01-add-user-signup', 'specs', 'user-accounts', 'spec.md'), '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n');
+    const p = load(dir);
+    const c = p.changes.find(x => x.name === '01-add-user-signup')!;
+    const tasks = syncState(p).get(c.name)!.find(d => d.doc.id === 'tasks')!;
+    const other = c.docs.find(d => d.id === 'design')!;
+    // The design was written from an older version of the requirement than the tasks.
+    const older: StaleDoc = { doc: other, diffs: tasks.diffs.map(d => ({ ...d, mark: '~' as const, old: 'The system SHALL keep a nick.' })) };
+    const s = syncPrompt(p, c, [tasks, older]);
+    assert.ok(!s.includes('): see Nickname above'), 'no reference: the Before differs');
+    assert.ok(s.includes('The system SHALL keep a nick.') && s.includes('The system SHALL keep a nickname.'), 'both texts shown');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('revert: a document edited by hand while its spec moved is flagged', () => {
+  const dir = copyDemo();
+  try {
+    setConfigValue(load(dir), 'syncCheck', 'on');
+    syncState(load(dir));
+    const ch = path.join(dir, 'openspec', 'changes', '01-add-user-signup');
+    fs.appendFileSync(path.join(ch, 'specs', 'user-accounts', 'spec.md'), '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n');
+    let p = load(dir);
+    assert.ok(revertPlan(p, p.changes.find(c => c.name === '01-add-user-signup')!).check.length === 0, 'not edited: no flag');
+    fs.appendFileSync(path.join(ch, 'tasks.md'), '\n- [ ] 9.9 Extra\n');
+    p = load(dir);
+    const plan = revertPlan(p, p.changes.find(c => c.name === '01-add-user-signup')!);
+    assert.ok(plan.check.some(x => /Tasks edited since/.test(x)), plan.check.join(' | '));
+    assert.ok(!plan.cannot.some(x => /edited since/.test(x)), 'not under Not reverted');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

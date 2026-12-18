@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.19.5",
+  "version": "0.23.1",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -924,6 +924,11 @@
           "default": "openspec",
           "markdownDescription": "The OpenSpec CLI (`npm install -g @fission-ai/openspec`): validate, archive, new change."
         },
+        "lazyspec.sync.model": {
+          "type": "string",
+          "default": "sonnet",
+          "markdownDescription": "The model Claude Code brings out-of-date documents up to date with (`--model`, sync runs only). Empty: Claude Code's default."
+        },
         "lazyspec.roots": {
           "type": "array",
           "items": {
@@ -1058,7 +1063,7 @@
     "kit": "node scripts/copy-kit.js",
     "compile": "npm run kit && tsc -p . && node scripts/bundle-webview.js",
     "watch": "tsc -watch -p .",
-    "test": "npm run compile && node --test out/test/association.test.js out/test/model.test.js out/test/ops.test.js out/test/mdmerge.test.js out/test/ids.test.js out/test/feedback.test.js",
+    "test": "npm run compile && node --test out/test/association.test.js out/test/model.test.js out/test/ops.test.js out/test/mdmerge.test.js out/test/ids.test.js out/test/feedback.test.js out/test/stories.test.js",
     "test:vscode": "npm run compile && node out/test/run-vscode.js",
     "package": "npm run compile && vsce package --no-dependencies -o lazyspec.vsix"
   },

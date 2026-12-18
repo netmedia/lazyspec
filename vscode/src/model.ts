@@ -85,7 +85,25 @@ export function artifactFiles(dir: string, generates: string): string[] {
     return isFile(p) ? [p] : [];
   }
   const rx = globRegex(pattern);
-  return walk(dir).filter(f => rx.test(path.relative(dir, f).replace(/\\/g, '/'))).sort();
+  return walk(dir).filter(f => rx.test(path.relative(dir, f).replace(/\\/g, '/'))).sort(byPath(dir));
+}
+/** Files in reading order: a folder's own file before the folder (stories.md, then stories/...), numbers as
+ *  numbers (stories/2-x.md before stories/10-y.md). */
+export function byPath(dir: string): (a: string, b: string) => number {
+  const parts = (f: string) => path.relative(dir, f).replace(/\\/g, '/').replace(/\.md$/i, '').split('/');
+  return (a, b) => {
+    const x = parts(a), y = parts(b);
+    for (let i = 0; i < Math.min(x.length, y.length); i++) {
+      const c = x[i].localeCompare(y[i], undefined, { numeric: true, sensitivity: 'base' });
+      if (c) { return c; }
+    }
+    return x.length - y.length;
+  };
+}
+/** A Markdown file's title: its first `# ` heading, else ''. */
+export function fileTitle(file: string): string {
+  const m = /^#[ \t]+(.+?)[ \t#]*$/m.exec(readText(file));
+  return m ? m[1].replace(/[*_`]/g, '').trim() : '';
 }
 
 // --- the workflow (an OpenSpec schema) ----------------------------------------------------------------------
