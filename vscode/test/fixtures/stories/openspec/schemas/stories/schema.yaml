@@ -1,0 +1,9 @@
+name: stories
+version: 4
+description: Netmedia stories (fixture) - only the version matters to LazySpec's checks
+artifacts:
+  - id: brief
+    generates: brief.md
+    description: The brief
+    template: brief.md
+    requires: []
