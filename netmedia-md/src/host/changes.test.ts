@@ -289,10 +289,21 @@ it('dispatches validated review messages through the Word View panel', async () 
   f.receive({ ...message, ranges: [{ from: -1 }] });
   expect(host.apply).not.toHaveBeenCalled();
   const postedBefore = f.posted.length;
+  // The review ends with a refresh whose blame runs git after the new base is posted: wait for it, so no git
+  // process still has the temp repository as its working folder when the test deletes it (EBUSY on Windows).
+  const refreshes: Promise<void>[] = [];
+  const refresh = f.session.refresh.bind(f.session);
+  vi.spyOn(f.session, 'refresh').mockImplementation((blameOnly?: boolean) => {
+    const done = refresh(blameOnly);
+    refreshes.push(done);
+    return done;
+  });
   f.receive(message);
   await vi.waitFor(() => {
     expect(f.document.getText()).toBe('base');
     expect(f.posted.length).toBeGreaterThan(postedBefore);
+    expect(refreshes.length).toBeGreaterThan(0);
   });
+  await Promise.all(refreshes);
   expect(host.apply).toHaveBeenCalledTimes(1);
 });
