@@ -20,7 +20,7 @@ import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChang
 import { ReadPanel, ReadTarget } from './read';
 import { isStoryChange, storyFiles } from './links-stories';
 import { storyIssues, storyKey } from './stories';
-import { changedFiles, finishReview, initReview, setStaleCheck, onReviewBranch, prState, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
+import { changedFileCount, changedFiles, finishReview, initReview, setStaleCheck, onReviewBranch, prState, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
 
@@ -856,7 +856,7 @@ export function activate(context: vscode.ExtensionContext): Api {
   }, () => reload()));
   details.reviewInfo = (p, changes, key, title) => {
     const t: ReviewTarget = { project: p, changes, key, title };
-    return { changed: changedFiles(t).length, pr: prState(t), branch: branchOf(t), unsent: unsent(t)?.ahead || 0, onBranch: onReviewBranch(t) };
+    return { changed: changedFileCount(t), pr: prState(t), branch: branchOf(t), unsent: unsent(t)?.ahead || 0, onBranch: onReviewBranch(t) };
   };
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   status.command = 'workbench.view.extension.lazyspec';

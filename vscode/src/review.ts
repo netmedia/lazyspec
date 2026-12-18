@@ -14,7 +14,7 @@ import { askText } from './ask';
 import { allPrompt, COMMENT, CREATE, MERGE, newEvents, PrState, readReplies, REOPEN, REPLY, REPO_QUERY, REQUEST, RESOLVE, Seen, seenOf, Thread, threadItem, threadLine, threadPrompt, USER_QUERY } from './feedback';
 import { gitTop, graphql, originRepo, prOf, pushWithVsCode } from './github';
 import { Change, itemTitle, Project, readText } from './model';
-import { relPath, slug, undoFile, undoHunk, undoRows, UndoFile } from './ops';
+import { relPath, slug, undoFile, undoFiles, undoHunk, undoRows, UndoFile } from './ops';
 import { BASE_CSS, esc, icon } from './ui';
 
 export interface ReviewTarget { project: Project; changes: Change[]; title: string; key: string }
@@ -38,6 +38,11 @@ export function initReview(m: vscode.Memento, changed: () => void, out: vscode.O
 }
 
 /** The files of these changes changed since the last commit (their sync notes too, which undoRows leaves out). */
+/** How many files of these changes changed since the last commit: git status alone (Details shows it). */
+export function changedFileCount(t: ReviewTarget): number {
+  const dirs = t.changes.map(c => relPath(t.project.root, c.dir) + '/');
+  return (undoFiles(t.project.root) || []).filter(f => dirs.some(d => f.rel.startsWith(d))).length;
+}
 export function changedFiles(t: ReviewTarget): UndoFile[] {
   const dirs = t.changes.map(c => relPath(t.project.root, c.dir) + '/');
   return (undoRows(t.project.root) || []).filter(f => dirs.some(d => f.rel.startsWith(d)));

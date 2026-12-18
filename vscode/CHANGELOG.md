@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.24.0
+
+- **The story's ID in its title:** *Story 2 – AGE-R-03 Upit i odluka vlasnika* in the tree, on its page and in the
+  story list's links.
+- **A story page is edited where it is read:** moving over a part outlines it (*✎ Edit*), and a click opens that
+  item in the editor - the heading, header, paragraphs and *Acceptance criteria* edit the requirement, a criterion
+  its scenario, a task the task, *Justification* and *Dev notes* their `### <ID>` section in `design.md`.
+  Ctrl+click (Cmd+click) selects it, as elsewhere in Read.
+- **Faster first opening:** the Undo badge and Details count the changed files from `git status` alone; the pieces
+  (a `git diff` per file) are read only when the Undo view shows them. On a project with a dozen changed files the
+  Plan is there in about a second instead of three; the project's place in its repository is asked once.
+
 ## 0.23.2
 
 - **One installer for both extensions:** `install-vscode` installs and updates LazySpec and netmedia.md (the newest

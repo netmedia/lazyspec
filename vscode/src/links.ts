@@ -3,7 +3,9 @@
 import * as path from 'path';
 
 /** A part: a file, or a page made from several (md: its Markdown; file: its key, in the folder its links start from). */
-export interface Part { file: string; heading: string; md?: string; src?: string; icon?: string }
+/** A part of a Read tab. A page made here (md: a story's) can say which item each of its lines shows (refs: the
+ *  0-based line on the page → file:at, 1-based), and which item its heading opens (edit). */
+export interface Part { file: string; heading: string; md?: string; src?: string; icon?: string; refs?: { line: number; file: string; at: number }[]; edit?: { file: string; at: number } }
 export interface Tab { title: string; parts: Part[] }
 
 /** A heading's anchor as GitHub and VS Code write it: lower case, punctuation out, each space a hyphen. */
