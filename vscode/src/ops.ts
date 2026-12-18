@@ -674,13 +674,26 @@ export interface UndoFile { rel: string; kind: 'changed' | 'new' | 'deleted'; hu
 /** Every file changed in openspec/ (not the exports) and its pieces (hunks of the diff against HEAD); null: no git. */
 /** The project's folder within its git repository ('' at the top, 'apps/portal/' below it): git status names files
  *  from the repository's top, the project's commands from the project's folder. */
+const prefixes = new Map<string, string>();
 function gitPrefix(root: string): string {
-  const r = git(root, ['rev-parse', '--show-prefix']);
-  return r.code === 0 ? r.out.trim() : '';
+  // The project's place in its repository doesn't change: asked once.
+  if (!prefixes.has(root)) {
+    const r = git(root, ['rev-parse', '--show-prefix']);
+    if (r.code !== 0) { return ''; }
+    prefixes.set(root, r.out.trim());
+  }
+  return prefixes.get(root)!;
 }
 /** A path git status gave (from the repository's top), from the project's folder. */
 function fromTop(prefix: string, rel: string): string { return prefix && rel.startsWith(prefix) ? rel.slice(prefix.length) : rel; }
 export function undoRows(root: string): UndoFile[] | null {
+  const files = undoFiles(root);
+  for (const f of files || []) { if (f.kind === 'changed') { f.hunks = fileHunks(root, f.rel); } }
+  return files;
+}
+/** The files changed in openspec/ since the last commit, from git status alone - without their pieces (a git diff
+ *  each: undoRows, or fileHunks for one); null: no git. Cheap: for counts (the Undo badge, Details). */
+export function undoFiles(root: string): UndoFile[] | null {
   const st = git(root, ['status', '--porcelain=v1', '--untracked-files=all', '--', 'openspec', ':(exclude)openspec/exports', ':(exclude,glob)openspec/changes/**/' + CHANGE_SYNC_FILE]);
   if (st.code !== 0) { return null; }
   const prefix = gitPrefix(root);
@@ -692,17 +705,20 @@ export function undoRows(root: string): UndoFile[] | null {
     if (mv) { rel = mv[1]; }
     rel = fromTop(prefix, rel);
     const kind: UndoFile['kind'] = code === '??' || code.includes('A') ? 'new' : code.includes('D') ? 'deleted' : 'changed';
-    const f: UndoFile = { rel, kind, hunks: [] };
-    files.push(f);
-    if (kind !== 'changed') { continue; }
-    let cur: Hunk | null = null;
-    for (const l of git(root, ['diff', '--no-color', '--no-ext-diff', '-U2', 'HEAD', '--', rel]).out.replace(/\r/g, '').split('\n')) {
-      const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
-      if (m) { cur = { rel, oldStart: +m[1], newStart: +m[3], lines: [] }; f.hunks.push(cur); continue; }
-      if (cur && l.length && ' -+'.includes(l[0]) && !l.startsWith('--- ') && !l.startsWith('+++ ')) { cur.lines.push(l); }
-    }
+    files.push({ rel, kind, hunks: [] });
   }
   return files;
+}
+/** A changed file's pieces: its diff against HEAD. */
+export function fileHunks(root: string, rel: string): Hunk[] {
+  const hunks: Hunk[] = [];
+  let cur: Hunk | null = null;
+  for (const l of git(root, ['diff', '--no-color', '--no-ext-diff', '-U2', 'HEAD', '--', rel]).out.replace(/\r/g, '').split('\n')) {
+    const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
+    if (m) { cur = { rel, oldStart: +m[1], newStart: +m[3], lines: [] }; hunks.push(cur); continue; }
+    if (cur && l.length && ' -+'.includes(l[0]) && !l.startsWith('--- ') && !l.startsWith('+++ ')) { cur.lines.push(l); }
+  }
+  return hunks;
 }
 /** A piece in one line: what it removed or added (its first such line), and how much. */
 export function hunkSummary(h: Hunk): { minus: number; plus: number; text: string } {

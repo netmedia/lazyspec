@@ -9,9 +9,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { slug } from './links';
 
-export interface Criterion { id: string; name: string; given: string; when: string; then: string; and: string[] }
+export interface Criterion { id: string; name: string; given: string; when: string; then: string; and: string[]; line: number }
 export interface Story { id: string; title: string; paragraph: string; paragraphs: string[]; priority: string; sources: string; criteria: Criterion[]; file: string; line: number }
-export interface StoryTask { id: string; text: string; done: boolean }
+export interface StoryTask { id: string; text: string; done: boolean; line: number }
 
 const read = (f: string) => { try { return fs.readFileSync(f, 'utf8').replace(/\r/g, ''); } catch { return ''; } };
 const ID = /^([A-Z][A-Z0-9]{1,5}-[A-Z]-\d{2,})\s+(.*)$/;
@@ -40,7 +40,7 @@ export function parseStories(file: string): Story[] {
     if (!cur) { return; }
     const c: Story = cur;
     m = /^####\s+(?:Scenario|Scenarij|Szenario):\s*(.+?)\s*$/.exec(l);
-    if (m) { const im = ID.exec(m[1]); scn = { id: im ? im[1] : '', name: im ? im[2] : m[1], given: '', when: '', then: '', and: [] }; c.criteria.push(scn); return; }
+    if (m) { const im = ID.exec(m[1]); scn = { id: im ? im[1] : '', name: im ? im[2] : m[1], given: '', when: '', then: '', and: [], line: i + 1 }; c.criteria.push(scn); return; }
     if (!scn) {
       if ((m = /^\*\*(Story_Purpose|Story_Details|Story_EntryPoints|Story)\*\*:\s*(.*)$/.exec(l))) { open = m[1]; parts[m[1]] = m[2].trim(); }
       else if (open && l.trim() && !l.startsWith('**') && !parts[open]) { parts[open] = l.trim(); open = ''; }  // old form: the text on the line below the label
@@ -65,12 +65,17 @@ export function criterionText(c: Criterion): string {
 /** The tasks of a story: tasks.md's group whose heading ends with "(<id>)". */
 export function storyTasks(tasksText: string, id: string): StoryTask[] {
   const out: StoryTask[] = []; let on = false;
-  for (const l of tasksText.split('\n')) {
-    if (/^##\s/.test(l)) { on = !!id && new RegExp(`\\(${id}\\)\\s*$`).test(l); continue; }
+  tasksText.split('\n').forEach((l, i) => {
+    if (/^##\s/.test(l)) { on = !!id && new RegExp(`\\(${id}\\)\\s*$`).test(l); return; }
     const m = on && /^- \[([ xX])\]\s+(?:\d+(?:\.\d+)+\.?\s+)?(?:([A-Z][A-Z0-9]{1,5}-T-\d{2,})\s+)?(.*)$/.exec(l);
-    if (m) { out.push({ id: m[2] || '', text: m[3].trim(), done: m[1] !== ' ' }); }
-  }
+    if (m) { out.push({ id: m[2] || '', text: m[3].trim(), done: m[1] !== ' ', line: i + 1 }); }
+  });
   return out;
+}
+/** The line (1-based) of a story's task group heading in tasks.md, "## n. <title> (<id>)"; 0 without. */
+export function storyTaskGroupLine(tasksText: string, id: string): number {
+  const i = id ? tasksText.split('\n').findIndex(l => /^##\s/.test(l) && new RegExp(`\\(${id}\\)\\s*$`).test(l)) : -1;
+  return i + 1;
 }
 
 /** A task's scenario references "(AGE-S-20, AGE-S-21)" as the story's criteria "(AC: 1, 2)". */
@@ -93,6 +98,20 @@ export function storyBlock(designText: string, heading: string, id: string): str
   if (sec === null) { return ''; }
   const m = new RegExp(`^### ${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b.*\\n?([\\s\\S]*?)(?=^### |(?![\\s\\S]))`, 'm').exec(sec);
   return m ? m[1].trim() : '';
+}
+
+/** The line (1-based) of a story's "### <id> ..." heading in one "## <heading>" section of design.md; 0 without. */
+export function storyBlockLine(designText: string, heading: string, id: string): number {
+  let sec = '', fence = false;
+  const ls = designText.split('\n');
+  for (let i = 0; i < ls.length && id; i++) {
+    if (ls[i].trim().startsWith('```')) { fence = !fence; continue; }
+    if (fence) { continue; }
+    const h = /^## (.*)$/.exec(ls[i]);
+    if (h) { sec = h[1].trim(); continue; }
+    if (sec === heading && new RegExp(`^### ${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(ls[i])) { return i + 1; }
+  }
+  return 0;
 }
 
 /** A story's dev notes: design.md's "## Stories" → "### <id> ...". */
@@ -132,27 +151,52 @@ export function changeStories(f: ChangeFiles): Story[] {
   return all.map((s, i) => ({ s, i })).sort((a, b) => pos(a.s) - pos(b.s) || a.i - b.i).map(x => x.s);
 }
 
-export function storyHeading(s: Story, n: number): string { return `Story ${n} – ${s.title}`; }
+/** A story's heading: its number, its ID and its title ("Story 2 – AGE-R-03 Upit i odluka vlasnika"). */
+export function storyHeading(s: Story, n: number): string { return `Story ${n} – ${[s.id, s.title].filter(x => x).join(' ')}`; }
 /** The key of a story's page in the Read panel: in the change's folder, so its links (models.md) resolve there. */
 export function storyKey(dir: string, id: string): string { return path.join(dir, `#story-${id}`); }
 
 /** A story's page: title, meta (priority · ID · effort), the paragraphs, the criteria, its tasks, its justification
  *  (where it comes from; a made-up part marked ⚠) and its dev notes. */
-export function storyPage(s: Story, n: number, f: ChangeFiles | null): string {
+export function storyPage(s: Story, n: number, f: ChangeFiles | null): string { return storyPageWithRefs(s, n, f).md; }
+
+/** A line of a story page and the item it shows: the file and line (1-based) of a requirement, scenario, task or
+ *  design.md section, so Read edits that item. */
+export interface PageRef { line: number; file: string; at: number }
+
+/** A story's page, with the item behind each of its lines (PageRef: its line on the page, 0-based). */
+export function storyPageWithRefs(s: Story, n: number, f: ChangeFiles | null): { md: string; refs: PageRef[] } {
+  const L: string[] = []; const refs: PageRef[] = [];
+  // Each line of the text, pointing to the item at file:at (none: a blank or a line of its own).
+  const add = (text: string, file = '', at = 0) => { for (const l of text.split('\n')) { if (file && at && l.trim()) { refs.push({ line: L.length, file, at }); } L.push(l); } };
+  const req = (text: string) => add(text, s.file, s.line);
   const design = f ? read(f.design) : '';
-  const L = [`**${[s.priority, s.id, storyEffort(design, s.id)].filter(x => x).join(' · ')}**`, '', ...s.paragraphs.flatMap(p => [p, '']), '### Acceptance criteria', ''];
-  s.criteria.forEach((c, i) => L.push(`${i + 1}. ${criterionText(c)}${c.id ? ` \`${c.id}\`` : ''}`));
+  req(`**${[s.priority, s.id, storyEffort(design, s.id)].filter(x => x).join(' · ')}**`); add('');
+  for (const p of s.paragraphs) { req(p); add(''); }
+  req('### Acceptance criteria'); add('');
+  s.criteria.forEach((c, i) => add(`${i + 1}. ${criterionText(c)}${c.id ? ` \`${c.id}\`` : ''}`, s.file, c.line || s.line));
   if (f) {
-    const ts = storyTasks(read(f.tasks), s.id);
-    if (ts.length) { L.push('', '### Tasks', '', ...ts.map(t => `- ${t.done ? '☑' : '☐'} ${t.id ? t.id + ' ' : ''}${taskWithAc(t.text, s)}`)); }
+    const tasks = read(f.tasks);
+    const ts = storyTasks(tasks, s.id);
+    if (ts.length) {
+      add(''); add('### Tasks', f.tasks, storyTaskGroupLine(tasks, s.id)); add('');
+      for (const t of ts) { add(`- ${t.done ? '☑' : '☐'} ${t.id ? t.id + ' ' : ''}${taskWithAc(t.text, s)}`, f.tasks, t.line); }
+    }
     // The spec's Sources are the story's origin: shown here, unless the justification has its own Origin.
     const j = justification(design, s.id).replace(MADE_UP, '- ⚠ **Made up:**');
-    const src = s.sources && !/^- \*\*Origin:\*\*/m.test(j) ? [`- **Sources:** ${s.sources}`] : [];
-    if (j || src.length) { L.push('', '### Justification', '', ...src, ...(j ? [j] : [])); }
+    const jl = storyBlockLine(design, 'Justification', s.id);
+    const src = s.sources && !/^- \*\*Origin:\*\*/m.test(j) ? `- **Sources:** ${s.sources}` : '';
+    if (j || src) {
+      add(''); add('### Justification', f.design, jl); add('');
+      if (src) { req(src); }
+      if (j) { add(j, f.design, jl); }
+    }
     const dn = devNotes(design, s.id);
-    if (dn) { L.push('', '### Dev notes', '', dn); }
+    const dl = storyBlockLine(design, 'Stories', s.id);
+    if (dn) { add(''); add('### Dev notes', f.design, dl); add(''); add(dn, f.design, dl); }
   }
-  return L.join('\n') + '\n';
+  add('');
+  return { md: L.join('\n'), refs };
 }
 
 /** The change's main page: the stories, each linked to its page (priority, effort, ⚠ made up), then the brief. */

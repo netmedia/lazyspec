@@ -145,6 +145,54 @@ export async function run(): Promise<void> {
     const tasksHtml = await vscode.commands.executeCommand<string>('markdown.api.render', fs.readFileSync(path.join(work, 'openspec', 'changes', '01-add-user-signup', 'tasks.md'), 'utf8'));
     assert.ok(/<li data-line="\d+"[^>]*>\[x\] 1\.1/.test(tasksHtml), 'tasks rendered as text with their box: the page turns them into checkboxes');
   });
+  await check('Read\'s story page: what it shows is editable - a click on a criterion or the story\'s heading edits that item', async () => {
+    const browser = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(b => fs.existsSync(b));
+    if (!browser) { console.log('        (no Edge or Chrome: skipped)'); return; }
+    // A story change (test/fixtures/stories) in the demo project.
+    const dir = path.join(work, 'openspec', 'changes', 'agency-booking');
+    fs.cpSync(path.resolve(__dirname, '..', '..', 'test', 'fixtures', 'stories', 'openspec', 'changes', 'agency-booking'), dir, { recursive: true });
+    api.reload();
+    await vscode.commands.executeCommand('lazyspec.read', { type: 'change', root: api.projects()[0].root, name: 'agency-booking' });
+    await new Promise(r => setTimeout(r, 800));
+    const { ReadPanel } = require('../src/read');
+    const panel = [...ReadPanel.panels.values()].find((p: { target: { kind: string; change?: { name: string } } }) => p.target.kind === 'change' && p.target.change?.name === 'agency-booking');
+    assert.ok(panel, 'the panel of agency-booking');
+    // The page in a browser: click the criterion AGE-S-20, then the story's heading; what it posts, into the page.
+    const shim = '<script>window.acquireVsCodeApi = () => ({ postMessage(m) { (window.__posted = window.__posted || []).push(m); } });</script>';
+    const clicks = `<script>
+      const li = [...document.querySelectorAll('section.story li')].find(x => x.textContent.includes('AGE-S-20'));
+      if (li) { li.click(); }
+      const head = [...document.querySelectorAll('.edit-head')].find(x => x.textContent.includes('AGE-R-03'));
+      if (head) { head.click(); }
+      document.body.dataset.posted = JSON.stringify(window.__posted || []);
+      document.body.dataset.crit = li ? li.dataset.item || 'none' : 'no li';
+      document.body.dataset.head = head ? head.dataset.item || 'none' : 'no head';
+    </script></body>`;
+    const html = String(ReadPanel.lastHtml).replace('<head>', '<head>' + shim).replace(/<\/body>(?![\s\S]*<\/body>)/, clicks);
+    const page = path.join(os.tmpdir(), `lazyspec-story-${Date.now()}.html`), profile = path.join(os.tmpdir(), `lazyspec-story-profile-${Date.now()}`);
+    fs.writeFileSync(page, html);
+    try {
+      const dom = cp.execFileSync(browser, ['--headless=new', '--disable-gpu', `--user-data-dir=${profile}`, '--dump-dom', 'file:///' + page.replace(/\\/g, '/')], { encoding: 'utf8', timeout: 60000 });
+      if (!dom.trim()) { console.log('        (the headless browser gave no page: skipped)'); return; }
+      const attr = (n: string) => { const m = new RegExp(`data-${n}="([^"]*)"`).exec(dom); return m ? m[1].replace(/&quot;/g, '"') : ''; };
+      assert.ok(/<section class="part story"/.test(dom), 'the story pages are marked editable');
+      assert.ok(/class="name edit-head"[^>]*>Story 2 – AGE-R-03 Upit i odluka vlasnika</.test(dom), 'the heading shows the ID and opens the story');
+      const posted = JSON.parse(attr('posted') || '[]') as { cmd: string; ids: number[] }[];
+      const crit = Number(attr('crit')), head = Number(attr('head'));
+      assert.deepStrictEqual(posted, [{ cmd: 'edit', ids: [crit] }, { cmd: 'edit', ids: [head] }], attr('posted'));
+      // The ids are the panel's items: the scenario AGE-S-20 and the requirement AGE-R-03 in the spec.
+      const e = (i: number) => panel.entries[i] as { kind: string; id?: string; path: string };
+      assert.deepStrictEqual([e(crit).kind, e(crit).id], ['scn', 'AGE-S-20']);
+      assert.deepStrictEqual([e(head).kind, e(head).id], ['req', 'AGE-R-03']);
+      // Justification and Dev notes: design.md's sections.
+      const items = [...dom.matchAll(/<(?:li|p|h3)[^>]*data-item="(\d+)"[^>]*>([\s\S]{0,60})/g)].map(m => ({ e: e(Number(m[1])), text: m[2] }));
+      const made = items.find(x => x.text.includes('Made up'));
+      assert.ok(made && made.e.kind === 'sec' && made.e.path.endsWith('design.md'), JSON.stringify(made));
+    } finally {
+      fs.rmSync(page, { force: true }); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the browser may still hold it */ }
+      fs.rmSync(dir, { recursive: true, force: true }); api.reload();
+    }
+  });
   await check('out of date: a delta spec changed after the tasks - marked in the plan, the details say what', async () => {
     const spec = path.join(work, 'openspec', 'changes', '01-add-user-signup', 'specs', 'user-accounts', 'spec.md');
     fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8') + '\n### Requirement: Nickname\nThe system SHALL keep a nickname.\n\n#### Scenario: Set\n- **WHEN** the customer sets it\n- **THEN** it is kept\n');

@@ -4,7 +4,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Project } from './model';
-import { changedSyncRecords, git, Hunk, hunkSummary, undoFile, UndoFile, undoHunk, undoMany, undoRows, undoSyncRecord } from './ops';
+import { changedSyncRecords, fileHunks, git, Hunk, hunkSummary, undoFile, UndoFile, undoFiles, undoHunk, undoMany, undoRows, undoSyncRecord } from './ops';
 
 export type UndoNode =
   | { kind: 'project'; project: Project; files: UndoFile[] }
@@ -25,14 +25,27 @@ export class UndoTree implements vscode.TreeDataProvider<UndoNode> {
   private readonly emitter = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.emitter.event;
   private rows = new Map<string, UndoFile[] | null>();
+  /** The projects whose files have their pieces read (a git diff each): only once the view shows them. */
+  private withPieces = new Set<string>();
   constructor(private projects: () => Project[]) { }
 
-  refresh() { this.rows.clear(); this.emitter.fire(); }
-  private rowsOf(p: Project): UndoFile[] | null {
-    if (!this.rows.has(p.root)) { this.rows.set(p.root, undoRows(p.root)); }
+  refresh() { this.rows.clear(); this.withPieces.clear(); this.emitter.fire(); }
+  /** The changed files (git status), without their pieces. */
+  private changed(p: Project): UndoFile[] | null {
+    if (!this.rows.has(p.root)) { this.rows.set(p.root, undoFiles(p.root)); }
     return this.rows.get(p.root)!;
   }
-  count(): number { return this.projects().reduce((n, p) => n + (this.rowsOf(p)?.length || 0), 0); }
+  /** The changed files with their pieces, read when the view shows them. */
+  private rowsOf(p: Project): UndoFile[] | null {
+    const rows = this.changed(p);
+    if (rows && !this.withPieces.has(p.root)) {
+      for (const f of rows) { if (f.kind === 'changed') { f.hunks = fileHunks(p.root, f.rel); } }
+      this.withPieces.add(p.root);
+    }
+    return rows;
+  }
+  /** The badge: how many files changed - git status alone, without a diff per file (it runs at every reload). */
+  count(): number { return this.projects().reduce((n, p) => n + (this.changed(p)?.length || 0), 0); }
 
   getChildren(n?: UndoNode): UndoNode[] {
     const ps = this.projects();
