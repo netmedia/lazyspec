@@ -1740,14 +1740,30 @@ function git(root, args) {
     return { code: typeof err.status === "number" ? err.status : -1, out: err.stdout || "" };
   }
 }
+var prefixes = /* @__PURE__ */ new Map();
 function gitPrefix(root) {
-  const r = git(root, ["rev-parse", "--show-prefix"]);
-  return r.code === 0 ? r.out.trim() : "";
+  if (!prefixes.has(root)) {
+    const r = git(root, ["rev-parse", "--show-prefix"]);
+    if (r.code !== 0) {
+      return "";
+    }
+    prefixes.set(root, r.out.trim());
+  }
+  return prefixes.get(root);
 }
 function fromTop(prefix, rel2) {
   return prefix && rel2.startsWith(prefix) ? rel2.slice(prefix.length) : rel2;
 }
 function undoRows(root) {
+  const files = undoFiles(root);
+  for (const f of files || []) {
+    if (f.kind === "changed") {
+      f.hunks = fileHunks(root, f.rel);
+    }
+  }
+  return files;
+}
+function undoFiles(root) {
   const st = git(root, ["status", "--porcelain=v1", "--untracked-files=all", "--", "openspec", ":(exclude)openspec/exports", ":(exclude,glob)openspec/changes/**/" + CHANGE_SYNC_FILE]);
   if (st.code !== 0) {
     return null;
@@ -1763,25 +1779,25 @@ function undoRows(root) {
     }
     rel2 = fromTop(prefix, rel2);
     const kind = code === "??" || code.includes("A") ? "new" : code.includes("D") ? "deleted" : "changed";
-    const f = { rel: rel2, kind, hunks: [] };
-    files.push(f);
-    if (kind !== "changed") {
-      continue;
-    }
-    let cur = null;
-    for (const l of git(root, ["diff", "--no-color", "--no-ext-diff", "-U2", "HEAD", "--", rel2]).out.replace(/\r/g, "").split("\n")) {
-      const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
-      if (m) {
-        cur = { rel: rel2, oldStart: +m[1], newStart: +m[3], lines: [] };
-        f.hunks.push(cur);
-        continue;
-      }
-      if (cur && l.length && " -+".includes(l[0]) && !l.startsWith("--- ") && !l.startsWith("+++ ")) {
-        cur.lines.push(l);
-      }
-    }
+    files.push({ rel: rel2, kind, hunks: [] });
   }
   return files;
+}
+function fileHunks(root, rel2) {
+  const hunks = [];
+  let cur = null;
+  for (const l of git(root, ["diff", "--no-color", "--no-ext-diff", "-U2", "HEAD", "--", rel2]).out.replace(/\r/g, "").split("\n")) {
+    const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
+    if (m) {
+      cur = { rel: rel2, oldStart: +m[1], newStart: +m[3], lines: [] };
+      hunks.push(cur);
+      continue;
+    }
+    if (cur && l.length && " -+".includes(l[0]) && !l.startsWith("--- ") && !l.startsWith("+++ ")) {
+      cur.lines.push(l);
+    }
+  }
+  return hunks;
 }
 function undoHunk(root, h) {
   const file = path2.join(root, h.rel);
