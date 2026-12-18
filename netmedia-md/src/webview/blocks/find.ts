@@ -7,6 +7,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { el } from '../menus/popup';
 import { revealDetailsAt } from '../markdown/nodes/details';
 import { rememberReadingJump } from '../reading/anchors';
+import { matchesShortcut } from '../shortcuts';
 
 export type Match = { from: number; to: number };
 export function documentMatches(doc: PMNode, value: string): Match[] {
@@ -110,7 +111,7 @@ function findPanel(view: EditorView) {
     if (e.isComposing || e.defaultPrevented) return;
     const target = e.target;
     if (target instanceof Element && target.closest('dialog')) return;
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyF') {
+    if (matchesShortcut(e, 'find')) {
       e.preventDefault(); e.stopPropagation(); open();
     } else if (!panel.hidden && e.key === 'Escape' && target instanceof Node && panel.contains(target)) {
       e.preventDefault(); e.stopPropagation(); dismiss();

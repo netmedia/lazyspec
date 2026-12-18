@@ -4,6 +4,7 @@
 // empty diagram. In a diagram tab it lays the editor out full size (superEdit.ts).
 // It wraps a DiagramEditor from outside, through its public API (edit, select, value, focus), so editor.ts stays as is.
 // Every key it handles stops in the editor (sync.ts rule); ⌘S always passes through to the document save.
+import { shortcutLabel } from '../../shortcuts';
 import type { DiagramEditor } from '../editor';
 import { parseFlowchartCached } from '../model/parse';
 import { inDiagramTab, setSuper } from '../superEdit';
@@ -66,7 +67,7 @@ export function installSmart(editor: DiagramEditor, opts: SmartOptions) {
   trace.setAttribute('aria-pressed', 'false');
 
   // ── Tools: hide the editing tools for a quiet canvas ──
-  const tools = btn('Tools', 'Show or hide the editing tools (⌘.)', () => {
+  const tools = btn('Tools', `Show or hide the editing tools (${shortcutLabel('Mod+.')})`, () => {
     tools.setAttribute('aria-pressed', String(!dom.classList.toggle('md-dg-quiet')));
   }, 'md-dg-btn md-dg-tools-toggle');
   tools.setAttribute('aria-pressed', 'true');
@@ -104,11 +105,12 @@ export function installSmart(editor: DiagramEditor, opts: SmartOptions) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); draw(); }
     else if (e.key === 'Escape') { e.preventDefault(); closeWords(); }
   });
+  const drawKey = shortcutLabel('Mod+Enter');
   words.append(
     Object.assign(document.createElement('strong'), { textContent: 'Start with words' }),
-    Object.assign(document.createElement('p'), { textContent: 'One step per line. A line ending in “?” is a decision; indent its answers (yes: …, no: … → back to a step). ⌘↵ draws it.' }),
+    Object.assign(document.createElement('p'), { textContent: `One step per line. A line ending in “?” is a decision; indent its answers (yes: …, no: … → back to a step). ${drawKey} draws it.` }),
     area,
-    (() => { const row = document.createElement('div'); row.append(btn('Draw', 'Draw these steps (⌘↵)', draw, 'md-dg-btn md-dg-primary'), btn('Close', 'Close', () => closeWords())); return row; })(),
+    (() => { const row = document.createElement('div'); row.append(btn('Draw', `Draw these steps (${drawKey})`, draw, 'md-dg-btn md-dg-primary'), btn('Close', 'Close', () => closeWords())); return row; })(),
   );
   // an empty diagram only gets a small pill in the corner; the card opens on request, so the canvas stays usable
   const pill = btn('Start with words', 'Write the steps as text, one per line', () => openWords(), 'md-dg-btn md-dg-words-pill');
@@ -217,7 +219,8 @@ export function installSmart(editor: DiagramEditor, opts: SmartOptions) {
     dom.closest('.md-preview-block')?.dispatchEvent(new Event('md-diagram-tab'));
   }, 'md-dg-btn md-dg-full');
   full.hidden = inDiagramTab();
-  const ask = btn('Ask ⌘K', 'Add, connect, rename or find by typing (⌘K)', () => openBar(), 'md-dg-btn md-dg-ask');
+  const askKey = shortcutLabel('Mod+K');
+  const ask = btn(`Ask ${askKey}`, `Add, connect, rename or find by typing (${askKey})`, () => openBar(), 'md-dg-btn md-dg-ask');
   const actions = header?.querySelector('.md-dg-actions');
   const source = actions?.querySelector('button[aria-label="Edit the diagram source"]');
   header?.querySelector('.md-dg-group-view')?.append(trace, tools);

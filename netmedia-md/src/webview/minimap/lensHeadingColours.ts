@@ -56,11 +56,18 @@ export function resolveHeadingColours(paper: Rgba, heading: Rgba, description: R
 
 /** Use the canvas colour space for computed CSS colours, including color-mix and wide-gamut values. */
 export function headingColourReader() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let ctx: CanvasRenderingContext2D | null | undefined;
   return (css: string, fallback: Rgba): Rgba => {
-    if (!ctx || !css) return fallback;
+    if (!css) return fallback;
+    // Computed opaque sRGB already has the exact bytes that the pixel readback would return.
+    const rgb = /^rgb\((\d{1,3}), (\d{1,3}), (\d{1,3})\)$/.exec(css);
+    if (rgb && +rgb[1] <= 255 && +rgb[2] <= 255 && +rgb[3] <= 255) return [+rgb[1], +rgb[2], +rgb[3], 1];
+    if (ctx === undefined) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      ctx = canvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (!ctx) return fallback;
     ctx.clearRect(0, 0, 1, 1);
     ctx.fillStyle = 'transparent';
     ctx.fillStyle = css;

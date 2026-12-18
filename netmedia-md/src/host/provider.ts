@@ -1,7 +1,7 @@
 // CustomTextEditorProvider: one Entry per open Word view. The TextDocument is the single source of truth; the webview
 // is told about every change it did not cause (echo guard: externalVersion / applying) and its edits are diff-applied.
 import * as vscode from 'vscode';
-import { markExplicitText } from './explicitText';
+import { openSourceEditor, reopenActiveEditor, replaceWithText, revealSourceLine } from './reopenEditor';
 import { DiskMerge, diskComparison, replaceText } from './diskMerge';
 import { MAX_BYTES, VIEW_TYPE, isDiskChangeResponse, isResolveMerge, type HostMessage, type PageAction, type WebviewMessage } from '../protocol';
 import { backlinks } from './backlinks';
@@ -36,11 +36,13 @@ interface Entry {
   /** True while this webview's own edit is being applied (its change event must not count as external). */
   applying: boolean;
   writes: Promise<void>;
+  acceptedRevision?: number;
   sourceLine?: number;
   ready?: boolean;
   fitAvailableWidth?: boolean;
-  pendingReveal?: number;
+  pendingReveal?: Extract<HostMessage, { type: 'revealSourceLine' }>;
   pendingWishlist?: boolean;
+  pendingTextSwitch?: boolean;
   positions: ReturnType<typeof readingPositions>;
   bookmarks: ReturnType<ReturnType<typeof createBookmarks>>;
   compareDisk: (disk: string) => Promise<void>;
@@ -54,14 +56,17 @@ const norm = (s: string) => s.replace(/\r\n/g, '\n');
 /** Every open Word view of `uri`, oldest first (test API). */
 export const entriesFor = (uri: vscode.Uri) => [...entries].filter((x) => key(x.document.uri) === key(uri));
 
-/** True when the focused editor is a Word view. */
-export const wordViewActive = () => !!activeEntry?.panel.active;
+/** Ask the focused visual editor to flush its pending edits before switching. */
+export function requestTextSwitch() {
+  if (!activeEntry?.panel.active) return;
+  if (activeEntry.ready) post(activeEntry, { type: 'prepareTextSwitch' });
+  else activeEntry.pendingTextSwitch = true;
+}
 
 /** A page action from a VS Code command, for the focused Word view. */
 export function postPageAction(action: PageAction | 'copyClaudeReference') {
   if (activeEntry?.panel.active) post(activeEntry, action === 'copyClaudeReference' ? { type: action } : { type: 'pageAction', action });
 }
-
 /** A reading preference changed: every open Word view restyles live. */
 export function broadcastSettings() {
   const settings = readViewSettings();
@@ -79,7 +84,6 @@ export function broadcastPaneLayout() {
   const fitAvailableWidth = splitEditorsOpen();
   for (const en of entries) if (en.ready) sendPaneLayout(en, fitAvailableWidth);
 }
-
 function resync(en: Entry) {
   post(en, { type: 'update', markdown: en.document.getText(), version: en.document.version });
 }
@@ -96,17 +100,13 @@ function queueWrite(doc: vscode.TextDocument, run: () => Promise<void>) {
   return job;
 }
 function enqueue(en: Entry, message: WebviewMessage, docDir: vscode.Uri, wishlist: WishlistController): Promise<void> {
-  if (message.type !== 'edit' && message.type !== 'resolveMerge' && message.type !== 'respondToDiskChange' && message.type !== 'saveDocument' && message.type !== 'showSource') return handle(en, message, docDir, wishlist);
+  if (message.type !== 'edit' && message.type !== 'resolveMerge' && message.type !== 'respondToDiskChange' &&
+      message.type !== 'annotationReattachTarget' && message.type !== 'saveDocument' && message.type !== 'showSource' &&
+      message.type !== 'switchToText') return handle(en, message, docDir, wishlist);
   const job = queueWrite(en.document, () => handle(en, message, docDir, wishlist));
   en.writes = job.catch(() => {});
   return job;
 }
-
-function revealSourceLine(editor: vscode.TextEditor, line: number) {
-  const row = Math.max(0, Math.min(Math.floor(line) || 0, editor.document.lineCount - 1));
-  editor.revealRange(new vscode.Range(row, 0, row, 0), vscode.TextEditorRevealType.AtTop);
-}
-
 export async function showSource() {
   const en = activeEntry?.panel.active ? activeEntry : undefined;
   await en?.writes;
@@ -114,21 +114,23 @@ export async function showSource() {
   if (!doc) return;
   await openSourceEditor(doc, en?.sourceLine);
 }
-
-async function openSourceEditor(document: vscode.TextDocument, line?: number) {
-  markExplicitText(document.uri);
-  const editor = await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
-  if (typeof line === 'number') revealSourceLine(editor, line);
-}
-/** Return from the native source to the netmedia.md editor at the same part of the document. */
+/** Return to the existing visual view, or replace the focused text tab. */
 export async function showWordAtSource(source: vscode.TextEditor) {
-  await showWordAtLine(source.document.uri, source.viewColumn, source.visibleRanges[0]?.start.line ?? source.selection.active.line);
+  const uri = source.document.uri;
+  if (entriesFor(uri).some(view => view.panel.viewColumn !== source.viewColumn)) {
+    return showWordAtLine(uri, source.viewColumn, source.visibleRanges[0]?.start.line ?? source.selection.active.line);
+  }
+  const line = source.selection.active.line;
+  const column = source.viewColumn;
+  if (!await reopenActiveEditor(VIEW_TYPE, source.document)) return;
+  const en = entriesFor(uri).find(view => view.panel.viewColumn === column);
+  if (en) revealWordLine(en, line, true);
 }
 
 /** Show the netmedia.md view of `uri` (reuse an open one, else open in `viewColumn`), scrolled to `line` when given. */
 export async function showWordAtLine(
   uri: vscode.Uri, viewColumn: vscode.ViewColumn | undefined, line?: number,
-  opts: { sameGroup?: boolean; preserveFocus?: boolean; preview?: boolean } = {},
+  opts: { sameGroup?: boolean; preserveFocus?: boolean; preview?: boolean; exact?: true } = {},
 ) {
   const find = () => {
     // sameGroup (always-open): only a Word view in the originating group counts; toggleView reuses any view.
@@ -141,9 +143,12 @@ export async function showWordAtLine(
     await vscode.commands.executeCommand('vscode.openWith', uri, VIEW_TYPE, opts.sameGroup ? { viewColumn, preserveFocus: opts.preserveFocus, preview: opts.preview } : viewColumn);
     en = find();
   }
-  if (!en || line === undefined) return;
-  if (en.ready) post(en, { type: 'revealSourceLine', line });
-  else en.pendingReveal = line;
+  if (en && line !== undefined) revealWordLine(en, line, opts.exact);
+}
+function revealWordLine(en: Entry, line: number, exact?: true) {
+  const reveal = { type: 'revealSourceLine' as const, line, ...(exact ? { exact } : {}) };
+  if (en.ready) post(en, reveal);
+  else en.pendingReveal = reveal;
 }
 /** External document changes → `update` to every Word view of that document, except its own edit being applied. */
 export function onDocumentChange(e: vscode.TextDocumentChangeEvent) {
@@ -270,9 +275,11 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
         post(en, { type: 'openWishlist' });
       }
       if (en.pendingReveal !== undefined) {
-        post(en, { type: 'revealSourceLine', line: en.pendingReveal });
+        post(en, en.pendingReveal);
         en.pendingReveal = undefined;
       }
+      if (en.pendingTextSwitch && en.panel.active) post(en, { type: 'prepareTextSwitch' });
+      en.pendingTextSwitch = false;
       return;
     }
     case 'recoverDraft':
@@ -302,7 +309,10 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
     case 'resolveMerge': return diskStates.get(document)?.resolve(m);
     case 'edit': {
       const accepted = () => {
-        if (m.revision !== undefined) post(en, { type: 'editAccepted', revision: m.revision });
+        if (m.revision !== undefined) {
+          en.acceptedRevision = m.revision;
+          post(en, { type: 'editAccepted', revision: m.revision });
+        }
         en.bookmarks.documentAccepted();
       };
       if (typeof m.baseVersion !== 'number' || m.baseVersion < en.externalVersion || m.baseVersion > document.version) {
@@ -325,6 +335,8 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
       return;
     }
     case 'showSource': return openSourceEditor(document, m.line ?? en.sourceLine);
+    case 'switchToText': return replaceWithText(document, en.panel, m.line ?? en.sourceLine ?? 0,
+      m.revision === undefined || en.acceptedRevision === m.revision, () => post(en, { type: 'textSwitchCancelled' }));
     case 'openDiagramTab':
       await en.writes;
       return openDiagramTab(document, m.index, m.text);

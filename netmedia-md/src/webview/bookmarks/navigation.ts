@@ -1,8 +1,9 @@
-// Navigate annotations in document order and match physical shortcut keys in the custom editor.
+// Navigate annotations in document order and match platform shortcuts in the custom editor.
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import type { BookmarkAnchor, BookmarkCommand } from '../../protocol';
+import { matchesShortcut } from '../shortcuts';
 
 export interface AnnotationTarget { from: number; to: number; node: boolean }
 
@@ -44,11 +45,8 @@ export function adjacentBookmark(anchors: Iterable<BookmarkAnchor>, from: Locati
   return nearest ?? wrap;
 }
 
-export function bookmarkShortcut(event: KeyboardEvent, mac: boolean): BookmarkCommand | undefined {
-  if (event.defaultPrevented || event.isComposing || !event.altKey || event.getModifierState('AltGraph') ||
-      event.metaKey !== mac || event.ctrlKey === mac) return;
-  if (event.code === 'KeyK') return event.shiftKey ? 'add' : 'toggle';
-  if (event.shiftKey) return;
-  if (event.code === 'KeyJ') return 'previous';
-  if (event.code === 'KeyL' || (mac && event.code === 'Semicolon')) return 'next';
+const BOOKMARK_SHORTCUTS = ['toggle', 'add', 'comment', 'previous', 'next'] as const;
+
+export function bookmarkShortcut(event: KeyboardEvent): BookmarkCommand | undefined {
+  return BOOKMARK_SHORTCUTS.find(id => matchesShortcut(event, id));
 }

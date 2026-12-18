@@ -116,6 +116,7 @@ export function createEditor(root: HTMLElement, setFrontmatter: (t: string) => v
       preview.title = p.raw;
       const btn = el('button', 'md-pbtn', 'Edit in source');
       btn.type = 'button';
+      btn.title = 'Edit in source beside Visual Markdown';
       btn.addEventListener('click', showSourceBeside);
       box.append(preview, btn);
       return box;

@@ -1,0 +1,51 @@
+{
+  "fixtureBytes": 128739,
+  "evidence": [
+    {
+      "dpr": 1.25,
+      "offscreenText": true,
+      "offscreenCell": true,
+      "offscreenCode": true,
+      "maxGeometryDelta": 0,
+      "optimizedAuto": 2497,
+      "readerAuto": 0,
+      "readerSkipped": 0,
+      "restoredAuto": 2497,
+      "nodes": 10115
+    },
+    {
+      "dpr": 1.5,
+      "offscreenText": true,
+      "offscreenCell": true,
+      "offscreenCode": true,
+      "maxGeometryDelta": 0,
+      "optimizedAuto": 2497,
+      "readerAuto": 0,
+      "readerSkipped": 0,
+      "restoredAuto": 2497,
+      "nodes": 10115
+    }
+  ],
+  "tiles": [
+    {
+      "reference": true,
+      "hashes": [
+        "9324360a2b4fdaee3a6e62c663fa6b81da5fad7f2be25885568daccc6b8ba2f8"
+      ],
+      "canvas": [
+        10478
+      ],
+      "scroll": 113624
+    },
+    {
+      "reference": false,
+      "hashes": [
+        "9324360a2b4fdaee3a6e62c663fa6b81da5fad7f2be25885568daccc6b8ba2f8"
+      ],
+      "canvas": [
+        10478
+      ],
+      "scroll": 113624
+    }
+  ]
+}

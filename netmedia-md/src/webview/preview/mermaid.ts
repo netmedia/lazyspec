@@ -4,6 +4,7 @@
 // securityLevel 'strict' = DOMPurify-sanitised SVG, no click handlers, no init directives overriding security keys.
 // Every render goes through shapes/style.ts styleForRender (render-time symbol styling; the source is never changed), themed
 // from VS Code's body classes (PDF export asks for the 'print' palette instead). Flowcharts the visual editor understands get "Edit diagram" beside Zoom (diagram/index.ts).
+import { codeBlockView } from '../markdown/nodes/code';
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { DiagramStyle } from '../../protocol';
@@ -318,6 +319,7 @@ const block = previewBlock({
   name: 'mermaid',
   type: 'codeBlock',
   matches: isMermaid,
+  fallbackView: codeBlockView,
   watchArrival: (el, reveal) => document.getElementById('editor')?.dataset.mode === 'edit'
     ? watchDiagramArrival(el, reveal) : undefined,
   render,

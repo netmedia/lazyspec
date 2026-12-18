@@ -1,0 +1,7 @@
+(node:88281) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///Users/ivan/netmedia/lazyspec/netmedia-md/src/protocol.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /Users/ivan/netmedia/lazyspec/netmedia-md/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Passed reading, paragraph navigation, return and resume in light at 500px
+Passed reading, paragraph navigation, return and resume in dark at 1300px
+Passed reading, paragraph navigation, return and resume in Kimbie Dark at 920px

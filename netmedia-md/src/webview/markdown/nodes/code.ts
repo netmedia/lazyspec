@@ -1,5 +1,7 @@
 // Fenced code block with lowlight highlighting; the fence is always longer than any backtick run inside the code.
 // Languages: lowlight's `common` set plus PowerShell, Dockerfile, nginx, our own small Bicep grammar, and Razor shown as HTML.
+import { DOMSerializer, type Node as PMNode } from '@tiptap/pm/model';
+import type { EditorView, NodeView } from '@tiptap/pm/view';
 import { CodeBlock as BaseCodeBlock } from '@tiptap/extension-code-block';
 import { syntaxHighlighting } from '../highlighting';
 import { common, createLowlight } from 'lowlight';
@@ -46,8 +48,20 @@ const NAMES: Record<string, string> = {
 /** Readable name for a fence's info string: `csharp` → C#, `sh` → Bash; anything unknown is shown as written. */
 export const languageLabel = (lang: string) => NAMES[lang.trim().toLowerCase()] ?? lang.trim();
 
+/** Attach the language label only to the live editor DOM. HTML serialization still uses the schema. */
+export function codeBlockView(node: PMNode, view: EditorView): NodeView {
+  const rendered = DOMSerializer.renderSpec(view.dom.ownerDocument, node.type.spec.toDOM!(node));
+  if (node.attrs.language) rendered.dom.dataset.lang = languageLabel(String(node.attrs.language));
+  return rendered;
+}
+
 /** Code fence long enough to contain any backtick run inside the code. */
 export const CodeBlock = BaseCodeBlock.extend({
+  addKeyboardShortcuts() {
+    const shortcuts = { ...this.parent?.() };
+    delete shortcuts['Mod-Alt-c']; // VS Code handles Copy as rich text.
+    return shortcuts;
+  },
   addProseMirrorPlugins() { return [...(this.parent?.() ?? []), syntaxHighlighting(lowlight)]; },
   renderMarkdown(node) {
     const code = (node.content ?? []).map(n => n.text ?? '').join('');

@@ -1,7 +1,8 @@
 // The path line at the top of the page: a quiet breadcrumb of the file's workspace-relative path. Click copies the path
 // (the host computes it). Display only: it is never part of the document and never posts an edit.
 import type { HostMessage } from '../protocol';
-import { copyPath } from './bridge';
+import { mountSourceMenu } from './changes/sourceMenu';
+import { copyPath, onChangesMenu, post } from './bridge';
 import { el } from './menus/popup';
 import { toast } from './toast';
 
@@ -35,6 +36,7 @@ export function mountPathBar(host: HTMLElement): void {
   bar.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
   bar.addEventListener('click', () => void copyDocPathToast());
   host.prepend(bar);
+  onChangesMenu(mountSourceMenu(host, post));
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(fitPath);
     observer.observe(bar);

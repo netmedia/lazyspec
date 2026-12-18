@@ -1,0 +1,2888 @@
+diff --git a/netmedia-md/README.md b/netmedia-md/README.md
+index b3ec911..c938af5 100644
+--- a/netmedia-md/README.md
++++ b/netmedia-md/README.md
+@@ -164,13 +164,13 @@ For repeated passages, add an `anchor` with `type: TextQuoteSelector`, the full
+ 
+ ## Merge changes from disk
+ 
+-When another program changes a Markdown file with no unsaved edits, VS Code reloads it and netmedia.md briefly highlights what changed. If you have unsaved edits, a banner counts the disk changes while your draft stays as you wrote it.
++VS Code reloads clean files after another program writes to disk. Changed blocks flash in the document, minimap and change ruler. Marks for changes outside the viewport stay until you see them. Select **Show** on the disk update chip to jump to the next unseen change.
+ 
+-- **Merge** combines your edits and the disk edits in one undoable change. For each overlap, the document shows the external text and retains your version in a draft. Use the conflict card to choose **Keep mine**, **Keep external**, or **Keep both** (mine first). Unresolved cards are available when you reopen the file.
+-- **Compare** opens VS Code’s side-by-side diff with the read-only disk version on the left and your unsaved buffer on the right.
+-- **Keep mine** or close the banner to continue editing your draft. On the next save, VS Code handles any file-newer conflict with its standard dialog.
++- With unsaved edits, netmedia.md automatically merges disk changes when it can verify that the two sets of edits fit together. **Undo** restores your previous draft if you have made no edits since. You can then explicitly **Merge** or **Compare** the same disk update.
++- When edits overlap, the buffer stays as you wrote it until you choose **Review**. The conflict card displays the disk version and retains your version. Choose **Keep mine**, **Keep external**, or **Keep both** (mine first). Unresolved cards are available when you reopen the file.
++- When netmedia.md cannot verify a safe automatic merge, the chip offers explicit actions. **Compare** opens a read-only disk snapshot beside your unsaved buffer. **Keep mine** dismisses the disk update and keeps your draft.
+ 
+-After merging and resolving any overlaps, the buffer still has unsaved changes. If VS Code reports that the file is newer on disk, **Overwrite** safely saves the merged text, which includes changes from both sides with your conflict choices applied. If the file changed on disk again, review the new changes before overwriting.
++An automatic or explicit merge edits the unsaved buffer. VS Code still manages saving. If it reports that the file is newer on disk, compare the current disk contents with your buffer before choosing **Overwrite** to save the merged text.
+ 
+ ## AI assistants and chat in VS Code
+ 
+diff --git a/netmedia-md/src/host/diskEditCheck.ts b/netmedia-md/src/host/diskEditCheck.ts
+new file mode 100644
+index 0000000..0a5f5af
+--- /dev/null
++++ b/netmedia-md/src/host/diskEditCheck.ts
+@@ -0,0 +1,28 @@
++// Confirm a view has no edits waiting outside the TextDocument, and accept revocation until apply.
++import type { DiskEditState, HostMessage } from '../protocol';
++
++export class DiskEditCheck {
++  private request = 0;
++  private receive?: (state: DiskEditState) => void;
++
++  answer(state: DiskEditState) { this.receive?.(state); }
++  invalidate() { this.answer({ type: 'diskEditState', request: this.request, idle: false, busy: true }); }
++
++  start(version: number, post: (message: HostMessage) => void) {
++    const request = ++this.request;
++    let idle = false, declined = false, busy = false;
++    const ready = new Promise<boolean>(resolve => {
++      const timeout = setTimeout(() => { declined = true; resolve(false); }, 400);
++      this.receive = state => {
++        if (state.request !== request || declined) return;
++        clearTimeout(timeout);
++        idle = state.idle;
++        busy = state.busy === true;
++        declined = !idle;
++        resolve(idle);
++      };
++      post({ type: 'checkDiskEdit', request, version });
++    });
++    return { ready, valid: () => this.request === request && idle, busy: () => this.request === request && busy };
++  }
++}
+diff --git a/netmedia-md/src/host/diskMerge.test.ts b/netmedia-md/src/host/diskMerge.test.ts
+new file mode 100644
+index 0000000..65b3e9f
+--- /dev/null
++++ b/netmedia-md/src/host/diskMerge.test.ts
+@@ -0,0 +1,338 @@
++// @vitest-environment node
++// Exercise the watcher, version gates and native replacement through a small VS Code host double.
++import type * as vscode from 'vscode';
++import { beforeEach, expect, it, vi } from 'vitest';
++import { DiskEditCheck } from './diskEditCheck';
++import { DiskMerge } from './diskMerge';
++import { MAX_EDIT_BYTES } from './webviewMessage';
++
++const host = vi.hoisted(() => ({
++  disk: Buffer.alloc(0),
++  saved: undefined as ((doc: unknown) => void) | undefined,
++  changed: undefined as ((uri: unknown) => void) | undefined,
++  applyEdit: vi.fn(),
++  stat: vi.fn(),
++  readFile: vi.fn(),
++}));
++vi.mock('vscode', () => ({
++  EndOfLine: { LF: 1, CRLF: 2 },
++  TextDocumentChangeReason: { Undo: 1, Redo: 2 },
++  Uri: { joinPath: () => ({}) },
++  RelativePattern: class {},
++  Range: class { constructor(readonly start: number, readonly end: number) {} },
++  WorkspaceEdit: class {
++    change?: { range: { start: number; end: number }; text: string };
++    replace(_: unknown, range: { start: number; end: number }, text: string) { this.change = { range, text }; }
++  },
++  workspace: {
++    onDidSaveTextDocument: (listener: (doc: unknown) => void) => { host.saved = listener; return { dispose() {} }; },
++    createFileSystemWatcher: () => ({
++      dispose() {}, onDidChange: (listener: (uri: unknown) => void) => { host.changed = listener; }, onDidCreate() {},
++    }),
++    fs: { stat: host.stat, readFile: host.readFile },
++    decode: async (bytes: Buffer) => bytes.toString().replace(/^\ufeff/, ''),
++    applyEdit: host.applyEdit,
++  },
++}));
++
++const base = 'Heading\n\nDisk old\n\nEnding\n';
++const mine = base.replace('Heading', 'My heading');
++const disk = base.replace('Disk old', 'Disk new');
++const merged = disk.replace('Heading', 'My heading');
++const deferred = () => {
++  let resume = () => {};
++  const wait = new Promise<void>(resolve => { resume = resolve; });
++  return { wait, resume };
++};
++
++function fixture(unknownBase = false, original = base) {
++  host.disk = Buffer.from(original);
++  const doc = { uri: { path: '/note.md', toString: () => '/note.md' }, version: 1,
++    isDirty: unknownBase, isClosed: false, eol: 1, encoding: 'utf8',
++    positionAt: (offset: number) => offset, getText: () => current };
++  let current = unknownBase ? mine : original;
++  const post = vi.fn(), check = vi.fn<(version: number) => Promise<{ valid: () => boolean; busy?: () => boolean }>>(async () => ({ valid: () => true }));
++  let jobs = Promise.resolve();
++  const storage = new Map<string, unknown>();
++  const state = new DiskMerge(doc as unknown as vscode.TextDocument, {
++    get: <T,>(id: string) => storage.get(id) as T,
++    keys: () => [...storage.keys()],
++    update: async (id: string, value: unknown) => { storage.set(id, value); },
++  }, run => { jobs = jobs.then(run); return jobs; }, post, check);
++  host.applyEdit.mockImplementation(async ({ change }) => {
++    const { range, text } = change;
++    edit(current.slice(0, range.start) + text + current.slice(range.end));
++    return true;
++  });
++  function edit(text: string, reason?: vscode.TextDocumentChangeReason, dirty = true) {
++    const old = current;
++    current = text;
++    doc.version++;
++    doc.isDirty = dirty;
++    state.changed([{ rangeOffset: 0, rangeLength: old.length, text } as vscode.TextDocumentContentChangeEvent], reason);
++  }
++  function diskWrite(text: string) {
++    host.disk = Buffer.from(text);
++    host.changed?.(doc.uri);
++    return jobs;
++  }
++  return { doc, post, check, edit, diskWrite, storage, saveWhileClean() {
++    doc.isDirty = false;
++    host.saved?.(doc);
++  }, idle: () => jobs, notice: () =>
++    post.mock.calls.map(([message]) => message).filter(message => message.type === 'diskChange').at(-1),
++  respond(action: 'merge' | 'undo' | 'keepMine', notice = post.mock.lastCall?.[0].notice) {
++    return state.respond({ type: 'respondToDiskChange', notice, baseVersion: doc.version, action }, vi.fn(), () => true);
++  } };
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  host.changed = undefined;
++  host.saved = undefined;
++  host.stat.mockImplementation(async () => ({ size: host.disk.length }));
++  host.readFile.mockImplementation(async () => host.disk);
++});
++
++it('applies one edit to the shared document and uses each disk revision as the next base', async () => {
++  const view = fixture();
++  view.edit(mine);
++  await view.idle();
++  await view.diskWrite(disk);
++  expect(view.doc.getText()).toBe(merged);
++  expect(host.applyEdit).toHaveBeenCalledOnce();
++  expect(view.notice()).toMatchObject({ undo: true, count: 0 });
++  expect(view.storage.size).toBe(0);
++  await view.diskWrite(disk);
++  expect(host.applyEdit).toHaveBeenCalledOnce();
++  const next = disk.replace('Disk new\n\n', '').replace('Ending', 'Disk ending');
++  await view.diskWrite(next);
++  expect(view.doc.getText()).toBe(next.replace('Heading', 'My heading'));
++  expect(host.applyEdit).toHaveBeenCalledTimes(2);
++});
++
++it('previews overlaps without applying or pinning them, then keeps the existing explicit review flow', async () => {
++  const view = fixture();
++  view.edit(mine);
++  await view.diskWrite(base.replace('Heading', 'Disk heading'));
++  expect(view.doc.getText()).toBe(mine);
++  expect(view.notice()).toMatchObject({ count: 1, conflicts: 1 });
++  expect(view.check).not.toHaveBeenCalled();
++  expect(host.applyEdit).not.toHaveBeenCalled();
++  expect(view.storage.size).toBe(0);
++  await view.respond('merge');
++  expect(view.post.mock.lastCall?.[0]).toMatchObject({ type: 'diskMerge', cards: [{ mine: 'My heading', external: 'Disk heading' }] });
++  expect(view.storage.size).toBe(1);
++});
++
++it('leaves an unknown-base draft intact and exposes explicit actions after a disk write', async () => {
++  const view = fixture(true);
++  await view.idle();
++  expect(view.notice()).toBeUndefined();
++  await view.diskWrite(disk);
++  expect(view.notice()).toMatchObject({ count: 1 });
++  expect(view.doc.getText()).toBe(mine);
++  expect(view.check).not.toHaveBeenCalled();
++  expect(host.applyEdit).not.toHaveBeenCalled();
++});
++
++it('rejects native edits during a merge and times out or declines when a Word view is busy', async () => {
++  const view = fixture();
++  view.edit(mine);
++  await view.idle();
++  const gate = deferred(), checking = deferred();
++  view.check.mockImplementationOnce(async () => { checking.resume(); await gate.wait; return { valid: () => true }; });
++  const first = view.diskWrite(disk);
++  await checking.wait;
++  const typed = mine + '\nNew unsaved text\n';
++  view.edit(typed);
++  gate.resume();
++  await first;
++  expect(view.doc.getText()).toBe(typed);
++  expect(view.notice()).toMatchObject({ count: 1 });
++  view.check.mockResolvedValueOnce({ valid: () => false });
++  await view.diskWrite(disk.replace('Disk new', 'Second disk edit'));
++  expect(view.doc.getText()).toBe(typed);
++  expect(host.applyEdit).not.toHaveBeenCalled();
++  expect(view.notice()).toMatchObject({ count: 2 });
++});
++
++it('re-reads disk bytes and handles a newer atomic write arriving during the check', async () => {
++  const view = fixture();
++  view.edit(mine);
++  await view.idle();
++  const gate = deferred(), checking = deferred();
++  view.check.mockImplementationOnce(async () => { checking.resume(); await gate.wait; return { valid: () => true }; });
++  const first = view.diskWrite(disk);
++  await checking.wait;
++  const latest = disk.replace('Disk new', 'Latest disk');
++  const second = view.diskWrite(latest);
++  gate.resume();
++  await Promise.all([first, second]);
++  expect(view.doc.getText()).toBe(latest.replace('Heading', 'My heading'));
++  expect(host.applyEdit).toHaveBeenCalledOnce();
++  view.check.mockImplementationOnce(async () => {
++    host.disk = Buffer.concat([Buffer.from('\ufeff'), host.disk]);
++    return { valid: () => true };
++  });
++  await view.diskWrite(latest.replace('Latest disk', 'Another update'));
++  expect(host.applyEdit).toHaveBeenCalledOnce();
++  expect(view.notice()).toMatchObject({ count: 1 });
++  await view.respond('keepMine');
++});
++
++it.each(['base', 'disk', 'read', 'working', 'result'] as const)('leaves the draft intact when the %s limit fails', async limit => {
++  const huge = 'é'.repeat(MAX_EDIT_BYTES / 2);
++  const view = limit === 'base' ? fixture(false, base + huge) : fixture();
++  const text = limit === 'working' ? mine + huge : limit === 'result' ? mine + huge.slice(0, -mine.length) + '\n' : mine;
++  view.edit(text);
++  await view.idle();
++  if (limit === 'read') host.readFile.mockResolvedValueOnce(Buffer.from(huge + 'x'));
++  await view.diskWrite(limit === 'disk' ? disk + huge : limit === 'result' ? disk.replace('Disk new', 'Disk new '.repeat(30)) : disk);
++  expect(view.doc.getText()).toBe(text);
++  expect(view.notice()).toMatchObject({ count: 1 });
++  expect(view.check).not.toHaveBeenCalled();
++  expect(host.applyEdit).not.toHaveBeenCalled();
++});
++
++it('restores the exact draft in one undo edit, then keeps the identical disk content for explicit Merge', async () => {
++  const view = fixture();
++  view.edit(mine);
++  await view.diskWrite(disk);
++  await view.respond('undo');
++  expect(view.doc.getText()).toBe(mine);
++  expect(host.applyEdit).toHaveBeenCalledTimes(2);
++  const notice = view.notice();
++  expect(notice).toMatchObject({ count: 1 });
++  expect(notice.undo).toBeUndefined();
++  await view.diskWrite(disk);
++  expect(view.notice()).toEqual(notice);
++  expect(view.doc.getText()).toBe(mine);
++  await view.respond('merge');
++  expect(view.doc.getText()).toBe(merged);
++  expect(host.applyEdit).toHaveBeenCalledTimes(3);
++});
++
++it('rejects undo even after typing then restoring identical text at a newer version', async () => {
++  const view = fixture();
++  view.edit(mine);
++  await view.diskWrite(disk);
++  view.edit(merged + 'More text');
++  await view.respond('undo');
++  expect(view.doc.getText()).toBe(merged + 'More text');
++  expect(view.notice()).toMatchObject({ undoBlocked: true });
++  view.edit(merged);
++  await view.respond('undo');
++  expect(view.doc.getText()).toBe(merged);
++  expect(host.applyEdit).toHaveBeenCalledOnce();
++});
++
++it('checks two views independently and invalidates permission on any refusal or late edit', async () => {
++  vi.useFakeTimers();
++  try {
++    const one = new DiskEditCheck(), two = new DiskEditCheck(), post = vi.fn();
++    const left = one.start(4, post), right = two.start(3, post);
++    expect(post.mock.calls.map(([message]) => message.version)).toEqual([4, 3]);
++    one.answer({ type: 'diskEditState', request: 1, idle: true });
++    two.answer({ type: 'diskEditState', request: 1, idle: true });
++    expect(await Promise.all([left.ready, right.ready])).toEqual([true, true]);
++    expect(left.valid() && right.valid()).toBe(true);
++    two.answer({ type: 'diskEditState', request: 1, idle: false });
++    expect(left.valid() && right.valid()).toBe(false);
++    const late = two.start(3, post);
++    vi.advanceTimersByTime(400);
++    two.answer({ type: 'diskEditState', request: 2, idle: true });
++    expect(await late.ready).toBe(false);
++    expect(late.valid()).toBe(false);
++  } finally { vi.useRealTimers(); }
++});
++
++it('never accepts text typed during a save as the disk base', async () => {
++  const view = fixture();
++  const typed = mine + '\nTyped during save\n';
++  host.disk = Buffer.from(mine);
++  view.edit(typed);
++  view.saveWhileClean();
++  view.edit(typed.replace('Disk old', 'Edited elsewhere'));
++  await view.idle();
++  expect(view.doc.getText()).toContain('Typed during save');
++  expect(host.applyEdit).not.toHaveBeenCalled();
++  await view.diskWrite(mine + '\nLater disk edit\n');
++  expect(view.notice()).toMatchObject({ count: expect.any(Number) });
++  expect(host.applyEdit).not.toHaveBeenCalled();
++});
++
++it.each(['undo redo undo', 'two undos', 'explicit undo'] as const)('restores the original base after %s', async sequence => {
++  const view = fixture();
++  view.edit(mine);
++  const added = base + '\nDISK1\n';
++  const combined = mine + '\nDISK1\n';
++  if (sequence === 'explicit undo') view.check.mockResolvedValueOnce({ valid: () => false });
++  await view.diskWrite(added);
++  if (sequence === 'explicit undo') await view.respond('merge');
++  expect(view.doc.getText()).toBe(combined);
++  if (sequence === 'two undos') {
++    await view.diskWrite(added.replace('Disk old', 'DISK2'));
++    expect(view.doc.getText()).toBe(combined.replace('Disk old', 'DISK2'));
++    view.edit(combined, 1);
++  }
++  view.edit(mine, 1);
++  if (sequence === 'undo redo undo') {
++    view.edit(combined, 2);
++    view.edit(mine, 1);
++  }
++  const last = added.replace('Ending', 'Disk ending');
++  await view.diskWrite(last);
++  expect(view.doc.getText()).toBe(last.replace('Heading', 'My heading'));
++});
++
++it('certifies a clean reload even when a local deletion arrives before the disk read returns', async () => {
++  const view = fixture();
++  const reload = base + '\nNew disk paragraph\n';
++  host.disk = Buffer.from(reload);
++  const gate = deferred();
++  host.readFile.mockImplementationOnce(async () => { await gate.wait; return Buffer.from(reload); });
++  view.edit(reload, undefined, false);
++  view.edit(base);
++  gate.resume();
++  await view.idle();
++  const next = reload.replace('Disk old', 'Latest disk edit');
++  await view.diskWrite(next);
++  expect(view.doc.getText()).toBe(next.replace('\nNew disk paragraph\n', ''));
++});
++
++it('requires a stable interval so a partial write never replaces the complete working copy', async () => {
++  const view = fixture();
++  view.edit(mine);
++  await view.idle();
++  const partial = base.replace('Ending\n', '');
++  const first = view.diskWrite(partial);
++  await new Promise(resolve => setTimeout(resolve, 55));
++  expect(host.applyEdit).not.toHaveBeenCalled();
++  const complete = disk.replace('Ending', 'Complete ending');
++  await Promise.all([first, view.diskWrite(complete)]);
++  expect(view.doc.getText()).toBe(complete.replace('Heading', 'My heading'));
++  expect(host.applyEdit).toHaveBeenCalledOnce();
++});
++
++it('retries the latest of five disk writes after the pending view edit settles', async () => {
++  const view = fixture();
++  view.edit(mine);
++  await view.idle();
++  let pending = true;
++  view.check.mockImplementation(async () => ({ valid: () => !pending, busy: () => pending }));
++  for (let index = 1; index <= 5; index++) {
++    void view.diskWrite(base.replace('Disk old', 'External revision ' + index));
++    await new Promise(resolve => setTimeout(resolve, 100));
++  }
++  await view.idle();
++  expect(host.applyEdit).not.toHaveBeenCalled();
++  expect(view.notice().count).toBeGreaterThan(0);
++  const local = mine.replace('My heading', 'My finished paragraph');
++  view.edit(local);
++  pending = false;
++  await vi.waitFor(() => {
++    expect(view.doc.getText()).toBe(local.replace('Disk old', 'External revision 5'));
++  });
++  expect(host.applyEdit).toHaveBeenCalledOnce();
++});
+diff --git a/netmedia-md/src/host/diskMerge.ts b/netmedia-md/src/host/diskMerge.ts
+index 674a993..f54697d 100644
+--- a/netmedia-md/src/host/diskMerge.ts
++++ b/netmedia-md/src/host/diskMerge.ts
+@@ -1,7 +1,8 @@
+-// Watch dirty Markdown working copies and apply disk changes only after an explicit editor action.
++// Watch dirty Markdown working copies, merge disjoint disk edits when safe, and retain overlaps for review.
+ import * as vscode from 'vscode';
+ import type { HostMessage, ResolveMerge, RespondToDiskChange } from '../protocol';
+-import { MergeConflicts, type MergeResult, replacement } from '../shared/merge3';
++import { conflictLines, MergeConflicts, type MergeResult, replacement } from '../shared/merge3';
++import { DiskMergeHistory, type AppliedMerge } from './diskMergeHistory';
+ import { rememberDraft } from './drafts';
+ import { MAX_EDIT_BYTES } from './webviewMessage';
+ import { key } from './workspace';
+@@ -9,7 +10,9 @@ import { key } from './workspace';
+ type PinnedDraft = MergeResult & { draft: string };
+ type Queue = (run: () => Promise<void>) => Promise<void>;
+ type MergeMessage = Extract<HostMessage, { type: 'diskChange' | 'diskMerge' }>;
++type CheckViews = (version: number) => Promise<{ valid: () => boolean; busy?: () => boolean }>;
+ const norm = (text: string) => text.replace(/\r\n/g, '\n');
++const STABLE_MS = 140;
+ const fits = (text: string) => Buffer.byteLength(text) <= MAX_EDIT_BYTES;
+ 
+ export function replaceText(doc: vscode.TextDocument, old: string, next: string): PromiseLike<boolean> {
+@@ -20,10 +23,15 @@ export function replaceText(doc: vscode.TextDocument, old: string, next: string)
+   return vscode.workspace.applyEdit(edit);
+ }
+ 
+-async function readDisk(doc: vscode.TextDocument) {
++async function readDiskBytes(doc: vscode.TextDocument) {
+   if ((await vscode.workspace.fs.stat(doc.uri)).size > MAX_EDIT_BYTES) return;
+   const bytes = await vscode.workspace.fs.readFile(doc.uri);
+-  return bytes.length <= MAX_EDIT_BYTES ? vscode.workspace.decode(bytes, { encoding: doc.encoding }) : undefined;
++  if (bytes.length <= MAX_EDIT_BYTES) return Buffer.from(bytes);
++}
++
++async function readDisk(doc: vscode.TextDocument) {
++  const bytes = await readDiskBytes(doc);
++  if (bytes) return { bytes, text: await vscode.workspace.decode(bytes, { encoding: doc.encoding }) };
+ }
+ 
+ export function diskComparison(context: vscode.ExtensionContext) {
+@@ -49,19 +57,29 @@ export class DiskMerge {
+   private readonly draftKey: string;
+   private readonly saved: vscode.Disposable;
+   private base?: string;
+-  private seenDisk?: string;
++  private baseRead?: { text: string; done: Promise<void> };
++  private baseEpoch = 0;
++  private readonly history = new DiskMergeHistory();
++  private seenDisk?: string | null;
++  private diskRevision = 0;
++  private inspectedRevision = 0;
++  private overlap: number[] = [];
++  private undoable?: AppliedMerge;
++  private undoneDisk?: string;
+   private watch?: vscode.FileSystemWatcher;
+   private queued = false;
++  private retry?: ReturnType<typeof setTimeout>;
+   private disposed = false;
+   private notice = 0;
+   private count = 0;
+-  private applying?: 'merge' | 'resolve';
++  private applying?: 'merge' | 'resolve' | 'undo';
+ 
+   constructor(
+     private readonly doc: vscode.TextDocument,
+     private readonly storage: vscode.Memento,
+     private readonly queue: Queue,
+     private readonly post: (message: MergeMessage) => void,
++    private readonly checkViews: CheckViews,
+   ) {
+     const text = doc.getText();
+     this.draftKey = 'mdEditor.merge.' + key(doc.uri);
+@@ -75,28 +93,43 @@ export class DiskMerge {
+       await storage.update(legacyKey, undefined);
+     })().catch(() => {});
+     this.saved = vscode.workspace.onDidSaveTextDocument(saved => {
+-      if (saved !== doc || doc.isDirty) return;
+-      this.base = doc.getText();
+-      this.seenDisk = undefined;
++      if (saved !== doc) return;
++      this.undoneDisk = undefined;
++      this.certifyBase(doc.getText(), true);
+       this.track();
+     });
+     this.track();
+   }
+ 
+   get editing() { return this.applying !== undefined; }
++  get flashing() { return this.applying === 'merge'; }
+ 
+   dispose() {
+     this.disposed = true;
++    clearTimeout(this.retry);
+     this.watch?.dispose();
+     this.saved.dispose();
+   }
+ 
+   publish(post = this.post) {
+-    if (this.count) post({ type: 'diskChange', notice: this.notice, count: this.count });
++    if (this.count) this.publishNotice(post);
+     if (this.conflicts.items.length) this.publishConflicts(post);
+   }
+ 
+-  changed(edits: readonly vscode.TextDocumentContentChangeEvent[]) {
++  changed(edits: readonly vscode.TextDocumentContentChangeEvent[], reason?: vscode.TextDocumentChangeReason) {
++    if (!this.applying && edits.length && reason !== undefined) {
++      const undo = reason === vscode.TextDocumentChangeReason.Undo;
++      const text = this.doc.getText();
++      const merge = undo ? this.history.undo(text) : this.history.redo(text);
++      if (merge || this.history.hasMerges) {
++        this.baseRead = undefined;
++        this.baseEpoch++;
++        this.base = merge && (undo ? merge.base : merge.disk);
++      }
++      this.undoable = undefined;
++      if (merge && (undo || this.seenDisk !== merge.disk)) this.markDiskPending();
++      else if (merge) { this.undoneDisk = undefined; this.dismiss(); }
++    }
+     if (this.applying !== 'merge' && this.conflicts.items.length && edits.length) {
+       this.conflicts.move(edits, this.doc.getText());
+       if (!this.applying) this.publishConflicts();
+@@ -104,57 +137,163 @@ export class DiskMerge {
+     this.track();
+   }
+ 
+-  private publishConflicts(post = this.post, merged?: true) {
++  private publishConflicts(post = this.post) {
+     const cards = this.conflicts.items.map(({ id, from, mine, external }) =>
+       ({ id, line: this.doc.positionAt(from).line, mine, external }));
+-    post({ type: 'diskMerge', version: this.doc.version, cards, merged });
++    post({ type: 'diskMerge', version: this.doc.version, cards });
++  }
++
++  private publishNotice(post = this.post, feedback?: 'undo' | 'undoBlocked') {
++    post({ type: 'diskChange', notice: this.notice, count: this.count, conflicts: this.overlap.length || undefined,
++      conflictLines: this.overlap.length ? this.overlap : undefined,
++      undo: feedback === 'undo' || undefined, undoBlocked: feedback === 'undoBlocked' || undefined });
+   }
+ 
+   private dismiss() {
+-    if (!this.count) return;
++    clearTimeout(this.retry);
+     this.count = 0;
+-    this.post({ type: 'diskChange', notice: this.notice, count: 0 });
++    this.overlap = [];
++    this.publishNotice();
+   }
+ 
+-  private observe(disk: string) {
++  private observe(disk: string | undefined, event: boolean) {
+     const last = this.seenDisk;
+-    this.seenDisk = disk;
+-    if (last === disk || (last === undefined && (this.base === undefined || norm(disk) === norm(this.base)))) return;
+-    this.post({ type: 'diskChange', notice: ++this.notice, count: ++this.count });
++    this.seenDisk = disk ?? null;
++    if (last === this.seenDisk && !(event && this.base === undefined && this.notice === 0)) return false;
++    if (!this.count && disk !== undefined && this.base !== undefined && norm(disk) === norm(this.base)) return false;
++    if (last === undefined && !event && (this.base === undefined || disk === undefined)) return false;
++    this.notice++;
++    this.count++;
++    this.overlap = [];
++    return true;
+   }
+ 
+-  private inspect() {
++  private retryLater() {
++    clearTimeout(this.retry);
++    const notice = this.notice;
++    this.retry = setTimeout(() => {
++      if (this.count && notice === this.notice) this.inspect(true);
++    }, STABLE_MS);
++  }
++
++  private inspect(retrying = false) {
+     if (this.queued) return;
+     this.queued = true;
+     void this.queue(async () => {
+       this.queued = false;
+       if (!this.watch || this.disposed || !this.doc.isDirty) return;
+-      const disk = await readDisk(this.doc);
+-      if (disk !== undefined && !this.disposed && this.doc.isDirty) this.observe(disk);
++      while (this.baseRead) await this.baseRead.done;
++      if (this.disposed || !this.doc.isDirty) return;
++      const doc = this.doc, version = doc.version, old = doc.getText(), baseEpoch = this.baseEpoch;
++      const revision = this.diskRevision, event = revision !== this.inspectedRevision;
++      const snapshot = await readDisk(doc);
++      const disk = snapshot?.text;
++      if (this.disposed || !doc.isDirty || revision !== this.diskRevision) return;
++      this.inspectedRevision = revision;
++      if (!this.observe(disk, event) && !(retrying && this.count)) return;
++      const show = () => this.publishNotice();
++      const base = this.base;
++      if (baseEpoch !== this.baseEpoch || disk === undefined || base === undefined || disk === this.undoneDisk ||
++          !fits(old) || !fits(base) || !fits(disk) || version !== doc.version) return show();
++
++      // The pure result must pass all checks before the TextDocument or conflict storage changes.
++      const result = this.conflicts.snapshot(old).merge(base, this.forDocument(disk));
++      if (result.conflicts.length) {
++        this.overlap = conflictLines(result, old);
++        return show();
++      }
++      if (!fits(result.text)) return show();
++      await new Promise(resolve => setTimeout(resolve, STABLE_MS));
++      if (this.disposed || !doc.isDirty) return;
++      const views = await this.checkViews(version);
++      const verifiedRevision = this.diskRevision;
++      const verified = views.valid() ? await readDiskBytes(doc).catch(() => undefined) : undefined;
++      if (this.disposed || !doc.isDirty) return;
++      if (!views.valid() || !verified || !snapshot?.bytes.equals(verified) ||
++          verifiedRevision !== this.diskRevision || version !== doc.version || baseEpoch !== this.baseEpoch) {
++        if (baseEpoch === this.baseEpoch && (views.busy?.() || verified && !snapshot?.bytes.equals(verified))) this.retryLater();
++        return show();
++      }
++      if (result.text === old) { this.base = disk; return this.dismiss(); }
++      if (!await this.apply(old, result.text, 'merge').catch(() => false)) return show();
++      if (baseEpoch === this.baseEpoch) this.base = disk;
++      this.undoable = { old, text: result.text, base, disk, version: version + 1 };
++      this.history.add(this.undoable);
++      clearTimeout(this.retry);
++      this.count = 0;
++      this.publishNotice(this.post, 'undo');
+     }).catch(() => { /* An atomic write may briefly leave no file to read. */ });
+   }
+ 
++  private forDocument(disk: string) {
++    return norm(disk).replace(/\n/g, this.doc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
++  }
++
++  private async apply(old: string, next: string, kind: NonNullable<DiskMerge['applying']>) {
++    this.applying = kind;
++    try { return await replaceText(this.doc, old, next); }
++    finally { this.applying = undefined; }
++  }
++
++  private markDiskPending() {
++    this.undoneDisk = this.seenDisk ?? undefined;
++    this.overlap = [];
++    this.notice++;
++    this.count = Math.max(1, this.count);
++    this.publishNotice();
++  }
++
++  private async undo(request: RespondToDiskChange) {
++    const merge = this.undoable, doc = this.doc;
++    if (!merge || request.notice !== this.notice || this.count) return;
++    const current = () => !this.disposed && doc.version === merge.version && doc.getText() === merge.text;
++    if (!current()) return this.publishNotice(this.post, 'undoBlocked');
++    const views = await this.checkViews(merge.version);
++    if (!views.valid() || !current() || !await this.apply(merge.text, merge.old, 'undo').catch(() => false)) {
++      this.publishNotice(this.post, 'undoBlocked');
++      return;
++    }
++    this.history.undo(merge.old);
++    this.base = merge.base;
++    this.undoable = undefined;
++    this.markDiskPending();
++  }
++
++  private certifyBase(text: string, saved = false) {
++    const prior = saved ? undefined : this.base;
++    const epoch = ++this.baseEpoch;
++    this.base = undefined;
++    const done = readDisk(this.doc).then(snapshot => {
++      if (this.disposed || epoch !== this.baseEpoch || !snapshot) return;
++      if (norm(snapshot.text) === norm(text)) this.base = text;
++      else if (prior !== undefined && norm(snapshot.text) === norm(prior)) this.base = prior;
++      if (this.base !== undefined) this.seenDisk = snapshot.text;
++    }).catch(() => {}).finally(() => {
++      if (epoch === this.baseEpoch) this.baseRead = undefined;
++    });
++    this.baseRead = { text, done };
++  }
++
+   private track() {
+     const doc = this.doc;
+     if (!doc.isDirty) {
+       this.watch?.dispose();
+       this.watch = undefined;
+-      this.dismiss();
+-      // The content event can arrive before VS Code reports the dirty transition.
+-      const version = doc.version, text = doc.getText();
+-      if (text !== this.base) void readDisk(doc).then(disk => {
+-        if (!this.disposed && !doc.isDirty && doc.version === version && disk !== undefined && norm(disk) === norm(text)) {
+-          this.base = text;
+-          this.seenDisk = disk;
+-        }
+-      }).catch(() => {});
++      if (this.count) this.dismiss();
++      // Capture the clean revision even if the user edits before the disk read finishes.
++      const text = doc.getText();
++      if (!this.applying && text !== this.base && text !== this.baseRead?.text) this.certifyBase(text);
+       return;
+     }
+     if (this.watch) return;
+     const name = doc.uri.path.split('/').pop()!;
+     const pattern = new vscode.RelativePattern(vscode.Uri.joinPath(doc.uri, '..'), /[^\w. -]/u.test(name) ? '*' : name);
+     this.watch = vscode.workspace.createFileSystemWatcher(pattern, false, false, true);
+-    const changed = (uri: vscode.Uri) => { if (key(uri) === key(doc.uri)) this.inspect(); };
++    const changed = (uri: vscode.Uri) => {
++      if (key(uri) !== key(doc.uri)) return;
++      this.diskRevision++;
++      this.inspect();
++    };
+     this.watch.onDidChange(changed);
+     this.watch.onDidCreate(changed);
+     this.inspect();
+@@ -164,30 +303,31 @@ export class DiskMerge {
+     request: RespondToDiskChange, compare: (disk: string) => Promise<void>, currentView: () => boolean,
+   ): Promise<void> {
+     const doc = this.doc;
++    if (request.action === 'undo') return this.undo(request);
+     const currentNotice = () => !this.disposed && doc.isDirty && this.count > 0 && request.notice === this.notice;
+     if (!currentNotice()) return;
+     if (request.action === 'keepMine' || request.action === 'close') return this.dismiss();
+-    const disk = await readDisk(doc);
++    const snapshot = await readDisk(doc);
++    const disk = snapshot?.text;
+     if (disk === undefined || !currentNotice()) return;
+-    this.observe(disk);
++    if (disk !== this.seenDisk) { this.inspect(); return; }
+     if (!currentNotice() || !currentView()) return;
+     if (request.action === 'compare') return compare(disk);
+-    const old = doc.getText(), version = doc.version;
++    const old = doc.getText(), version = doc.version, base = this.base, baseEpoch = this.baseEpoch;
+     const eol = doc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+     const draft = this.conflicts.snapshot(old);
+     if (!fits(old) || !fits(draft.mine)) throw new Error('Merge draft exceeds the edit limit.');
+-    const result = draft.merge(this.base, norm(disk).replace(/\n/g, eol), eol);
++    const result = draft.merge(base, this.forDocument(disk), eol);
+     if (!fits(result.text)) throw new Error('Merged text exceeds the edit limit.');
+     const prior = this.storage.get<PinnedDraft>(this.draftKey);
+     const pinned = result.conflicts.length ? { ...result, draft: draft.mine } : undefined;
+     if (pinned) await this.storage.update(this.draftKey, pinned);
+     let applied = false;
+     try {
+-      if (!currentNotice() || !currentView() || doc.version !== version) return;
+-      this.applying = 'merge';
+-      applied = await replaceText(doc, old, result.text);
++      const verified = await readDiskBytes(doc);
++      if (!verified || !snapshot?.bytes.equals(verified) || !currentNotice() || !currentView() || doc.version !== version || baseEpoch !== this.baseEpoch) return;
++      applied = await this.apply(old, result.text, 'merge');
+     } finally {
+-      this.applying = undefined;
+       if (!applied && pinned) await this.storage.update(this.draftKey, prior);
+     }
+     if (!applied) return;
+@@ -196,8 +336,12 @@ export class DiskMerge {
+       this.conflicts.replace([], '');
+       this.conflicts.restore(pinned, doc.getText());
+     }
++    if (baseEpoch === this.baseEpoch) this.base = disk;
++    if (old !== result.text) this.history.add({ old, text: result.text, base, disk, version: version + 1 });
++    this.undoable = undefined;
++    this.undoneDisk = undefined;
+     this.dismiss();
+-    this.publishConflicts(this.post, this.conflicts.items.length ? undefined : true);
++    this.publishConflicts();
+     if (!pinned && prior) await this.storage.update(this.draftKey, undefined);
+   }
+ 
+@@ -207,10 +351,7 @@ export class DiskMerge {
+     const old = doc.getText();
+     const next = this.conflicts.resolve(request.id, request.choice, old, doc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
+     if (next === undefined) return;
+-    this.applying = 'resolve';
+-    try {
+-      if (!await replaceText(doc, old, next)) return;
+-    } finally { this.applying = undefined; }
++    if (!await this.apply(old, next, 'resolve')) return;
+     this.conflicts.remove(request.id);
+     const snapshot = this.conflicts.saved();
+     const draft = this.storage.get<PinnedDraft>(this.draftKey)?.draft;
+diff --git a/netmedia-md/src/host/diskMergeHistory.ts b/netmedia-md/src/host/diskMergeHistory.ts
+new file mode 100644
+index 0000000..1435052
+--- /dev/null
++++ b/netmedia-md/src/host/diskMergeHistory.ts
+@@ -0,0 +1,30 @@
++// Track the disk base on both sides of native undoable merges.
++export type AppliedMerge = { old: string; text: string; base: string | undefined; disk: string; version: number };
++const LIMIT = 8;
++
++export class DiskMergeHistory {
++  private entries: AppliedMerge[] = [];
++  private cursor = 0;
++
++  get hasMerges() { return this.entries.length > 0; }
++
++  add(merge: AppliedMerge) {
++    this.entries = [...this.entries.slice(0, this.cursor), merge].slice(-LIMIT);
++    this.cursor = this.entries.length;
++  }
++
++  undo(text: string) {
++    for (let index = this.cursor - 1; index >= 0; index--) {
++      if (this.entries[index].old !== text) continue;
++      this.cursor = index;
++      return this.entries[index];
++    }
++  }
++
++  redo(text: string) {
++    const index = this.entries.findIndex((entry, i) => i >= this.cursor && entry.text === text);
++    if (index < 0) return;
++    this.cursor = index + 1;
++    return this.entries[index];
++  }
++}
+diff --git a/netmedia-md/src/host/provider.ts b/netmedia-md/src/host/provider.ts
+index cf3718c..3f33bc1 100644
+--- a/netmedia-md/src/host/provider.ts
++++ b/netmedia-md/src/host/provider.ts
+@@ -3,7 +3,8 @@
+ import * as vscode from 'vscode';
+ import { markExplicitText } from './explicitText';
+ import { DiskMerge, diskComparison, replaceText } from './diskMerge';
+-import { MAX_BYTES, VIEW_TYPE, isDiskChangeResponse, isResolveMerge, type HostMessage, type PageAction, type WebviewMessage } from '../protocol';
++import { DiskEditCheck } from './diskEditCheck';
++import { MAX_BYTES, VIEW_TYPE, isDiskChangeResponse, isDiskEditState, isResolveMerge, type HostMessage, type PageAction, type WebviewMessage } from '../protocol';
+ import { backlinks } from './backlinks';
+ import { html } from './html';
+ import { rememberDraft } from './drafts';
+@@ -43,6 +44,7 @@ interface Entry {
+   pendingWishlist?: boolean;
+   positions: ReturnType<typeof readingPositions>;
+   bookmarks: ReturnType<ReturnType<typeof createBookmarks>>;
++  diskCheck: DiskEditCheck;
+   compareDisk: (disk: string) => Promise<void>;
+   handle: (m: WebviewMessage) => Promise<void>;
+ }
+@@ -61,7 +63,6 @@ export const wordViewActive = () => !!activeEntry?.panel.active;
+ export function postPageAction(action: PageAction | 'copyClaudeReference') {
+   if (activeEntry?.panel.active) post(activeEntry, action === 'copyClaudeReference' ? { type: action } : { type: 'pageAction', action });
+ }
+-
+ /** A reading preference changed: every open Word view restyles live. */
+ export function broadcastSettings() {
+   const settings = readViewSettings();
+@@ -98,6 +99,7 @@ function queueWrite(doc: vscode.TextDocument, run: () => Promise<void>) {
+ function enqueue(en: Entry, message: WebviewMessage, docDir: vscode.Uri, wishlist: WishlistController): Promise<void> {
+   if (message.type !== 'edit' && message.type !== 'resolveMerge' && message.type !== 'respondToDiskChange' &&
+       message.type !== 'annotationReattachTarget' && message.type !== 'saveDocument' && message.type !== 'showSource') return handle(en, message, docDir, wishlist);
++  if (message.type === 'edit') en.diskCheck.invalidate();
+   const job = queueWrite(en.document, () => handle(en, message, docDir, wishlist));
+   en.writes = job.catch(() => {});
+   return job;
+@@ -156,10 +158,10 @@ export function onDocumentChange(e: vscode.TextDocumentChangeEvent) {
+     en.externalVersion = e.document.version;
+     const markdown = e.document.getText();
+     const diskMerge = state?.editing ? true : undefined;
+-    const external = !diskMerge && e.reason === undefined && !isReviewUpdate(e.document, markdown) ? true : undefined;
++    const external = state?.flashing || !diskMerge && e.reason === undefined && !isReviewUpdate(e.document, markdown) ? true : undefined;
+     post(en, { type: 'update', markdown, version: e.document.version, external, diskMerge });
+   }
+-  state?.changed(e.contentChanges);
++  state?.changed(e.contentChanges, e.reason);
+ }
+ 
+ export class WordViewProvider implements vscode.CustomTextEditorProvider {
+@@ -175,8 +177,7 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
+     this.wishlist = new WishlistController(context, (message) => {
+       for (const en of entries) if (en.ready) post(en, message);
+     });
+-  }
+-  openAnnotationLink(uri: vscode.Uri) { return this.attachBookmarks.openReportLink(uri); }
++  }  openAnnotationLink(uri: vscode.Uri) { return this.attachBookmarks.openReportLink(uri); }
+ 
+   bookmarkCommand(action: Parameters<Entry['bookmarks']['command']>[0]) {
+     return activeEntry?.bookmarks.command(action);
+@@ -217,12 +218,19 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
+     }
+     const bookmarks = this.attachBookmarks(document, message => post(en, message), () => panel.active);
+     const en: Entry = { document, panel, bookmarks, posted: this.context.extensionMode === vscode.ExtensionMode.Test ? [] : undefined, externalVersion: document.version, applying: false, writes: Promise.resolve(), positions: this.positions,
++      diskCheck: new DiskEditCheck(),
+       compareDisk: disk => this.compareDisk(document, disk, panel.viewColumn),
+       handle: m => m.type === 'openLink' ? en.writes.then(() => this.openLink(m.href, document.uri, docDir)) : enqueue(en, m, docDir, this.wishlist) };
+     entries.add(en);
+     if (!document.isUntitled && !diskStates.has(document)) {
+       diskStates.set(document, new DiskMerge(document, this.context.workspaceState, job => queueWrite(document, job), message => {
+         for (const view of entriesFor(document.uri)) if (view.ready) post(view, message);
++      }, async () => {
++        const views = entriesFor(document.uri);
++        const checks = views.map(view => view.diskCheck.start(view.externalVersion, message => post(view, message)));
++        const accepted = (await Promise.all(checks.map(check => check.ready))).every(Boolean);
++        return { valid: () => accepted && checks.every(check => check.valid()) && entriesFor(document.uri).every(view => views.includes(view)),
++          busy: () => checks.some(check => check.busy()) && checks.every(check => check.valid() || check.busy()) };
+       }));
+     }
+     const activated = () => { if (panel.active) activeEntry = en; };
+@@ -238,7 +246,7 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
+       if (activeEntry === en) activeEntry = undefined;
+     });
+     webview.onDidReceiveMessage((m: unknown) => {
+-      if (isResolveMerge(m) || isDiskChangeResponse(m) || isBookmarkMessage(m) || webviewMessage(m)) void en.handle(m).catch(() => {
++      if (isDiskEditState(m) || isResolveMerge(m) || isDiskChangeResponse(m) || isBookmarkMessage(m) || webviewMessage(m)) void en.handle(m).catch(() => {
+         void vscode.window.showWarningMessage('netmedia.md could not complete that action.');
+       });
+     });
+@@ -248,6 +256,7 @@ export class WordViewProvider implements vscode.CustomTextEditorProvider {
+ 
+ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist: WishlistController): Promise<void> {
+   const { document } = en;
++  if (m.type === 'diskEditState') return en.diskCheck.answer(m);
+   if (isBookmarkMessage(m)) return en.bookmarks.receive(m);
+   if (m.type.startsWith('changes')) return changesFor(document, en.panel, message => post(en, message)).handle(m);
+   switch (m.type) {
+@@ -262,7 +271,7 @@ async function handle(en: Entry, m: WebviewMessage, docDir: vscode.Uri, wishlist
+       en.fitAvailableWidth = undefined;
+       sendPaneLayout(en, splitEditorsOpen());
+       const readingPosition = en.pendingReveal === undefined ? en.positions.get(key(document.uri)) : undefined;
+-      post(en, { type: 'update', markdown: document.getText(), version: document.version, readingPosition });
++      post(en, { type: 'update', markdown: document.getText(), version: en.externalVersion = document.version, readingPosition });
+       en.ready = true;
+       en.bookmarks.start();
+       diskStates.get(document)?.publish(message => post(en, message));
+diff --git a/netmedia-md/src/protocol.ts b/netmedia-md/src/protocol.ts
+index b15da8a..8f99ac5 100644
+--- a/netmedia-md/src/protocol.ts
++++ b/netmedia-md/src/protocol.ts
+@@ -1,9 +1,10 @@
+ // CONTRACT between extension host and webview. Both sides import only from here.
+ // The VS Code TextDocument is the single source of truth; the webview never holds state the host can't rebuild.
+ 
+-import type { ImageAction, WishlistSnapshot } from './protocol/webview.ts';
++import type { ImageAction, WebviewMessage as ViewMessage, WishlistSnapshot } from './protocol/webview.ts';
+ export { WISH_STATUSES, WISH_TITLE_LIMIT } from './protocol/webview.ts';
+-export type { ImageAction, WebviewMessage, WishStatus, WishSummary, WishlistAction, WishlistSnapshot } from './protocol/webview.ts';
++export type { ImageAction, WishStatus, WishSummary, WishlistAction, WishlistSnapshot } from './protocol/webview.ts';
++export type WebviewMessage = ViewMessage | DiskEditState;
+ 
+ export type ReviewAction = 'accept' | 'reject';
+ /** Half-open UTF-16 offsets in the LF-normalized base and current TextDocument. */
+@@ -19,7 +20,7 @@ export interface ChangesReview {
+ export type MergeChoice = 'mine' | 'external' | 'both';
+ export interface MergeCard { id: number; line: number; mine: string; external: string }
+ export interface ResolveMerge { type: 'resolveMerge'; version: number; id: number; choice: MergeChoice }
+-export type DiskChangeAction = 'merge' | 'compare' | 'keepMine' | 'close';
++export type DiskChangeAction = 'merge' | 'compare' | 'keepMine' | 'close' | 'undo';
+ export interface RespondToDiskChange {
+   type: 'respondToDiskChange';
+   action: DiskChangeAction;
+@@ -31,7 +32,13 @@ export function isDiskChangeResponse(input: unknown): input is RespondToDiskChan
+   if (!input || typeof input !== 'object') return false;
+   const m = input as Partial<RespondToDiskChange>;
+   return m.type === 'respondToDiskChange' && Number.isSafeInteger(m.notice) && Number.isSafeInteger(m.baseVersion) &&
+-    (m.action === 'merge' || m.action === 'compare' || m.action === 'keepMine' || m.action === 'close');
++    (m.action === 'merge' || m.action === 'compare' || m.action === 'keepMine' || m.action === 'close' || m.action === 'undo');
++}
++
++export interface DiskEditState { type: 'diskEditState'; request: number; idle: boolean; busy?: true }
++export function isDiskEditState(input: unknown): input is DiskEditState {
++  const m = input as Partial<DiskEditState> | null;
++  return m?.type === 'diskEditState' && Number.isSafeInteger(m.request) && typeof m.idle === 'boolean' && (m.busy === undefined || m.busy === true && !m.idle);
+ }
+ 
+ export function isResolveMerge(input: unknown): input is ResolveMerge {
+@@ -51,8 +58,9 @@ export type HostMessage =
+   | { type: 'bookmarkCommand'; action: BookmarkCommand }
+   | { type: 'bookmarkJump'; id: string }
+   | { type: 'bookmarkDocumentVersion'; version: number }
+-  | { type: 'diskChange'; notice: number; count: number }
+-  | { type: 'diskMerge'; version: number; cards: MergeCard[]; merged?: boolean }
++  | { type: 'diskChange'; notice: number; count: number; conflicts?: number; conflictLines?: number[]; undo?: true; undoBlocked?: true }
++  | { type: 'checkDiskEdit'; request: number; version: number }
++  | { type: 'diskMerge'; version: number; cards: MergeCard[] }
+   | { type: 'changesReviewAll'; action: ReviewAction }
+   | { type: 'compareDocument'; original: string; modified: string; originalBase: string; modifiedBase: string; syncScroll: boolean; autoJump: boolean; canOpenDocument: boolean; gitOnly?: boolean; originalLabel?: string; modifiedLabel?: string; authors?: { added: LineAuthor[]; removed: LineAuthor[] } }
+   | { type: 'compareError'; message: string }
+diff --git a/netmedia-md/src/shared/merge3.test.ts b/netmedia-md/src/shared/merge3.test.ts
+index 0f238c1..8ec1bd1 100644
+--- a/netmedia-md/src/shared/merge3.test.ts
++++ b/netmedia-md/src/shared/merge3.test.ts
+@@ -1,6 +1,6 @@
+ // Byte-exact Markdown merge cases, conflict coordinates, and the large-document host budget.
+ import { describe, expect, it } from 'vitest';
+-import { keepBoth, merge3, MergeConflicts } from './merge3';
++import { conflictLines, keepBoth, merge3, MergeConflicts } from './merge3';
+ 
+ describe('merge3', () => {
+   it.each([
+@@ -67,3 +67,14 @@ it('preserves pending alternatives through a second disk change and an edit span
+   expect(state.items[0].mine).toBe('a\nB\nc\nD\ne');
+   expect(state.items[0].external).toBe('rewritten');
+ });
++
++it('projects a conflict back to the working line after a disk-only insertion', () => {
++  const base = [
++    '# Heading', 'Common paragraph', 'Before the edit', 'Local old', 'After the edit',
++  ].join('\n\n') + '\n';
++  const mine = base.replace('Local old', 'Local replacement');
++  const disk = 'Disk-only introduction\n\n' + base.replace('Local old', 'Disk replacement');
++  const result = merge3(base, mine, disk);
++  expect(result.conflicts).toHaveLength(1);
++  expect(conflictLines(result, mine)).toEqual([6]);
++});
+diff --git a/netmedia-md/src/shared/merge3.ts b/netmedia-md/src/shared/merge3.ts
+index 27a7f14..06b018a 100644
+--- a/netmedia-md/src/shared/merge3.ts
++++ b/netmedia-md/src/shared/merge3.ts
+@@ -111,6 +111,22 @@ export function merge3(base: string, mine: string, external: string): MergeResul
+   return combine(split(base), split(mine), split(external), split === blocks);
+ }
+ 
++/** Project preview conflicts from the proposed result back onto the unchanged working copy. */
++export function conflictLines(result: MergeResult, working: string): number[] {
++  const proposed = lines(result.text), live = lines(working);
++  const mapped: number[] = [];
++  let liveLine = 0;
++  for (const pair of align(proposed, live)) {
++    if (pair.original !== undefined) mapped[pair.original] = pair.modified ?? liveLine;
++    if (pair.modified !== undefined) liveLine = pair.modified + 1;
++  }
++  let line = 0, end = proposed[0]?.length ?? 0;
++  return result.conflicts.map(conflict => {
++    while (line < proposed.length && conflict.from >= end) end += proposed[++line]?.length ?? 0;
++    return Math.max(0, Math.min(mapped[line] ?? live.length, live.length - 1));
++  });
++}
++
+ /** Keep adjacent unterminated EOF variants readable as separate lines. */
+ export function keepBoth(mine: string, external: string, eol: string): string {
+   return mine + (mine && external && !mine.endsWith('\n') ? eol : '') + external;
+diff --git a/netmedia-md/src/webview/external/chip.test.ts b/netmedia-md/src/webview/external/chip.test.ts
+new file mode 100644
+index 0000000..166078a
+--- /dev/null
++++ b/netmedia-md/src/webview/external/chip.test.ts
+@@ -0,0 +1,97 @@
++// Verify the disk chip's copy, keyboard access, lifetime and revision-specific actions.
++import { expect, it, vi } from 'vitest';
++import { isDiskChangeResponse, isDiskEditState } from '../../protocol';
++import { mountDiskChip } from './chip';
++
++it('keeps one accessible chip, preserves focus on rapid updates and forwards current actions', () => {
++  const editor = document.body.appendChild(document.createElement('textarea'));
++  const respond = vi.fn();
++  const ui = mountDiskChip(respond, () => editor.focus());
++  const chip = document.querySelector<HTMLElement>('.md-disk-chip')!;
++  const status = chip.querySelector('[role="status"]')!;
++  const show = (notice: number, count: number, conflicts?: number) => ui.notice({ type: 'diskChange', notice, count, conflicts });
++  try {
++    editor.focus();
++    expect(chip.hidden).toBe(true);
++    show(1, 1, 1);
++    expect(status.textContent).toBe('1 conflict');
++    expect(chip.hasAttribute('data-conflict')).toBe(true);
++    expect(document.activeElement).toBe(editor);
++    const [review, compare, keep, close] = chip.querySelectorAll<HTMLButtonElement>('button:not([hidden])');
++    expect([review.textContent, compare.textContent, keep.textContent]).toEqual(['Review', 'Compare', 'Keep mine']);
++    expect(close.getAttribute('aria-label')).toBe('Dismiss disk update');
++    compare.focus();
++    show(2, 2, 2);
++    show(1, 0);
++    expect(status.textContent).toBe('2 conflicts');
++    expect(document.querySelectorAll('.md-disk-chip')).toHaveLength(1);
++    expect(document.activeElement).toBe(compare);
++    for (const button of [review, compare, keep, close]) button.click();
++    expect(respond.mock.calls).toEqual([['merge', 2], ['compare', 2], ['keepMine', 2], ['close', 2]]);
++    const keydown = vi.fn();
++    document.addEventListener('keydown', keydown);
++    try {
++      for (const key of ['Enter', ' ', 'Tab']) compare.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
++      expect(keydown.mock.calls.map(([event]) => event.key)).toEqual(['Tab']);
++    } finally { document.removeEventListener('keydown', keydown); }
++    show(2, 0);
++    expect(chip.hidden).toBe(true);
++    expect(status.textContent).toBe('');
++    expect(document.activeElement).toBe(editor);
++  } finally { editor.remove(); ui.destroy(); }
++});
++
++it('pauses for unseen changes, hover and keyboard focus, then expires after four seconds', async () => {
++  vi.useFakeTimers();
++  const action = vi.fn(), ui = mountDiskChip(action, () => {});
++  const chip = document.querySelector<HTMLElement>('.md-disk-chip')!;
++  const status = chip.querySelector('[role="status"]')!;
++  const set = (waiting: number, above = false, fresh = false) => ui.progress({ count: 2, waiting, above: above ? 1 : 0 }, fresh);
++  const visible = () => expect(chip.hidden).toBe(false);
++  try {
++    set(1, true, true);
++    expect(status.textContent).toBe('1 updated above');
++    const show = chip.querySelector<HTMLButtonElement>('.md-disk-show')!;
++    show.click();
++    expect(action).toHaveBeenLastCalledWith('show', 0);
++    vi.advanceTimersByTime(8000);
++    visible();
++    set(1);
++    expect(status.textContent).toBe('1 updated below');
++    set(0);
++    expect(status.textContent).toBe('2 updated from disk');
++
++    ui.notice({ type: 'diskChange', count: 0, notice: 1, undo: true });
++    const undo = chip.querySelector<HTMLButtonElement>('.md-disk-undo')!;
++    expect(status.textContent).toBe('2 merged from disk');
++    undo.focus();
++    undo.click();
++    expect(action).toHaveBeenLastCalledWith('undo', 1);
++    vi.advanceTimersByTime(8000);
++    visible();
++    chip.dispatchEvent(new Event('mouseenter'));
++    undo.blur();
++    await Promise.resolve();
++    vi.advanceTimersByTime(8000);
++    visible();
++    chip.dispatchEvent(new Event('mouseleave'));
++    vi.advanceTimersByTime(3999);
++    visible();
++    vi.advanceTimersByTime(1);
++    expect(chip.hidden).toBe(true);
++
++    ui.notice({ type: 'diskChange', count: 0, notice: 1, undoBlocked: true });
++    expect(status.textContent).toBe('Undo unavailable after editing');
++  } finally { ui.destroy(); vi.useRealTimers(); }
++});
++
++it('accepts only versioned disk actions and boolean view answers at the host boundary', () => {
++  const request = { type: 'respondToDiskChange', notice: 2, baseVersion: 4, action: 'merge' };
++  expect(isDiskChangeResponse(request)).toBe(true);
++  expect(isDiskChangeResponse({ ...request, action: 'undo' })).toBe(true);
++  for (const invalid of [null, { ...request, action: 'other' }, { ...request, notice: NaN }, { ...request, baseVersion: '4' }]) {
++    expect(isDiskChangeResponse(invalid)).toBe(false);
++  }
++  expect(isDiskEditState({ type: 'diskEditState', request: 1, idle: false })).toBe(true);
++  expect(isDiskEditState({ type: 'diskEditState', request: 1, idle: 'false' })).toBe(false);
++});
+diff --git a/netmedia-md/src/webview/external/chip.ts b/netmedia-md/src/webview/external/chip.ts
+new file mode 100644
+index 0000000..6a48add
+--- /dev/null
++++ b/netmedia-md/src/webview/external/chip.ts
+@@ -0,0 +1,123 @@
++// One quiet, keyboard-accessible status for all disk updates and their available actions.
++import type { DiskChangeAction, HostMessage } from '../../protocol';
++import type { FlashProgress } from './flash';
++
++type Notice = Extract<HostMessage, { type: 'diskChange' }>;
++type Action = DiskChangeAction | 'show';
++const LABELS: Record<Action, string> = {
++  show: 'Show', merge: 'Merge', compare: 'Compare', keepMine: 'Keep mine', close: '×', undo: 'Undo',
++};
++
++export function mountDiskChip(respond: (action: Action, notice: number) => void, returnFocus: () => void) {
++  const chip = document.createElement('div'), dot = document.createElement('span'), status = document.createElement('span');
++  chip.className = 'md-disk-chip';
++  chip.hidden = true;
++  dot.className = 'md-disk-dot';
++  dot.setAttribute('aria-hidden', 'true');
++  status.setAttribute('role', 'status');
++  chip.append(dot, status);
++  document.body.append(chip);
++  let notice: Notice = { type: 'diskChange', notice: 0, count: 0 };
++  let flash: FlashProgress = { count: 0, waiting: 0, above: 0 };
++  let mode: 'updated' | 'merged' | 'undoBlocked' | undefined;
++  let hover = false;
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  const buttons = new Map<Action, HTMLButtonElement>();
++  chip.addEventListener('keydown', event => {
++    if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) event.stopPropagation();
++  });
++
++  function hide() {
++    chip.hidden = true;
++    status.textContent = '';
++    mode = undefined;
++  }
++
++  function expire() {
++    clearTimeout(timer);
++    if (!chip.hidden && !notice.count && !flash.waiting && !flash.active && !hover && !chip.contains(document.activeElement)) {
++      timer = setTimeout(hide, 4000);
++    }
++  }
++
++  for (const [action, label] of Object.entries(LABELS) as [Action, string][]) {
++    const button = document.createElement('button');
++    button.type = 'button';
++    button.textContent = label;
++    button.className = 'md-disk-' + action;
++    button.hidden = true;
++    if (action === 'close') button.setAttribute('aria-label', 'Dismiss disk update');
++    button.addEventListener('click', () => {
++      if (button.hidden) return;
++      if (action === 'show') {
++        hover = false;
++        returnFocus();
++      }
++      respond(action, notice.notice);
++    });
++    buttons.set(action, button);
++    chip.append(button);
++  }
++
++  function render() {
++    const waiting = flash.waiting;
++    const actions = new Set<Action>();
++    let text = '';
++    if (notice.count) {
++      text = notice.conflicts
++        ? `${notice.conflicts} conflict${notice.conflicts === 1 ? '' : 's'}`
++        : `${notice.count} disk update${notice.count === 1 ? '' : 's'}`;
++      for (const action of ['merge', 'compare', 'keepMine', 'close'] as const) actions.add(action);
++    } else if (mode === 'undoBlocked') {
++      text = 'Undo unavailable after editing';
++    } else if (mode === 'merged') {
++      text = `${flash.count || 1} merged from disk`;
++      actions.add('undo');
++    } else if (waiting) {
++      text = `${flash.above || waiting} updated ${flash.above ? 'above' : 'below'}`;
++    } else if (mode === 'updated') {
++      text = `${flash.count} updated from disk`;
++    }
++    if (waiting) actions.add('show');
++    chip.toggleAttribute('data-conflict', !!notice.conflicts);
++    const focused = document.activeElement;
++    for (const [action, button] of buttons) button.hidden = !actions.has(action);
++    const merge = buttons.get('merge')!;
++    const label = notice.conflicts ? 'Review' : 'Merge';
++    if (merge.textContent !== label) merge.textContent = label;
++    if (status.textContent !== text) status.textContent = text;
++    chip.hidden = !text;
++    if (focused instanceof HTMLButtonElement && chip.contains(focused) && (focused.hidden || chip.hidden)) {
++      returnFocus();
++    }
++    expire();
++  }
++
++  chip.addEventListener('mouseenter', () => { hover = true; expire(); });
++  chip.addEventListener('mouseleave', () => { hover = false; expire(); });
++  chip.addEventListener('focusin', expire);
++  chip.addEventListener('focusout', event => {
++    if (!chip.contains(event.relatedTarget as Node | null)) {
++      // Focus is still on the old control in some engines during focusout.
++      queueMicrotask(expire);
++    }
++  });
++  return {
++    notice(message: Notice) {
++      if (message.notice < notice.notice) return;
++      const previous = notice;
++      notice = message;
++      if (message.undoBlocked) mode = 'undoBlocked';
++      else if (message.undo) mode = 'merged';
++      else if (previous.undo || previous.undoBlocked) mode = undefined;
++      render();
++    },
++    progress(state: FlashProgress, fresh?: boolean) {
++      const changed = flash.waiting !== state.waiting || flash.above !== state.above || !!flash.active !== !!state.active;
++      flash = state;
++      if (fresh) mode = 'updated';
++      if (fresh || changed) render();
++    },
++    destroy() { clearTimeout(timer); chip.remove(); },
++  };
++}
+diff --git a/netmedia-md/src/webview/external/diff.ts b/netmedia-md/src/webview/external/diff.ts
+index d9459a0..04d094e 100644
+--- a/netmedia-md/src/webview/external/diff.ts
++++ b/netmedia-md/src/webview/external/diff.ts
+@@ -94,5 +94,12 @@ export function diffBlocks(before: PMNode, after: PMNode) {
+     const index = gaps[spot.index];
+     return index === undefined ? undefined : { kind: 'deleted', index };
+   };
+-  return { spots, remap, count: next.length };
++  const same = (i: number, j: number) => i >= 0 && j >= 0 && i < old.length && j < next.length && old[i].eq(next[j]);
++  const unchanged = (spot: Spot, target: Spot) => {
++    const { index: i } = spot, { index: j } = target;
++    if (spot.kind === 'block') return same(i, j);
++    return (i === 0 ? j === 0 : mapped[i - 1] === j - 1 && same(i - 1, j - 1)) &&
++      (i === old.length ? j === next.length : same(i, j));
++  };
++  return { spots, remap, unchanged, count: next.length };
+ }
+diff --git a/netmedia-md/src/webview/external/flash.test.ts b/netmedia-md/src/webview/external/flash.test.ts
+index 8b117f7..fee525c 100644
+--- a/netmedia-md/src/webview/external/flash.test.ts
++++ b/netmedia-md/src/webview/external/flash.test.ts
+@@ -1,7 +1,8 @@
+-// Exercise external flash through the same sync messages that the webview receives from VS Code.
++// Exercise disk flashes through the same sync messages that the webview receives from VS Code.
+ import { Editor } from '@tiptap/core';
+ import { expect, it, vi } from 'vitest';
+ import { extensions } from '../markdown/schema';
++import { publishStripMapping } from '../minimap/stripMapping';
+ import { onEditorUpdate, startSync } from '../sync';
+ 
+ const post = vi.hoisted(() => {
+@@ -10,20 +11,34 @@ const post = vi.hoisted(() => {
+   return postMessage;
+ });
+ 
+-it('flashes only newer external changes, coalesces marks and toast, and honors reduced motion', () => {
+-  vi.useFakeTimers();
+-  let reduced = false;
+-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: reduced })));
+-  const page = document.body.appendChild(document.createElement('div'));
++vi.mock('../minimap/minimap', () => ({ minimapPulseSurface: () => document.querySelector('.md-minimap-content') }));
++
++it('coalesces rapid updates, flashes only visible changes and times all three surfaces together', () => {
++  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
++  const add = (name: string) => {
++    const node = document.body.appendChild(document.createElement('div'));
++    node.className = name;
++    return node;
++  };
++  const page = add('page'), minimap = add('md-minimap-content'), ruler = add('md-change-ruler');
++  const properties = add('md-props');
++  properties.textContent = 'Properties';
+   const ed = new Editor({ element: page, extensions: extensions(), onUpdate: onEditorUpdate });
+   const send = (data: object) => window.dispatchEvent(new MessageEvent('message', { data }));
+-  const update = (version: number, markdown: string, external?: true) => send({ type: 'update', version, markdown, external });
++  const update = (version: number, markdown: string, external?: true, diskMerge?: true) =>
++    send({ type: 'update', version, markdown, external, diskMerge });
+   const layer = () => document.querySelector('.md-external-layer');
+-  const message = () => document.querySelector('.md-toast.on');
++  const status = () => document.querySelector('.md-disk-chip [role="status"]')?.textContent;
++  const ticks = (surface: Element) => [...surface.querySelectorAll('.md-external-pulse')];
++  let below = true, left = 100;
+   try {
+     startSync(ed, page, () => {}, () => {});
++    publishStripMapping(ed.view.dom, { projection: { scaleY: .1, pageHeight: 2000, dpr: 1 }, contentTop: 0 });
+     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+-      return new DOMRect(100, this.textContent?.startsWith('Offscreen') ? 1800 : 80, 500, 20);
++      const text = this.textContent ?? '';
++      if (text.startsWith('Tall')) return new DOMRect(100, -600, 500, 1400);
++      if (text.startsWith('Offscreen')) return new DOMRect(100, below ? 1800 : 160, 500, 20);
++      return new DOMRect(left, 80, 500, 20);
+     });
+     update(1, 'First\n\nOffscreen old\n', true);
+     expect(layer()).toBeNull();
+@@ -41,39 +56,135 @@ it('flashes only newer external changes, coalesces marks and toast, and honors r
+ 
+     update(3, 'Review result\n\nOffscreen old\n');
+     expect(layer()).toBeNull();
++    ed.commands.setTextSelection(3);
+     update(4, 'Review result\n\nOffscreen changed\n', true);
+-    const firstLayer = layer();
+-    const firstToast = message();
+-    expect(firstLayer?.children.length).toBe(1);
+-    expect(firstToast?.textContent).toBe('Updated from disk · 1 sectionShow');
+-    vi.advanceTimersByTime(700);
++    const chip = document.querySelector('.md-disk-chip');
++    expect(layer()).toBeNull();
++    expect(status()).toBe('1 updated below');
++    expect(ticks(minimap)).toHaveLength(1);
++    expect(ticks(ruler)).toHaveLength(1);
++    vi.advanceTimersByTime(5000);
++    expect(ticks(minimap)[0].classList.contains('md-external-fade')).toBe(false);
++    expect(status()).toBe('1 updated below');
+ 
+     update(5, 'Visible change\n\nReview result\n\nOffscreen changed\n', true);
+-    expect(layer()).not.toBe(firstLayer);
++    expect(layer()?.children.length).toBe(1);
++    expect((layer()?.firstElementChild as HTMLElement).style.left).toBe('100px');
++    left = 92;
++    vi.advanceTimersByTime(20);
++    expect((layer()?.firstElementChild as HTMLElement).style.left).toBe('92px');
++    expect(document.querySelector('.md-disk-chip')).toBe(chip);
++    expect(ed.state.selection.$head.parent.textContent).toBe('Review result');
++    expect(ed.state.selection.$head.parentOffset).toBe(2);
++    expect(status()).toBe('1 updated below');
++    expect(ticks(minimap).filter(mark => mark.classList.contains('md-external-fade'))).toHaveLength(1);
++    expect(ticks(ruler).filter(mark => mark.classList.contains('md-external-fade'))).toHaveLength(1);
++    const target = ed.view.dom.children[2];
++    target.scrollIntoView = vi.fn(() => { below = false; });
++    vi.advanceTimersByTime(980);
++    const show = document.querySelector<HTMLButtonElement>('.md-disk-show')!;
++    show.focus();
++    expect(document.activeElement).toBe(show);
++    show.click();
++    expect(document.activeElement).toBe(ed.view.dom);
++    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' });
++    expect(status()).toBe('2 updated from disk');
+     expect(layer()?.children.length).toBe(2);
+-    expect(message()).toBe(firstToast);
+-    expect(message()?.textContent).toBe('Updated from disk · 2 sections');
+     vi.advanceTimersByTime(1499);
+-    expect(layer()).not.toBeNull();
++    expect(ticks(minimap)).toHaveLength(2);
+     vi.advanceTimersByTime(1);
++    expect(layer()?.children.length).toBe(1);
++    expect(ticks(minimap)).toHaveLength(1);
++    expect(ticks(ruler)).toHaveLength(1);
++    vi.advanceTimersByTime(1000);
+     expect(layer()).toBeNull();
+-
+-    reduced = true;
+-    update(6, 'Visible change\n\nReview result\n\nOffscreen revised\n', true);
+-    const target = ed.view.dom.lastElementChild!;
+-    target.scrollIntoView = vi.fn();
+-    document.querySelector<HTMLButtonElement>('.md-external-show')?.click();
+-    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' });
+-    vi.advanceTimersByTime(1999);
+-    expect(layer()).not.toBeNull();
++    expect(ticks(minimap)).toHaveLength(0);
++    expect(ticks(ruler)).toHaveLength(0);
++    vi.advanceTimersByTime(3999);
++    expect(status()).toBe('2 updated from disk');
+     vi.advanceTimersByTime(1);
++    expect(status()).toBe('');
++
++    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
++    update(6, 'Tall block\n\nReview result\n\nOffscreen changed\n', true);
+     expect(layer()).toBeNull();
++    vi.advanceTimersByTime(6000);
++    expect(ticks(minimap)).toHaveLength(1);
++    hidden.mockReturnValue(false);
++    document.dispatchEvent(new Event('visibilitychange'));
++    vi.advanceTimersByTime(20);
++    expect(layer()?.children.length).toBe(1);
++    // Drop a waiting replacement when a local edit rewrites its target.
++    below = true;
++    update(7, 'Tall block\n\nReview result\n\nOffscreen revised\n', true);
++    expect(ticks(minimap)).toHaveLength(2);
++    const last = ed.state.doc.content.size - 2;
++    ed.commands.insertContentAt(last, ' local');
++    expect(ticks(minimap)).toHaveLength(1);
++    vi.advanceTimersByTime(2500);
++    expect(ticks(minimap)).toHaveLength(0);
++    update(8, '---\ntitle: Disk\n---\nTall block\n\nReview result\n', true, true);
++    expect(layer()?.querySelector('.md-external-deleted')).not.toBeNull();
++    expect(layer()?.querySelector('.md-external-block')).not.toBeNull();
++    expect(ticks(ruler)).toHaveLength(2);
++    send({ type: 'diskChange', notice: 1, count: 0, undo: true });
++    expect(status()).toBe('2 merged from disk');
++
++    update(9, '<details>\n<summary>Closed</summary>\n\nEdited content\n\n</details>\n', true);
++    expect(ed.view.dom.querySelector('.md-details[data-collapsed]')).not.toBeNull();
++    expect(layer()?.querySelector('.md-external-block')).not.toBeNull();
++
++    for (const draft of post.mock.calls.flat().filter(m => m.type === 'recoverDraft')) {
++      send({ type: 'draftStored', requestId: draft.requestId });
++    }
++    const check = (request: number, version: number) => send({ type: 'checkDiskEdit', request, version });
++    check(1, 8);
++    expect(post).toHaveBeenLastCalledWith({ type: 'diskEditState', request: 1, idle: false });
++    check(2, 9);
++    expect(post).toHaveBeenLastCalledWith({ type: 'diskEditState', request: 2, idle: true });
++    document.dispatchEvent(new Event('compositionstart'));
++    expect(post).toHaveBeenLastCalledWith({ type: 'diskEditState', request: 2, idle: false, busy: true });
++    check(3, 9);
++    expect(post).toHaveBeenLastCalledWith({ type: 'diskEditState', request: 3, idle: false, busy: true });
++
++    update(10, 'Disk update arriving during IME\n', true, true);
++    expect(ed.state.doc.textContent).toContain('Edited content');
++    ed.commands.insertContentAt(2, 'Composition ');
++    document.dispatchEvent(new Event('compositionend'));
++    vi.advanceTimersByTime(25);
++    expect(ed.state.doc.textContent).toBe('Disk update arriving during IME');
++    expect(post.mock.calls.flat()).toContainEqual(expect.objectContaining({
++      type: 'recoverDraft', markdown: expect.stringContaining('Composition'),
++    }));
++    const recovery = post.mock.calls.flat().filter(m => m.type === 'recoverDraft').at(-1);
++    send({ type: 'draftStored', requestId: recovery.requestId });
++    ed.commands.insertContentAt(1, 'Local ');
++    check(4, 10);
++    expect(post).toHaveBeenLastCalledWith({ type: 'diskEditState', request: 4, idle: false, busy: true });
++    window.dispatchEvent(new Event('md-flush'));
++    const unacknowledged = post.mock.lastCall?.[0];
++    check(5, 10);
++    expect(post).toHaveBeenLastCalledWith({ type: 'diskEditState', request: 5, idle: false, busy: true });
++    send({ type: 'editAccepted', revision: unacknowledged.revision });
++    check(6, 10);
++    expect(post).toHaveBeenLastCalledWith({ type: 'diskEditState', request: 6, idle: true });
++    document.dispatchEvent(new Event('beforeinput'));
++    expect(post).toHaveBeenLastCalledWith({ type: 'diskEditState', request: 6, idle: false, busy: true });
++
++    send({ type: 'diskChange', notice: 2, count: 1, conflicts: 1, conflictLines: [0] });
++    expect(status()).toBe('1 conflict');
++    const amber = () => [layer(), minimap, ruler].map(surface => surface?.querySelector('[data-conflict]'));
++    expect(amber().every(Boolean)).toBe(true);
++    vi.advanceTimersByTime(6000);
++    expect(amber().every(Boolean)).toBe(true);
++    send({ type: 'diskChange', notice: 1, count: 0 });
++    expect(amber().every(Boolean)).toBe(true);
++    send({ type: 'diskChange', notice: 2, count: 0 });
++    expect(amber().some(Boolean)).toBe(false);
+   } finally {
+     ed.destroy();
+-    page.remove();
+-    document.querySelector('.md-toast')?.remove();
++    for (const node of [page, minimap, ruler, properties]) node.remove();
+     vi.restoreAllMocks();
+-    vi.unstubAllGlobals();
+     vi.useRealTimers();
+   }
+ });
+diff --git a/netmedia-md/src/webview/external/flash.ts b/netmedia-md/src/webview/external/flash.ts
+index 37ab445..6aab3d5 100644
+--- a/netmedia-md/src/webview/external/flash.ts
++++ b/netmedia-md/src/webview/external/flash.ts
+@@ -1,134 +1,221 @@
+-// Coalesce external document revisions into temporary page and overview marks and one actionable toast.
++// Keep disk update marks until seen and run one shared flash clock across their three surfaces.
+ import type { Editor } from '@tiptap/core';
+ import type { Node as PMNode } from '@tiptap/pm/model';
+-import type { SourceMap } from '../markdown/markdown';
+ import { rememberReadingJump } from '../reading/anchors';
+-import { toast } from '../toast';
+ import { diffBlocks, type Spot } from './diff';
+-import { pulseOverview } from './overview';
++import { mountExternalOverview, placePulse, type Pulse } from './overview';
+ 
+-const FADE_MS = 1500;
+-const STATIC_MS = 2000;
+-const TOAST_WINDOW_MS = 3000;
+-const TOAST_MS = 4000;
++const FLASH_MS = 2500;
++type Snapshot = { doc: PMNode; frontmatter: string };
++export type FlashProgress = { count: number; waiting: number; above: number; active?: number };
+ 
+-type Anchor = { spot: Spot; target: Element; top: number; height: number; left: number; width: number };
+-
+-export function mountExternalFlash(editor: Editor) {
+-  let doc: PMNode | undefined;
+-  let spots: Spot[] = [];
+-  let blockCount = 0;
+-  let cleanup: (() => void) | undefined;
+-  let timer: ReturnType<typeof setTimeout> | undefined;
+-  let shownAt = -Infinity;
+-  let message: HTMLSpanElement | undefined;
+-  let button: HTMLButtonElement | undefined;
+-
+-  const clearMarks = () => {
+-    clearTimeout(timer);
+-    cleanup?.();
+-    cleanup = undefined;
++/** A mark owns its timeline even when its DOM target is replaced or moves. */
++type Mark = Pulse & {
++  spot: Spot;
++  page: HTMLElement;
++  target?: Element;
++  left?: number;
++  width?: number;
++  conflict?: true;
++};
++const spotKey = ({ kind, index }: Spot) => `${kind}:${index}`;
++function markFor(spot: Spot, conflict?: true): Mark {
++  const page = document.createElement('div');
++  page.className = spot.kind === 'deleted' ? 'md-external-deleted' : 'md-external-block';
++  page.toggleAttribute('data-conflict', !!conflict);
++  const tick = () => {
++    const node = document.createElement('div');
++    node.className = 'md-external-pulse';
++    node.toggleAttribute('data-conflict', !!conflict);
++    node.setAttribute('aria-hidden', 'true');
++    return node;
+   };
++  return { spot, page, conflict, marks: [tick(), tick()], top: 0, height: 0 };
++}
++function remove(mark: Mark) {
++  mark.page.remove();
++  for (const tick of mark.marks) tick.remove();
++}
+ 
+-  function anchors(changes: Spot[]): Anchor[] {
+-    const view = editor.view.dom;
+-    const blocks = Array.from(view.children).filter(el => !el.classList.contains('ProseMirror-widget'));
+-    const props = document.querySelector<HTMLElement>('.md-props:not([hidden])');
+-    return changes.flatMap(spot => {
+-      const end = spot.kind === 'deleted' && spot.index >= blockCount && blockCount > 0;
+-      const target = spot.kind === 'properties' ? props : blocks[end ? blockCount - 1 : spot.index];
+-      if (!target) return [];
+-      const rect = target.getBoundingClientRect();
+-      return [{
+-        spot, target, left: rect.left, width: rect.width,
+-        top: end ? rect.bottom - 2 : rect.top,
+-        height: spot.kind === 'deleted' ? 2 : rect.height,
+-      }];
++export function mountExternalFlash(editor: Editor, progress: (state: FlashProgress, fresh?: boolean) => void) {
++  const view = editor.view.dom;
++  const layer = document.createElement('div');
++  layer.className = 'md-external-layer';
++  layer.setAttribute('aria-hidden', 'true');
++  const overview = mountExternalOverview(view);
++  const props = document.querySelector<HTMLElement>('.md-props');
++  let marks: Mark[] = [];
++  let doc = editor.state.doc;
++  let count = 0, blockCount = doc.childCount;
++  let frame: number | undefined, timer: ReturnType<typeof setTimeout> | undefined;
++  let first: Mark | undefined;
++  let needsLayout = false;
++  let observed = new Set<Element>();
++  const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => schedule(true));
++
++  function schedule(layout = false) {
++    if (!marks.length) return;
++    needsLayout ||= layout;
++    frame ??= requestAnimationFrame(() => {
++      frame = undefined;
++      render(needsLayout);
+     });
+   }
+ 
+-  function display(points: Anchor[]) {
+-    clearMarks();
+-    if (!points.length) return;
+-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+-    const scrollY = window.scrollY, scrollX = window.scrollX;
+-    const layer = document.createElement('div');
+-    layer.className = 'md-external-layer md-external-fade';
+-    layer.setAttribute('aria-hidden', 'true');
+-    const bands = points.map(({ spot, top, height, left, width }) => {
+-      const mark = document.createElement('div');
+-      mark.className = spot.kind === 'deleted' ? 'md-external-deleted' : 'md-external-block';
+-      const band = { top: top + scrollY, height };
+-      Object.assign(mark.style, { top: `${band.top}px`, height: `${height}px`, left: `${left + scrollX}px`, width: `${width}px` });
+-      layer.append(mark);
+-      return band;
+-    });
+-    document.body.append(layer);
+-    const disposeOverview = pulseOverview(editor.view.dom, bands);
+-    cleanup = () => { layer.remove(); disposeOverview(); };
+-    timer = setTimeout(clearMarks, reduced ? STATIC_MS : FADE_MS);
++  function locate(layout: boolean) {
++    const blocks = layout ? Array.from(view.children).filter(el => !el.classList.contains('ProseMirror-widget')) : undefined;
++    const targets = new Set<Element>(props ? [view, props] : [view]);
++    const moved: Mark[] = [];
++    for (const mark of marks) {
++      if (!layout && mark.started === undefined && !mark.conflict) continue;
++      const { spot } = mark;
++      const atEnd = spot.kind === 'deleted' && spot.index >= blockCount && blockCount > 0;
++      const property = spot.kind === 'properties' && props && !props.hidden ? props : undefined;
++      const target = blocks ? property ?? blocks[atEnd ? blockCount - 1 : Math.max(0, spot.index)] ?? view : mark.target;
++      if (!target) continue;
++      const rect = target.getBoundingClientRect();
++      mark.target = target;
++      targets.add(target);
++      const top = window.scrollY + (atEnd ? rect.bottom - 2 : rect.top), height = spot.kind === 'deleted' ? 2 : rect.height;
++      const left = window.scrollX + rect.left, width = rect.width;
++      if (mark.top === top && mark.height === height && mark.left === left && mark.width === width) continue;
++      Object.assign(mark, { top, height, left, width });
++      moved.push(mark);
++    }
++    for (const mark of moved) {
++      Object.assign(mark.page.style, { top: `${mark.top}px`, height: `${mark.height}px`,
++        left: `${mark.left}px`, width: `${mark.width}px` });
++    }
++    if (layout) {
++      for (const target of observed) if (!targets.has(target)) observer?.unobserve(target);
++      for (const target of targets) if (!observed.has(target)) observer?.observe(target);
++      observed = targets;
++    }
++    return moved.length > 0;
+   }
+ 
+-  function announce(first: Anchor | undefined) {
++  function render(layout = false, fresh = false) {
++    clearTimeout(timer);
++    needsLayout = false;
+     const now = performance.now();
+-    const text = `Updated from disk · ${spots.length} ${spots.length === 1 ? 'section' : 'sections'}`;
+-    if (now - shownAt >= TOAST_WINDOW_MS) {
+-      toast(text, TOAST_MS);
+-      shownAt = now;
+-      const node = document.querySelector('.md-toast.on');
+-      message = document.createElement('span');
+-      message.className = 'md-external-message';
+-      message.textContent = text;
+-      node?.replaceChildren(message);
+-      button = undefined;
++    let repaint = layout;
++    marks = marks.filter(mark => {
++      if (mark.started === undefined || now - mark.started < FLASH_MS) return true;
++      remove(mark);
++      repaint = true;
++      return false;
++    });
++    if (marks.length && locate(layout)) repaint = true;
++    const visibleTop = window.scrollY + Math.max(0, document.querySelector('.md-top-row')?.getBoundingClientRect().bottom ?? 0);
++    const visibleEnd = window.scrollY + window.innerHeight;
++    let deadline = Infinity, waiting = 0, above = 0, active = 0;
++    first = undefined;
++    for (const mark of marks) {
++      if (mark.conflict) {
++        if (!layer.isConnected) document.body.append(layer);
++        placePulse(mark.page, layer);
++        continue;
++      }
++      if (mark.started === undefined && !document.hidden &&
++          mark.height > 0 && mark.top < visibleEnd && mark.top + mark.height > visibleTop) {
++        mark.started = now;
++        repaint = true;
++      }
++      if (mark.started === undefined) {
++        first ??= mark;
++        waiting++;
++        if (mark.top + mark.height <= visibleTop) above++;
++      } else {
++        if (!layer.isConnected) document.body.append(layer);
++        placePulse(mark.page, layer, mark.started);
++        active++;
++        deadline = Math.min(deadline, mark.started + FLASH_MS);
++      }
+     }
+-    if (!message?.parentElement?.classList.contains('on')) return;
+-    if (message.textContent !== text) message.textContent = text;
+-    const accessibleTop = document.querySelector('.md-top-row')?.getBoundingClientRect().bottom ?? 0;
+-    if (!first || (first.top + first.height > accessibleTop && first.top < window.innerHeight)) {
+-      button?.remove();
+-      button = undefined;
+-      return;
++    if (!layer.childElementCount) layer.remove();
++    if (!marks.length) { observer?.disconnect(); observed.clear(); }
++    if (repaint) overview.show(marks);
++    if (deadline < Infinity) {
++      timer = setTimeout(render, Math.max(1, deadline - now));
++      if (!document.hidden) schedule(); // A centred block can move without any element resizing.
+     }
+-    if (button) return;
+-    button = document.createElement('button');
+-    button.type = 'button';
+-    button.className = 'md-external-show';
+-    button.textContent = 'Show';
+-    button.addEventListener('keydown', event => {
+-      if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+-    });
+-    button.addEventListener('click', () => {
+-      if (doc !== editor.state.doc || !spots.length) return;
+-      const change = spots[0];
+-      const target = anchors([change])[0]?.target;
+-      if (!target) return;
+-      rememberReadingJump(editor.view);
+-      target.scrollIntoView({ block: 'center', behavior: 'instant' });
+-      display(anchors([change]));
+-      // Keep a keyboard user's focus on a visible element when the transient toast goes away.
+-      if (document.activeElement === button) editor.view.dom.focus({ preventScroll: true });
+-      button?.remove();
+-      button = undefined;
+-    });
+-    message.parentElement.append(button);
++    progress({ count, waiting, above, active }, fresh);
+   }
+ 
+-  editor.on('destroy', () => { clearMarks(); button?.remove(); });
+-  return (before: { doc: PMNode; frontmatter: string }, after: { source: SourceMap; frontmatter: string }) => {
+-    const diff = diffBlocks(before.doc, after.source.doc);
+-    if (before.frontmatter !== after.frontmatter) {
++  function update(before: Snapshot, after: Snapshot, external: boolean) {
++    if (!marks.length && !external) { doc = after.doc; return; }
++    const diff = diffBlocks(before.doc, after.doc);
++    const propertyChanged = before.frontmatter !== after.frontmatter;
++    const mapped = new Map<string, Mark>();
++    for (const mark of marks) {
++      const old = mark.spot;
++      const next = doc === before.doc && diff.remap(old);
++      const survives = next && (external || mark.conflict || (old.kind === 'properties' ? !propertyChanged :
++        diff.unchanged(old, next)));
++      if (!next || !survives || old.kind === 'properties' && propertyChanged || next.kind !== old.kind) {
++        remove(mark);
++        continue;
++      }
++      mark.spot = next;
++      const key = mark.conflict ? 'conflict:' + spotKey(next) : spotKey(next);
++      const prior = mapped.get(key);
++      if (prior) remove(prior);
++      mapped.set(key, mark);
++    }
++    if (external && propertyChanged) {
+       diff.spots.push(after.frontmatter ? { kind: 'properties', index: -1 } : { kind: 'deleted', index: 0 });
+     }
+-    const previous = cleanup && doc === before.doc ? spots.map(diff.remap) : [];
+-    doc = after.source.doc;
++    if (external) for (const spot of diff.spots) {
++      const key = spotKey(spot), prior = mapped.get(key);
++      if (prior) remove(prior);
++      mapped.set(key, markFor(spot));
++    }
++    doc = after.doc;
+     blockCount = diff.count;
+-    const merged = new Map<string, Spot>();
+-    for (const spot of [...previous, ...diff.spots]) if (spot) merged.set(`${spot.kind}:${spot.index}`, spot);
+-    spots = [...merged.values()].sort((a, b) => a.index - b.index || Number(b.kind === 'deleted') - Number(a.kind === 'deleted'));
+-    if (!spots.length) return;
+-    const points = anchors(spots);
+-    display(points);
+-    if (diff.spots.length) announce(points[0]);
++    marks = [...mapped.values()].sort((a, b) => a.spot.index - b.spot.index);
++    const fresh = external && diff.spots.length > 0;
++    if (fresh) count = marks.filter(mark => !mark.conflict).length;
++    render(true, fresh);
++  }
++
++  const scroll = () => schedule(true);
++  const resize = () => schedule(true);
++  window.addEventListener('scroll', scroll, { passive: true });
++  window.addEventListener('resize', resize);
++  document.addEventListener('visibilitychange', resize);
++  editor.on('update', ({ editor: current }) => {
++    update({ doc, frontmatter: '' }, { doc: current.state.doc, frontmatter: '' }, false);
++  });
++  editor.on('destroy', () => {
++    clearTimeout(timer);
++    if (frame !== undefined) cancelAnimationFrame(frame);
++    observer?.disconnect();
++    window.removeEventListener('scroll', scroll);
++    window.removeEventListener('resize', resize);
++    document.removeEventListener('visibilitychange', resize);
++    for (const mark of marks) remove(mark);
++    layer.remove();
++    overview.destroy();
++  });
++
++  return {
++    update,
++    conflicts(indices: number[]) {
++      marks = marks.filter(mark => {
++        if (!mark.conflict) return true;
++        remove(mark);
++        return false;
++      });
++      for (const index of new Set(indices)) {
++        marks.push(markFor({ kind: index < 0 ? 'properties' : 'block', index }, true));
++      }
++      render(true);
++    },
++    show() {
++      if (!first?.target) return;
++      rememberReadingJump(editor.view);
++      first.target.scrollIntoView({ block: 'center', behavior: 'instant' });
++      render(true);
++    },
+   };
+ }
+diff --git a/netmedia-md/src/webview/external/overview.ts b/netmedia-md/src/webview/external/overview.ts
+index c36f52c..72051ab 100644
+--- a/netmedia-md/src/webview/external/overview.ts
++++ b/netmedia-md/src/webview/external/overview.ts
+@@ -1,73 +1,72 @@
+-// Project external-change bounds onto transient minimap and review-ruler canvases.
++// Project the same disk update marks onto the minimap and review ruler.
+ import { minimapPulseSurface } from '../minimap/minimap';
+-import { paintExternalPulse } from '../minimap/paint';
+ import { getStripMapping, STRIP_MAPPING_CHANGED, stripBandGeometry, type StripProjection } from '../minimap/stripMapping';
+ 
+ export type Band = { top: number; height: number };
++export type Pulse = Band & { marks: [HTMLElement, HTMLElement]; started?: number };
+ 
+-export function pulseOverview(view: HTMLElement, bands: Band[]) {
+-  const started = performance.now();
+-  const strip = document.createElement('canvas');
+-  const ruler = document.createElement('canvas');
+-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--vscode-focusBorder').trim()
+-    || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0090f1';
+-  const fallbackPageHeight = document.documentElement.scrollHeight;
+-  for (const canvas of [strip, ruler]) {
+-    canvas.className = 'md-external-pulse md-external-fade';
+-    canvas.setAttribute('aria-hidden', 'true');
++export function placePulse(mark: HTMLElement, parent: HTMLElement, started?: number) {
++  const moved = mark.parentElement !== parent;
++  if (started !== undefined && (moved || !mark.classList.contains('md-external-fade'))) {
++    mark.style.animationDelay = `-${performance.now() - started}ms`;
++    mark.classList.add('md-external-fade');
+   }
+-  let projection: StripProjection | undefined;
+-  let contentTop: number | undefined;
++  if (moved) parent.append(mark);
++}
+ 
+-  const attach = (canvas: HTMLCanvasElement, parent: HTMLElement | null | undefined) => {
+-    if ((canvas.parentElement ?? undefined) === (parent ?? undefined)) return false;
+-    canvas.remove();
+-    if (parent) {
+-      canvas.style.animationDelay = `-${performance.now() - started}ms`;
+-      parent.append(canvas);
+-    }
+-    return true;
+-  };
++export function mountExternalOverview(view: HTMLElement) {
++  const track = document.createElement('div');
++  track.className = 'md-external-track';
++  track.setAttribute('aria-hidden', 'true');
++  let pulses: Pulse[] = [];
++  let ruler = document.querySelector<HTMLElement>('.md-change-ruler');
++  let projection: StripProjection | undefined;
++  const translate = (offset: number) => { track.style.translate = offset ? `0 ${-offset}px` : ''; };
+ 
+-  const update = () => {
++  const paint = () => {
++    if (!pulses.length) { track.remove(); return; }
+     const mapping = getStripMapping(view);
+-    const fitted = mapping?.projection;
+-    const stripChanged = attach(strip, fitted && minimapPulseSurface(view));
+-    const rulerChanged = attach(ruler, document.querySelector<HTMLElement>('.md-change-ruler'));
+-    if (strip.parentElement && fitted && (fitted !== projection || stripChanged)) {
+-      paintExternalPulse(strip, fitted.pageHeight * fitted.scaleY, bands.map(b => stripBandGeometry(b.top, b.height, fitted)), fitted.dpr, accent);
+-    }
+-    if (ruler.parentElement && (fitted !== projection || rulerChanged)) {
+-      const height = fitted ? fitted.pageHeight * fitted.scaleY : ruler.parentElement.clientHeight;
+-      const dpr = fitted?.dpr ?? (window.devicePixelRatio || 1);
+-      const rulerProjection = fitted ?? { dpr, scaleY: height / Math.max(height, fallbackPageHeight, 1), pageHeight: Math.max(height, fallbackPageHeight, 1) };
+-      paintExternalPulse(ruler, height, bands.map(b => stripBandGeometry(b.top, b.height, rulerProjection)), dpr, accent);
+-    }
+-    if (rulerChanged || contentTop !== mapping?.contentTop) {
+-      contentTop = mapping?.contentTop;
+-      ruler.style.translate = contentTop ? `0 ${-contentTop}px` : '';
+-    }
+-    projection = fitted;
+-  };
+-  const mappingChanged = () => {
+-    const mapping = getStripMapping(view);
+-    if (projection !== mapping?.projection) update();
+-    else if (contentTop !== mapping?.contentTop) {
+-      contentTop = mapping?.contentTop;
+-      ruler.style.translate = contentTop ? `0 ${-contentTop}px` : '';
++    const fitted = projection = mapping?.projection;
++    const strip = fitted && minimapPulseSurface(view);
++    if (ruler) {
++      if (track.parentElement !== ruler) ruler.append(track);
++      translate(mapping?.contentTop ?? 0);
++    } else track.remove();
++
++    const height = fitted ? 0 : ruler?.clientHeight ?? 0;
++    const pageHeight = fitted?.pageHeight ?? Math.max(height, document.documentElement.scrollHeight, 1);
++    const geometry = fitted ?? { pageHeight, scaleY: height / pageHeight, dpr: window.devicePixelRatio || 1 };
++    for (const pulse of pulses) {
++      const band = stripBandGeometry(pulse.top, pulse.height, geometry);
++      for (const [index, surface] of [strip, ruler && track].entries()) {
++        const mark = pulse.marks[index];
++        if (!surface) { mark.remove(); continue; }
++        mark.style.top = `${band.top}px`;
++        mark.style.height = `${band.height}px`;
++        placePulse(mark, surface, pulse.started);
++      }
+     }
+   };
+   const detached = new MutationObserver(records => {
+-    if (records.some(record => [...record.addedNodes, ...record.removedNodes]
+-      .some(node => node instanceof Element && node.classList.contains('md-change-ruler')))) update();
++    if (!records.some(record => [...record.addedNodes, ...record.removedNodes]
++      .some(node => node instanceof Element && node.classList.contains('md-change-ruler')))) return;
++    ruler = document.querySelector<HTMLElement>('.md-change-ruler');
++    paint();
+   });
+   detached.observe(document.body, { childList: true });
++  const mappingChanged = () => {
++    if (!pulses.length) return;
++    const mapping = getStripMapping(view);
++    if (mapping?.projection !== projection) paint();
++    else if (ruler) translate(mapping?.contentTop ?? 0);
++  };
+   view.addEventListener(STRIP_MAPPING_CHANGED, mappingChanged);
+-  update();
+-  return () => {
+-    detached.disconnect();
+-    view.removeEventListener(STRIP_MAPPING_CHANGED, mappingChanged);
+-    strip.remove();
+-    ruler.remove();
++  return {
++    show(next: Pulse[]) { pulses = next; paint(); },
++    destroy() {
++      detached.disconnect();
++      view.removeEventListener(STRIP_MAPPING_CHANGED, mappingChanged);
++      track.remove();
++    },
+   };
+ }
+diff --git a/netmedia-md/src/webview/merge/banner.test.ts b/netmedia-md/src/webview/merge/banner.test.ts
+deleted file mode 100644
+index 7af533b..0000000
+--- a/netmedia-md/src/webview/merge/banner.test.ts
++++ /dev/null
+@@ -1,52 +0,0 @@
+-// Verify the disk notice is accessible, stable across revisions, and forwards explicit actions.
+-import { expect, it, vi } from 'vitest';
+-import { isDiskChangeResponse } from '../../protocol';
+-import { diskChangeBanner } from './banner';
+-
+-it('shows one notice without shifting focus and sends actions for the latest disk revision', () => {
+-  const host = document.createElement('main'), page = document.createElement('article');
+-  const editor = document.createElement('textarea'), respond = vi.fn();
+-  page.append(editor);
+-  host.append(page);
+-  document.body.append(host);
+-  try {
+-    editor.focus();
+-    const show = diskChangeBanner(page, respond);
+-    const status = host.querySelector('[role="status"]')!;
+-    const banner = page.previousElementSibling!;
+-    const actions = banner.querySelector('.md-disk-actions')!;
+-    expect(actions.hasAttribute('hidden')).toBe(true);
+-    show({ type: 'diskChange', notice: 1, count: 1 });
+-    expect(status.textContent).toBe('The file was changed on disk · 1 change');
+-    expect(document.activeElement).toBe(editor);
+-    const [merge, compare, keep, close] = actions.querySelectorAll('button');
+-    expect([merge.textContent, compare.textContent, keep.textContent]).toEqual(['Merge', 'Compare', 'Keep mine']);
+-    expect(close.getAttribute('aria-label')).toBe('Close disk change banner');
+-    expect(merge.classList.contains('md-disk-primary')).toBe(true);
+-    compare.focus();
+-    show({ type: 'diskChange', notice: 2, count: 2 });
+-    show({ type: 'diskChange', notice: 1, count: 0 });
+-    expect(status.textContent).toBe('The file was changed on disk · 2 changes');
+-    expect(document.activeElement).toBe(compare);
+-    for (const button of [merge, compare, keep, close]) button.click();
+-    expect(respond.mock.calls).toEqual([['merge', 2], ['compare', 2], ['keepMine', 2], ['close', 2]]);
+-    const keydown = vi.fn();
+-    host.addEventListener('keydown', keydown);
+-    compare.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+-    compare.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+-    expect(keydown).not.toHaveBeenCalled();
+-    compare.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+-    expect(keydown).toHaveBeenCalledOnce();
+-    show({ type: 'diskChange', notice: 2, count: 0 });
+-    expect(actions.hasAttribute('hidden')).toBe(true);
+-    expect(status.textContent).toBe('');
+-  } finally { host.remove(); }
+-});
+-
+-it('accepts only versioned disk notice actions at the host boundary', () => {
+-  const request = { type: 'respondToDiskChange', notice: 2, baseVersion: 4, action: 'merge' };
+-  expect(isDiskChangeResponse(request)).toBe(true);
+-  for (const invalid of [null, { ...request, action: 'other' }, { ...request, notice: NaN }, { ...request, baseVersion: '4' }]) {
+-    expect(isDiskChangeResponse(invalid)).toBe(false);
+-  }
+-});
+diff --git a/netmedia-md/src/webview/merge/banner.ts b/netmedia-md/src/webview/merge/banner.ts
+deleted file mode 100644
+index fdc9c27..0000000
+--- a/netmedia-md/src/webview/merge/banner.ts
++++ /dev/null
+@@ -1,37 +0,0 @@
+-// Non-blocking disk change notice above the document, outside the editable surface.
+-import type { DiskChangeAction, HostMessage } from '../../protocol';
+-
+-export function diskChangeBanner(page: HTMLElement, respond: (action: DiskChangeAction, notice: number) => void) {
+-  const banner = document.createElement('section');
+-  banner.className = 'md-disk-banner';
+-  const status = document.createElement('span');
+-  status.setAttribute('role', 'status');
+-  const actions = document.createElement('div');
+-  actions.className = 'md-disk-actions';
+-  actions.hidden = true;
+-  banner.append(status, actions);
+-  page.before(banner);
+-
+-  let notice = 0, count = 0;
+-  for (const [action, label] of [['merge', 'Merge'], ['compare', 'Compare'], ['keepMine', 'Keep mine'], ['close', '×']] as const) {
+-    const button = document.createElement('button');
+-    button.type = 'button';
+-    button.textContent = label;
+-    if (action === 'merge') button.className = 'md-disk-primary';
+-    if (action === 'close') button.setAttribute('aria-label', 'Close disk change banner');
+-    button.addEventListener('click', () => { if (count) respond(action, notice); });
+-    actions.append(button);
+-  }
+-  actions.addEventListener('keydown', e => {
+-    if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) e.stopPropagation();
+-  });
+-
+-  return (message: Extract<HostMessage, { type: 'diskChange' }>) => {
+-    if (!Number.isSafeInteger(message.notice) || message.notice < notice || !Number.isSafeInteger(message.count) || message.count < 0) return;
+-    notice = message.notice;
+-    count = message.count;
+-    status.textContent = count ? `The file was changed on disk · ${count} ${count === 1 ? 'change' : 'changes'}` : '';
+-    actions.hidden = !count;
+-    banner.toggleAttribute('data-visible', !!count);
+-  };
+-}
+diff --git a/netmedia-md/src/webview/merge/card.ts b/netmedia-md/src/webview/merge/card.ts
+index 856e1ee..d585a1f 100644
+--- a/netmedia-md/src/webview/merge/card.ts
++++ b/netmedia-md/src/webview/merge/card.ts
+@@ -51,18 +51,18 @@ export function conflictCard(anchor: (line: number) => HTMLElement, choose: (id:
+     if (block.parentElement) observer?.observe(block.parentElement);
+     if (navigate) {
+       panel.scrollIntoView({ block: 'center' });
+-      head.querySelector('button')?.focus({ preventScroll: true });
++      (head.querySelector('button') ?? actions.querySelector('button'))?.focus({ preventScroll: true });
+     }
+   }
+   const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
+     if (cards.length) panel.style.top = (window.scrollY + anchor(cards[index].line).getBoundingClientRect().bottom) + 'px';
+   });
+-  return (next: MergeCard[]) => {
++  return (next: MergeCard[], navigate = false) => {
+     observer?.disconnect();
+     const id = cards[index]?.id;
+     const same = next.findIndex(card => card.id === id);
+     index = same >= 0 ? same : Math.max(0, Math.min(index, next.length - 1));
+     cards = next;
+-    show();
++    show(navigate);
+   };
+ }
+diff --git a/netmedia-md/src/webview/minimap/paint.ts b/netmedia-md/src/webview/minimap/paint.ts
+index 22f3b00..3b466b4 100644
+--- a/netmedia-md/src/webview/minimap/paint.ts
++++ b/netmedia-md/src/webview/minimap/paint.ts
+@@ -10,17 +10,6 @@ import type { ChangeKind } from '../changes/types';
+ import type { DocLayout } from './measure';
+ import type { CachedThumbnailLookup, ThumbnailLookup } from './thumbnail';
+ 
+-/** A one-pixel-wide mask, stretched and faded by CSS independently of the minimap tiles. */
+-export function paintExternalPulse(canvas: HTMLCanvasElement, height: number, bands: { top: number; height: number }[], dpr: number, accent: string) {
+-  canvas.width = 1;
+-  canvas.height = Math.max(1, Math.ceil(height * dpr));
+-  canvas.style.height = `${height}px`;
+-  const ctx = canvas.getContext('2d');
+-  if (!ctx) return;
+-  ctx.fillStyle = accent;
+-  for (const band of bands) ctx.fillRect(0, Math.round(band.top * dpr), 1, Math.max(1, Math.round(band.height * dpr)));
+-}
+-
+ type ChangeTone = ChangeKind | 'branch';
+ type PaletteColours = Record<RunKind | ShapeColour | ChangeTone, string> & MarkerPalette;
+ export type Palette = PaletteColours & { alpha: number; textAlpha: number; boxAlpha: number; changeAlpha: number };
+diff --git a/netmedia-md/src/webview/styles/external.css b/netmedia-md/src/webview/styles/external.css
+index 7797a35..930515f 100644
+--- a/netmedia-md/src/webview/styles/external.css
++++ b/netmedia-md/src/webview/styles/external.css
+@@ -1,39 +1,62 @@
+-/* Transient disk-update highlights, independent of editor and minimap layout. */
++/* Disk update marks share a colour and a clock without taking up document space. */
++body {
++  --external-accent: var(--vscode-charts-purple, var(--important));
++  --external-conflict: var(--vscode-charts-orange, var(--warning));
++  --external-fill: 18%;
++}
++body.vscode-dark { --external-fill: 30%; }
+ .md-external-layer {
+   position: absolute;
+   inset: 0 auto auto 0;
+   z-index: var(--z-label);
+   pointer-events: none;
+-  --external-accent: var(--vscode-focusBorder, var(--accent));
+ }
+ .md-external-layer > div { position: absolute; }
+ .md-external-block {
+   border-radius: 3px;
+-  background: color-mix(in srgb, var(--external-accent) 18%, transparent);
++  background: color-mix(in srgb, var(--external-accent) var(--external-fill), transparent);
+ }
+ .md-external-deleted { border-radius: 1px; background: var(--external-accent); }
+-.md-external-pulse { position: absolute; inset: 0 0 auto; width: 100%; pointer-events: none; }
+-.md-minimap-content > .md-external-pulse { opacity: .46; }
+-.md-change-ruler > .md-external-pulse { inset-inline: auto 0; width: 4px; opacity: .85; }
+-.md-external-fade { animation: md-external-fade 1.5s ease-out both; }
+-@keyframes md-external-fade { to { opacity: 0; } }
+-.md-external-show {
+-  margin-inline-start: .65em;
+-  padding: .18em .45em;
+-  border: 1px solid currentColor;
+-  border-radius: 4px;
+-  color: inherit;
+-  background: transparent;
+-  font: inherit;
+-  cursor: pointer;
++.md-external-track { position: absolute; inset: 0; pointer-events: none; }
++.md-external-pulse {
++  position: absolute; inset-inline: 0;
++  box-sizing: border-box;
++  pointer-events: none;
++  background: color-mix(in srgb, var(--external-accent) var(--external-fill), transparent);
++  border-inline-end: 4px solid var(--external-accent);
+ }
+-.md-toast.on .md-external-show { pointer-events: auto; }
+-.md-toast:not(.on) .md-external-show { visibility: hidden; }
+-.md-external-show:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
+-@media (prefers-reduced-motion: reduce) {
+-  .md-external-fade { animation: none; }
+-  .md-toast:has(.md-external-message) { transition: none; }
++.md-external-track .md-external-pulse { inset-inline: auto 0; width: 4px; }
++.md-external-layer > [data-conflict], .md-external-pulse[data-conflict] {
++  --external-accent: var(--external-conflict);
+ }
+-@media print {
+-  .md-external-layer, .md-external-pulse { display: none; }
++.md-external-layer > [data-conflict] { box-shadow: inset 3px 0 var(--external-conflict); }
++.md-external-fade { animation: md-external-fade 2.5s linear both; }
++@keyframes md-external-fade { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
++
++.md-disk-chip:not([hidden]) {
++  --md-minimap-room: inherit;
++  position: fixed; z-index: var(--z-popup);
++  inset-inline-end: calc(12px + var(--md-minimap-room, 0px) + 4px); bottom: 14px;
++  max-width: calc(100% - var(--md-minimap-room, 0px) - 28px);
++  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 10px;
++  background: var(--vscode-editorWidget-background, var(--paper)); color: var(--vscode-editor-foreground, var(--fg));
++  border: 1px solid var(--vscode-editorWidget-border, var(--border)); border-radius: 6px;
++  font: var(--ui-small)/1.4 var(--sans);
++}
++body:has(.md-change-ruler):not([data-md-minimap-room]) .md-disk-chip { inset-inline-end: calc(12px + var(--md-change-ruler-width)); }
++.md-disk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--external-accent); }
++.md-disk-chip[data-conflict] .md-disk-dot { background: var(--external-conflict); }
++.md-disk-chip button {
++  font: inherit; color: var(--vscode-textLink-foreground, var(--link)); background: transparent; padding: 2px;
++  border: 0; cursor: pointer; text-decoration: underline;
++}
++.md-disk-chip button:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
++body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-external-block, .md-external-deleted, .md-external-pulse) {
++  background: transparent;
++  border: 0;
++  box-shadow: none;
++  outline: 1px solid var(--external-accent);
++  outline-offset: -1px;
+ }
++@media (prefers-reduced-motion: reduce) { .md-external-fade { animation: none; } }
++@media print { .md-external-layer, .md-external-track, .md-external-pulse, .md-disk-chip { display: none; } }
+diff --git a/netmedia-md/src/webview/styles/merge.css b/netmedia-md/src/webview/styles/merge.css
+index 8c15381..fb07d74 100644
+--- a/netmedia-md/src/webview/styles/merge.css
++++ b/netmedia-md/src/webview/styles/merge.css
+@@ -1,9 +1,7 @@
+-/* Disk change notice and block-anchored conflict card. Both scroll with the document. */
++/* Block-anchored conflict card. */
+ .md-merge-card {
+   position: absolute; z-index: 20; inset-inline-end: max(12px, calc((100% - var(--page-width, 760px)) / 2));
+   width: min(440px, calc(100% - 24px)); box-sizing: border-box;
+-}
+-.md-merge-card, .md-disk-banner[data-visible] {
+   background: var(--vscode-editorWidget-background, var(--paper)); color: var(--fg);
+   border: 1px solid var(--vscode-editorWidget-border, var(--border)); border-radius: 8px;
+   box-shadow: 0 3px 14px var(--vscode-widget-shadow); font: var(--ui-small)/1.4 var(--sans);
+@@ -13,15 +11,6 @@
+ .md-merge-card header strong { margin-inline-end: auto; }
+ .md-merge-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 8px 10px 0; }
+ .md-merge-sides pre { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28vh; overflow: auto; }
+-:is(.md-merge-card, .md-disk-banner) button { font: inherit; color: inherit; background: var(--subtle); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+-:is(.md-merge-card, .md-disk-banner) button:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
+-.md-disk-banner:not([data-visible]) { position: absolute; }
+-.md-disk-banner[data-visible] {
+-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+-  gap: 8px 12px; padding: 8px 10px; margin-block-end: 12px;
+-}
+-.md-disk-actions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; }
+-.md-disk-banner button { min-height: 24px; padding-inline: 8px; }
+-.md-disk-banner .md-disk-primary { background: var(--vscode-button-background, var(--accent)); color: var(--vscode-button-foreground, var(--paper)); }
+-.md-disk-banner .md-disk-primary:hover { background: var(--vscode-button-hoverBackground, var(--accent)); }
+-@media print { .md-merge-card, .md-disk-banner { display: none !important; } }
++.md-merge-card button { font: inherit; color: inherit; background: var(--subtle); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
++.md-merge-card button:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
++@media print { .md-merge-card { display: none !important; } }
+diff --git a/netmedia-md/src/webview/sync.ts b/netmedia-md/src/webview/sync.ts
+index 43c6637..c283b18 100644
+--- a/netmedia-md/src/webview/sync.ts
++++ b/netmedia-md/src/webview/sync.ts
+@@ -3,9 +3,8 @@
+ // and image paste / drop / upload.
+ import type { Editor, EditorEvents } from '@tiptap/core';
+ import type { EditorView } from '@tiptap/pm/view';
+-import type { Slice } from '@tiptap/pm/model';
+ import { isReadingPosition } from '../shared/readingPosition';
+-import { DEBOUNCE_MS, MAX_BYTES } from '../protocol';
++import { DEBOUNCE_MS, MAX_BYTES, type HostMessage } from '../protocol';
+ import { canCheckpoint, checkpoint, loadCheckpoint, onHostMessage, post } from './bridge';
+ import { composeBody, detectEol, parse, prepareSourceMap, sourceMap, splitFrontmatter, withEol } from './markdown/markdown';
+ import type { SourceMap } from './markdown/markdown';
+@@ -16,14 +15,13 @@ import { runPageAction } from './pageActions';
+ import { showDocPath } from './pathBar';
+ import type { Reader } from './reading/reader';
+ import { revealReadingPosition, visibleBlockIndex } from './reading/anchors';
+-import { toast } from './toast';
+-import { diskChangeBanner } from './merge/banner';
+-import { conflictCard } from './merge/card';
++import { connectImageSync, finishImage } from './syncImages';
++import { mountDiskSync } from './syncDisk';
+ import { preserveMergeSelection } from './merge/selection';
+ import { navigateChanges } from './changes/types';
+-import { mountExternalFlash } from './external/flash';
+ import { matchesShortcut } from './shortcuts';
+ import { revealExactLine } from './revealLine';
++export { handleDrop, handlePaste, sendImage } from './syncImages';
+ export { setChangesNavigator } from './changes/types';
+ 
+ let editor: Editor;
+@@ -38,7 +36,9 @@ let baseVersion = 0; // version of the last host `update` this view applied
+ let timer: ReturnType<typeof setTimeout> | undefined;
+ let applying = false;
+ export const isApplyingMarkdown = () => applying;
+-let imgReq = 0;
++let diskSync: ReturnType<typeof mountDiskSync> | undefined;
++let composing = false;
++const isComposing = () => composing || editor?.view.composing;
+ let revision = 0;
+ let acknowledged = 0;
+ let pendingCheckpoint = loadCheckpoint();
+@@ -69,16 +69,6 @@ function queueCheckpoint() {
+     else recordCheckpoint();
+   });
+ }
+-interface ImageBatch {
+-  from: number;
+-  to: number;
+-  original: Slice;
+-  valid: boolean;
+-  remaining: number;
+-  paths: (string | undefined)[];
+-}
+-const batches = new Set<ImageBatch>();
+-const uploads = new Map<number, { batch: ImageBatch; index: number }>();
+ let blockLines: number[] | undefined; // cached start line of every top-level block
+ 
+ /** Full document text as the host should see it: only changed top-level blocks are re-serialized. */
+@@ -99,7 +89,7 @@ export function sourceProjection() {
+ function flush() {
+   clearTimeout(timer);
+   timer = undefined;
+-  if (lastSent === undefined) return;
++  if (lastSent === undefined || isComposing()) return;
+   const md = currentMarkdown();
+   if (md === lastSent) return;
+   lastSent = md;
+@@ -157,72 +147,14 @@ export function onEditorUpdate({ editor: updated, transaction }: EditorEvents['u
+ export function setFrontmatter(text: string) {
+   if (eol === '\r\n' && !text.includes('\r')) text = withEol(text, eol); // a new block written as LF in a CRLF doc
+   if (text === frontmatter) return;
++  diskSync?.revoke();
++  diskSync?.flash.update({ doc: editor.state.doc, frontmatter }, { doc: editor.state.doc, frontmatter: text }, false);
+   frontmatter = text;
+   blockLines = undefined;
+   clearTimeout(timer);
+   flush();
+ }
+ 
+-function finishImage(requestId: number, path?: string) {
+-  const upload = uploads.get(requestId);
+-  if (!upload) return;
+-  uploads.delete(requestId);
+-  const { batch, index } = upload;
+-  batch.paths[index] = path;
+-  if (--batch.remaining) return;
+-  batches.delete(batch);
+-  const paths = batch.paths.filter((value): value is string => !!value);
+-  if (paths.length < batch.paths.length) toast('Some images could not be saved.');
+-  if (!paths.length) return;
+-  if (!editor.isEditable || !batch.valid || !batch.original.eq(editor.state.doc.slice(batch.from, batch.to)) ||
+-      !editor.commands.insertContentAt({ from: batch.from, to: batch.to }, paths.map((src) => ({
+-        type: 'image', attrs: { src },
+-      })), { updateSelection: false })) {
+-    toast(`Images saved. Insert from the image picker: ${paths.join(', ')}`, 6000);
+-  }
+-}
+-
+-function sendImages(files: File[], from: number, to = from) {
+-  if (!files.length) return;
+-  const batch: ImageBatch = {
+-    from, to, original: editor.state.doc.slice(from, to), valid: true, remaining: files.length,
+-    paths: Array(files.length).fill(undefined),
+-  };
+-  batches.add(batch);
+-  files.forEach((file, index) => {
+-    const requestId = ++imgReq;
+-    uploads.set(requestId, { batch, index });
+-    const reader = new FileReader();
+-    reader.onerror = reader.onabort = () => finishImage(requestId);
+-    reader.onload = () => {
+-      const url = String(reader.result);
+-      post({ type: 'saveImage', requestId, name: file.name || 'image', mime: file.type || 'image/png', data: url.slice(url.indexOf(',') + 1) });
+-    };
+-    reader.readAsDataURL(file);
+-  });
+-}
+-
+-export function sendImage(file: File) {
+-  const { from, to } = editor.state.selection;
+-  sendImages([file], from, to);
+-}
+-
+-const imageFiles = (dt: DataTransfer | null) => Array.from(dt?.files ?? []).filter((f) => f.type.startsWith('image/'));
+-
+-export const handlePaste = (_v: EditorView, e: ClipboardEvent) => {
+-  const files = imageFiles(e.clipboardData);
+-  const { from, to } = editor.state.selection;
+-  sendImages(files, from, to);
+-  return files.length > 0;
+-};
+-
+-export const handleDrop = (view: EditorView, e: DragEvent) => {
+-  const files = imageFiles(e.dataTransfer);
+-  const anchor = view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
+-  sendImages(files, anchor ?? view.state.selection.from);
+-  return files.length > 0;
+-};
+-
+ // Word-view scrolling follows the top visible block. Explicit view switches can reveal the same block in either direction.
+ let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+ let lastSourceReveal: number | undefined;
+@@ -319,17 +251,17 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
+   window.addEventListener('md-copy', (e) => post({ type: 'copyText', text: String((e as CustomEvent).detail ?? '') }));
+   editor = ed;
+   showProps = props;
+-  const flashExternal = mountExternalFlash(ed);
+-  editor.on('transaction', ({ transaction }) => {
+-    if (!transaction.docChanged) return;
+-    for (const batch of batches) {
+-      if (!batch.valid) continue;
+-      const from = transaction.mapping.mapResult(batch.from, 1);
+-      const to = transaction.mapping.mapResult(batch.to, batch.from === batch.to ? 1 : -1);
+-      batch.valid = !from.deleted && !to.deleted && from.pos <= to.pos;
+-      batch.from = from.pos;
+-      batch.to = to.pos;
+-    }
++  connectImageSync(ed);
++  const startComposition = () => { composing = true; };
++  const endComposition = () => {
++    composing = false;
++    if (timer === undefined && lastSent !== undefined) timer = setTimeout(flush, DEBOUNCE_MS);
++  };
++  document.addEventListener('compositionstart', startComposition, true);
++  document.addEventListener('compositionend', endComposition, true);
++  editor.on('destroy', () => {
++    document.removeEventListener('compositionstart', startComposition, true);
++    document.removeEventListener('compositionend', endComposition, true);
+   });
+ 
+   // The host opens links so the webview cannot navigate or launch an app on its own.
+@@ -378,59 +310,52 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
+ 
+   window.addEventListener('scroll', () => { scrollTimer ??= setTimeout(reportScroll, 120); }, { passive: true });
+ 
+-  let mergeVersion = 0;
+-  const showDiskChange = diskChangeBanner(page, (action, notice) => {
+-    if (action === 'merge' || action === 'compare') {
+-      commitProperties();
+-      flush();
+-    }
+-    post({ type: 'respondToDiskChange', action, notice, baseVersion });
+-  });
+-  const showConflicts = conflictCard(line => {
++  const disk = diskSync = mountDiskSync(ed, line => {
++    if (line < (frontmatter.match(/\n/g)?.length ?? 0)) return -1;
+     const starts = sourceLines();
+-    const next = starts.findIndex(start => start > line);
+-    return editor.view.dom.children[Math.max(0, (next < 0 ? starts.length : next) - 1)] as HTMLElement ?? page;
+-  }, (id, choice) => {
+-    commitProperties();
+-    flush();
+-    post({ type: 'resolveMerge', version: mergeVersion, id, choice });
+-  });
++    let low = 0, high = starts.length;
++    while (low < high) {
++      const mid = (low + high) >>> 1;
++      if (starts[mid] <= line) low = mid + 1;
++      else high = mid;
++    }
++    return Math.max(0, low - 1);
++  }, () => { commitProperties(); flush(); }, () => baseVersion,
++  () => timer !== undefined || acknowledged < revision || recovery !== undefined, isComposing);
++
++  function receiveUpdate(m: Extract<HostMessage, { type: 'update' }>) {
++    if (m.version < baseVersion) return;
++    const external = m.external === true && m.version > baseVersion && lastSent !== undefined && lastSent !== m.markdown;
++    const before = { doc: editor.state.doc, frontmatter };
++    baseVersion = m.version;
++    const pending = timer !== undefined || acknowledged < revision;
++    if (lastSent === undefined && pendingCheckpoint !== undefined) {
++      if (pendingCheckpoint === m.markdown) recordCheckpoint();
++      else recover(pendingCheckpoint);
++    }
++    if (pending && lastSent !== undefined) {
++      const draft = currentMarkdown();
++      if (draft !== m.markdown) recover(draft);
++      else recordCheckpoint();
++    }
++    clearTimeout(timer);
++    timer = undefined;
++    acknowledged = revision;
++    if (!pending && m.markdown === lastSent) return;
++    const opening = lastSent === undefined;
++    lastSent = m.markdown;
++    const apply = () => applyMarkdown(m.markdown);
++    const update = m.diskMerge || external ? () => preserveMergeSelection(editor, apply) : apply;
++    if (reader) reader.preservePosition(update);
++    else update();
++    if (reader && opening) reserveReadingOffset(editor.view, m.readingPosition);
++    reader?.load(m.readingPosition);
++    disk.flash.update(before, { doc: editor.state.doc, frontmatter }, external);
++  }
++
+   onHostMessage((m) => {
+-    if (m.type === 'diskChange') showDiskChange(m);
+-    else if (m.type === 'diskMerge') {
+-      if (m.version < baseVersion) return;
+-      mergeVersion = m.version;
+-      showConflicts(m.cards);
+-      if (m.merged) toast('Merged changes from disk');
+-    } else if (m.type === 'update') {
+-      // The host only posts changes this view did not cause (or a resync after rejecting a stale edit).
+-      if (m.version < baseVersion) return;
+-      const before = m.external === true && m.version > baseVersion && lastSent !== undefined && lastSent !== m.markdown
+-        ? { doc: editor.state.doc, frontmatter } : undefined;
+-      baseVersion = m.version;
+-      const pending = timer !== undefined || acknowledged < revision;
+-      if (lastSent === undefined && pendingCheckpoint !== undefined) {
+-        if (pendingCheckpoint === m.markdown) recordCheckpoint();
+-        else recover(pendingCheckpoint);
+-      }
+-      if (pending && lastSent !== undefined) {
+-        const draft = currentMarkdown();
+-        if (draft !== m.markdown) recover(draft);
+-        else recordCheckpoint();
+-      }
+-      clearTimeout(timer);
+-      timer = undefined;
+-      acknowledged = revision;
+-      if (!pending && m.markdown === lastSent) return;
+-      const opening = lastSent === undefined;
+-      lastSent = m.markdown;
+-      const apply = () => applyMarkdown(m.markdown);
+-      const update = m.diskMerge ? () => preserveMergeSelection(editor, apply) : apply;
+-      if (reader) reader.preservePosition(update);
+-      else update();
+-      if (reader && opening) reserveReadingOffset(editor.view, m.readingPosition);
+-      reader?.load(m.readingPosition);
+-      if (before && source) flashExternal(before, { source, frontmatter });
++    if (m.type === 'update') {
++      if (!disk.defer(m, () => receiveUpdate(m))) receiveUpdate(m);
+     } else if (m.type === 'revealSourceLine') {
+       reader?.cancelRestore();
+       if (!m.exact || !revealExactLine(editor, currentMarkdown(), sourceProjection(), m.line)) revealSourceLine(m.line);
+@@ -444,7 +369,11 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
+       recovery = undefined;
+     } else if (m.type === 'resources') {
+       setImageBase(m.baseUri);
+-      if (lastSent !== undefined) applyMarkdown(currentMarkdown()); // re-render images with the new base
++      if (lastSent !== undefined) {
++        const before = { doc: editor.state.doc, frontmatter };
++        applyMarkdown(currentMarkdown()); // re-render images with the new base
++        disk.flash.update(before, { doc: editor.state.doc, frontmatter }, false);
++      }
+     } else if (m.type === 'imageSaved') {
+       finishImage(m.requestId, m.path);
+     } else if (m.type === 'settings') {
+@@ -459,7 +388,7 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
+       if (m.action === 'toggleReadingMode') reader?.toggleMode();
+       else if (m.action === 'backToReadingPosition') reader?.backToPosition();
+       else runPageAction(editor, m.action);
+-    }
++    } else disk.receive(m);
+   });
+ 
+   post({ type: 'ready' });
+diff --git a/netmedia-md/src/webview/syncDisk.ts b/netmedia-md/src/webview/syncDisk.ts
+new file mode 100644
+index 0000000..a544194
+--- /dev/null
++++ b/netmedia-md/src/webview/syncDisk.ts
+@@ -0,0 +1,93 @@
++// Connect disk-change UI and the host's edit check to a single Word view.
++import type { Editor } from '@tiptap/core';
++import type { HostMessage } from '../protocol';
++import { post } from './bridge';
++import { mountDiskChip } from './external/chip';
++import { mountExternalFlash } from './external/flash';
++import { conflictCard } from './merge/card';
++
++type Update = Extract<HostMessage, { type: 'update' }>;
++export function mountDiskSync(
++  editor: Editor, blockIndex: (line: number) => number, flush: () => void,
++  baseVersion: () => number, pending: () => boolean, composing: () => boolean,
++) {
++  let mergeVersion = 0, latestNotice = 0, noticePending = false, permission: number | undefined, review: number | undefined;
++  let deferred: { version: number; apply: () => void } | undefined;
++  let compositionTimer: ReturnType<typeof setTimeout> | undefined;
++  const revoke = () => {
++    if (permission === undefined) return;
++    post({ type: 'diskEditState', request: permission, idle: false, busy: true });
++    permission = undefined;
++  };
++  const chip = mountDiskChip((action, notice) => {
++    if (action === 'show') return flash.show();
++    if (action === 'merge' && composing()) return;
++    if (action === 'merge') review = notice;
++    if (!composing() && (action === 'merge' || action === 'compare' || action === 'undo')) flush();
++    post({ type: 'respondToDiskChange', action, notice, baseVersion: baseVersion() });
++  }, () => editor.view.dom.focus({ preventScroll: true }));
++  const flash = mountExternalFlash(editor, chip.progress);
++  const showConflicts = conflictCard(line =>
++    editor.view.dom.children[Math.max(0, blockIndex(line))] as HTMLElement ?? editor.view.dom, (id, choice) => {
++    if (composing()) return;
++    flush();
++    post({ type: 'resolveMerge', version: mergeVersion, id, choice });
++  });
++  const propertyInput = () => document.activeElement?.matches('.md-props input, .md-props textarea');
++  const focus = () => { if (propertyInput()) revoke(); };
++  document.addEventListener('focusin', focus);
++  document.addEventListener('beforeinput', revoke, true);
++  document.addEventListener('compositionstart', revoke, true);
++  const endComposition = () => {
++    clearTimeout(compositionTimer);
++    compositionTimer = setTimeout(() => {
++      const queued = deferred;
++      deferred = undefined;
++      if (queued && composing()) deferred = queued;
++      else queued?.apply();
++    }, 25); // Let ProseMirror finish reading the final composition DOM mutations.
++  };
++  document.addEventListener('compositionend', endComposition, true);
++  editor.on('update', revoke);
++  editor.on('destroy', () => {
++    revoke();
++    clearTimeout(compositionTimer);
++    chip.destroy();
++    showConflicts([]);
++    document.removeEventListener('focusin', focus);
++    document.removeEventListener('beforeinput', revoke, true);
++    document.removeEventListener('compositionstart', revoke, true);
++    document.removeEventListener('compositionend', endComposition, true);
++  });
++
++  return {
++    flash,
++    revoke,
++    defer(message: Update, apply: () => void) {
++      if (!deferred && !((message.diskMerge || message.external) && composing())) return false;
++      if (!deferred || message.version >= deferred.version) deferred = { version: message.version, apply };
++      revoke();
++      return true;
++    },
++    receive(message: HostMessage) {
++      if (message.type === 'diskChange') {
++        if (message.notice < latestNotice) return;
++        latestNotice = message.notice;
++        noticePending = message.count > 0;
++        if (review !== undefined && message.notice > review) review = undefined;
++        chip.notice(message);
++        flash.conflicts(pending() ? [] : message.conflictLines?.map(blockIndex) ?? []);
++      } else if (message.type === 'diskMerge' && message.version >= baseVersion()) {
++        mergeVersion = message.version;
++        const navigate = review !== undefined && !noticePending;
++        showConflicts(message.cards, navigate);
++        if (navigate) review = undefined;
++      } else if (message.type === 'checkDiskEdit') {
++        const busy = pending() || composing() || !!propertyInput() || !!deferred;
++        const idle = message.version === baseVersion() && !busy;
++        permission = idle ? message.request : undefined;
++        post({ type: 'diskEditState', request: message.request, idle, ...(busy ? { busy: true } : {}) });
++      }
++    },
++  };
++}
+diff --git a/netmedia-md/src/webview/syncImages.ts b/netmedia-md/src/webview/syncImages.ts
+new file mode 100644
+index 0000000..4a002e5
+--- /dev/null
++++ b/netmedia-md/src/webview/syncImages.ts
+@@ -0,0 +1,97 @@
++// Track image uploads and map their insertion points through editor transactions.
++import type { Editor } from '@tiptap/core';
++import type { Slice } from '@tiptap/pm/model';
++import type { EditorView } from '@tiptap/pm/view';
++import { post } from './bridge';
++import { toast } from './toast';
++
++let editor: Editor;
++let imgReq = 0;
++interface ImageBatch {
++  from: number;
++  to: number;
++  original: Slice;
++  valid: boolean;
++  remaining: number;
++  paths: (string | undefined)[];
++}
++const batches = new Set<ImageBatch>();
++const uploads = new Map<number, { batch: ImageBatch; index: number }>();
++
++export function connectImageSync(ed: Editor) {
++  editor = ed;
++  editor.on('transaction', ({ transaction }) => {
++    if (!transaction.docChanged) return;
++    for (const batch of batches) {
++      if (!batch.valid) continue;
++      const from = transaction.mapping.mapResult(batch.from, 1);
++      const to = transaction.mapping.mapResult(batch.to, batch.from === batch.to ? 1 : -1);
++      batch.valid = !from.deleted && !to.deleted && from.pos <= to.pos;
++      batch.from = from.pos;
++      batch.to = to.pos;
++    }
++  });
++  editor.on('destroy', () => { batches.clear(); uploads.clear(); });
++
++}
++
++export function finishImage(requestId: number, path?: string) {
++  const upload = uploads.get(requestId);
++  if (!upload) return;
++  uploads.delete(requestId);
++  const { batch, index } = upload;
++  batch.paths[index] = path;
++  if (--batch.remaining) return;
++  batches.delete(batch);
++  const paths = batch.paths.filter((value): value is string => !!value);
++  if (paths.length < batch.paths.length) toast('Some images could not be saved.');
++  if (!paths.length) return;
++  if (!editor.isEditable || !batch.valid || !batch.original.eq(editor.state.doc.slice(batch.from, batch.to)) ||
++      !editor.commands.insertContentAt({ from: batch.from, to: batch.to }, paths.map((src) => ({
++        type: 'image', attrs: { src },
++      })), { updateSelection: false })) {
++    toast(`Images saved. Insert from the image picker: ${paths.join(', ')}`, 6000);
++  }
++}
++
++function sendImages(files: File[], from: number, to = from) {
++  if (!files.length) return;
++  const batch: ImageBatch = {
++    from, to, original: editor.state.doc.slice(from, to), valid: true, remaining: files.length,
++    paths: Array(files.length).fill(undefined),
++  };
++  batches.add(batch);
++  files.forEach((file, index) => {
++    const requestId = ++imgReq;
++    uploads.set(requestId, { batch, index });
++    const reader = new FileReader();
++    reader.onerror = reader.onabort = () => finishImage(requestId);
++    reader.onload = () => {
++      const url = String(reader.result);
++      post({ type: 'saveImage', requestId, name: file.name || 'image', mime: file.type || 'image/png', data: url.slice(url.indexOf(',') + 1) });
++    };
++    reader.readAsDataURL(file);
++  });
++}
++
++export function sendImage(file: File) {
++  const { from, to } = editor.state.selection;
++  sendImages([file], from, to);
++}
++
++const imageFiles = (dt: DataTransfer | null) => Array.from(dt?.files ?? []).filter((f) => f.type.startsWith('image/'));
++
++export const handlePaste = (_v: EditorView, e: ClipboardEvent) => {
++  const files = imageFiles(e.clipboardData);
++  const { from, to } = editor.state.selection;
++  sendImages(files, from, to);
++  return files.length > 0;
++};
++
++export const handleDrop = (view: EditorView, e: DragEvent) => {
++  const files = imageFiles(e.dataTransfer);
++  const anchor = view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
++  sendImages(files, anchor ?? view.state.selection.from);
++  return files.length > 0;
++};
++
+diff --git a/netmedia-md/test/integration/diskMerge.test.cts b/netmedia-md/test/integration/diskMerge.test.cts
+index 377a531..33d4017 100644
+--- a/netmedia-md/test/integration/diskMerge.test.cts
++++ b/netmedia-md/test/integration/diskMerge.test.cts
+@@ -1,4 +1,4 @@
+-// Dirty working copies, disk notices, and opt-in actions in the real VS Code workbench.
++// Dirty working copies, automatic merges and conflict review in the real VS Code workbench.
+ import assert from 'node:assert/strict';
+ import fs from 'node:fs/promises';
+ import os from 'node:os';
+@@ -46,7 +46,7 @@ describe('Disk merge', () => {
+ 
+   async function respond(doc: vscode.TextDocument, action: RespondToDiskChange['action'], notice?: number) {
+     const banner = api._test.lastPosted(doc.uri, 'diskChange');
+-    assert.ok(banner?.count);
++    assert.ok(banner && (banner.count || banner.undo));
+     await api._test.simulateWebviewMessage(doc.uri, {
+       type: 'respondToDiskChange', action, notice: notice ?? banner.notice, baseVersion: doc.version,
+     });
+@@ -88,7 +88,7 @@ describe('Disk merge', () => {
+     }
+   });
+ 
+-  it('coalesces revisions in a background editor and changes the buffer only on Merge', async () => {
++  it('coalesces overlapping background revisions and rejects stale Review actions', async () => {
+     const doc = await open('disjoint.md');
+     const saved = base.replace('Page', 'Saved heading');
+     await edit(doc, saved);
+@@ -102,9 +102,9 @@ describe('Disk merge', () => {
+       if (e.document === doc && e.contentChanges.length) observed.push(doc.getText());
+     });
+     try {
+-      await writeDisk(doc, saved.replace('Original text', 'First external edit'));
++      await writeDisk(doc, saved.replace('Saved heading', 'First external heading'));
+       const first = api._test.lastPosted(doc.uri, 'diskChange')!;
+-      const external = saved.replace('Original text', 'Second external edit');
++      const external = saved.replace('Saved heading', 'Second external heading').replace('Original text', 'Second external edit');
+       const replacement = path.join(dir, 'atomic.tmp');
+       await fs.writeFile(replacement, external);
+       await fs.rename(replacement, doc.uri.fsPath);
+@@ -115,12 +115,18 @@ describe('Disk merge', () => {
+       assert.equal(doc.getText(), mine);
+       assert.deepEqual(observed, []);
+       await respond(doc, 'merge');
+-      const merged = external.replace('Saved heading', 'My heading');
+-      assert.deepEqual(observed, [merged]);
+-      assert.equal(doc.getText(), merged);
++      assert.deepEqual(observed, [external]);
++      assert.equal(doc.getText(), external);
+       assert.equal(doc.isDirty, true);
+       assert.equal(api._test.lastPosted(doc.uri, 'diskChange')?.count, 0);
+-      assert.equal(api._test.lastPosted(doc.uri, 'update')?.markdown, merged);
++      assert.equal(api._test.lastPosted(doc.uri, 'update')?.markdown, external);
++      const review = api._test.lastPosted(doc.uri, 'diskMerge')!;
++      assert.equal(review.cards.length, 1);
++      const [card] = review.cards;
++      await api._test.simulateWebviewMessage(doc.uri, { type: 'resolveMerge', version: review.version, id: card.id, choice: 'mine' });
++      const merged = external.replace('Second external heading', 'My heading');
++      assert.deepEqual(observed, [external, merged]);
++      assert.equal(doc.getText(), merged);
+       assert.equal(api._test.lastPosted(doc.uri, 'diskMerge')?.cards.length, 0);
+       assert.equal(await fs.readFile(doc.uri.fsPath, 'utf8'), external);
+       assert.equal(foreground.getText(), 'Other unsaved draft');
+@@ -133,6 +139,7 @@ describe('Disk merge', () => {
+     await edit(doc, mine);
+     await writeDisk(doc, disk);
+     assert.equal(doc.getText(), mine);
++    assert.equal(api._test.lastPosted(doc.uri, 'diskChange')?.conflicts, 1);
+     assert.equal(api._test.lastPosted(doc.uri, 'diskMerge'), undefined);
+     await respond(doc, 'merge');
+     assert.equal(doc.getText(), disk);
+@@ -157,7 +164,7 @@ describe('Disk merge', () => {
+ 
+   it('opens a native diff of the disk snapshot and the live unsaved buffer', async () => {
+     const doc = await open('Space & notes.md');
+-    const mine = base.replace('Page', 'My heading'), disk = base.replace('Original text', 'External paragraph');
++    const mine = base.replace('Page', 'My heading'), disk = base.replace('Page', 'External heading');
+     await edit(doc, mine);
+     await writeDisk(doc, disk);
+     await respond(doc, 'compare');
+@@ -176,7 +183,7 @@ describe('Disk merge', () => {
+ 
+   it('dismisses with Keep mine and close, then shows a new notice for a later disk edit', async () => {
+     const doc = await open('dismiss.md');
+-    const mine = base.replace('Page', 'Mine'), disk = base + '\nExternal paragraph\n';
++    const mine = base.replace('Page', 'Mine'), disk = base.replace('Page', 'External heading') + '\nExternal paragraph\n';
+     await edit(doc, mine);
+     await writeDisk(doc, disk);
+     await respond(doc, 'keepMine');
+@@ -198,8 +205,8 @@ describe('Disk merge', () => {
+     const mine = original.replace('Title', '私の見出し'), disk = original.replace('Résumé', 'External note');
+     const merged = disk.replace('Title', '私の見出し');
+     await edit(doc, mine);
+-    await writeDisk(doc, bytes(disk));
+-    await respond(doc, 'merge');
++    await fs.writeFile(doc.uri.fsPath, bytes(disk));
++    await until(() => api._test.lastPosted(doc.uri, 'diskChange')?.undo === true, 'encoded disk edit merged automatically');
+     assert.equal(doc.getText(), merged);
+     await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside });
+     await until(() => vscode.window.activeTextEditor?.document === doc, 'native editor has focus');
+@@ -207,10 +214,50 @@ describe('Disk merge', () => {
+     await until(() => doc.getText() === mine, 'undo restored the unsaved draft');
+     await vscode.commands.executeCommand('redo');
+     await until(() => doc.getText() === merged, 'redo restored the merge');
++    assert.equal(await doc.save(), false, 'native save detects the newer disk contents');
++    assert.equal(doc.isDirty, true);
++    assert.deepEqual(await fs.readFile(doc.uri.fsPath), bytes(disk));
+     await overwriteFixtures([doc]);
+     assert.deepEqual(await fs.readFile(doc.uri.fsPath), bytes(merged));
+   });
+ 
++  it('automatically merges disjoint disk writes once across two views and undoes the last merge', async () => {
++    const doc = await open('auto.md');
++    await vscode.commands.executeCommand('workbench.action.splitEditor');
++    await until(() => vscode.window.tabGroups.all.filter(group => group.activeTab?.input instanceof vscode.TabInputCustom &&
++      group.activeTab.input.uri.toString() === doc.uri.toString()).length === 2, 'two visual views are open');
++    const mine = base.replace('Page', 'My heading');
++    await edit(doc, mine);
++    const observed: string[] = [];
++    const sub = vscode.workspace.onDidChangeTextDocument(event => {
++      if (event.document === doc && event.contentChanges.length) observed.push(doc.getText());
++    });
++    try {
++      const firstDisk = base + '\nFirst disk addition\n';
++      const firstMerge = firstDisk.replace('Page', 'My heading');
++      await fs.writeFile(doc.uri.fsPath, firstDisk);
++      await until(() => api._test.lastPosted(doc.uri, 'update')?.markdown === firstMerge, 'second view received first merge');
++      await until(() => api._test.lastPosted(doc.uri, 'diskChange')?.undo === true, 'automatic merge has undo');
++      assert.equal(doc.getText(), firstMerge);
++      assert.deepEqual(observed, [firstMerge]);
++
++      const firstNotice = api._test.lastPosted(doc.uri, 'diskChange')!.notice;
++      const secondDisk = base.replace('Original text', 'Updated disk paragraph');
++      const secondMerge = secondDisk.replace('Page', 'My heading');
++      await fs.writeFile(doc.uri.fsPath, secondDisk);
++      await until(() => api._test.lastPosted(doc.uri, 'update')?.markdown === secondMerge, 'new disk base removed the old disk addition');
++      assert.equal(api._test.lastPosted(doc.uri, 'update')?.external, true);
++      assert.equal(doc.isDirty, true);
++      assert.deepEqual(observed, [firstMerge, secondMerge]);
++      await until(() => (api._test.lastPosted(doc.uri, 'diskChange')?.notice ?? 0) > firstNotice, 'second merge has its own undo');
++      await respond(doc, 'undo');
++      assert.equal(doc.getText(), firstMerge);
++      await writeDisk(doc, secondDisk);
++      assert.deepEqual(observed, [firstMerge, secondMerge, firstMerge]);
++      assert.equal(await fs.readFile(doc.uri.fsPath, 'utf8'), secondDisk);
++    } finally { sub.dispose(); }
++  });
++
+   it('leaves clean documents to the native reload and posts the external update for the flash', async () => {
+     const doc = await open('clean.md');
+     const external = base + '\nExternal paragraph\n';

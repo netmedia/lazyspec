@@ -7,8 +7,8 @@ import { toast } from '../toast';
 import { diffBlocks, type Spot } from './diff';
 import { pulseOverview } from './overview';
 
-const FADE_MS = 1500;
-const STATIC_MS = 2000;
+const FADE_MS = 2500; // 1 s full, then a 1.5 s fade (external.css)
+const STATIC_MS = 2500;
 const TOAST_WINDOW_MS = 3000;
 const TOAST_MS = 4000;
 
@@ -55,17 +55,32 @@ export function mountExternalFlash(editor: Editor) {
     const layer = document.createElement('div');
     layer.className = 'md-external-layer md-external-fade';
     layer.setAttribute('aria-hidden', 'true');
+    const marks: HTMLElement[] = [];
     const bands = points.map(({ spot, top, height, left, width }) => {
       const mark = document.createElement('div');
       mark.className = spot.kind === 'deleted' ? 'md-external-deleted' : 'md-external-block';
       const band = { top: top + scrollY, height };
       Object.assign(mark.style, { top: `${band.top}px`, height: `${height}px`, left: `${left + scrollX}px`, width: `${width}px` });
       layer.append(mark);
+      marks.push(mark);
       return band;
     });
     document.body.append(layer);
     const disposeOverview = pulseOverview(editor.view.dom, bands);
-    cleanup = () => { layer.remove(); disposeOverview(); };
+    // The change ruler or a scrollbar can appear during the flash and move the page without resizing it.
+    let frame = 0;
+    const origin = points.map(({ target }) => target.getBoundingClientRect().top + scrollY);
+    const follow = () => {
+      const rects = points.map(({ target }) => target.isConnected ? target.getBoundingClientRect() : undefined);
+      rects.forEach((rect, i) => {
+        if (rect) Object.assign(marks[i].style, {
+          top: `${bands[i].top + rect.top + window.scrollY - origin[i]}px`, left: `${rect.left + window.scrollX}px`, width: `${rect.width}px`,
+        });
+      });
+      frame = requestAnimationFrame(follow);
+    };
+    frame = requestAnimationFrame(follow);
+    cleanup = () => { cancelAnimationFrame(frame); layer.remove(); disposeOverview(); };
     timer = setTimeout(clearMarks, reduced ? STATIC_MS : FADE_MS);
   }
 

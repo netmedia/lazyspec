@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest
 import type { WebviewMessage } from '../../protocol';
 import { mountBookmarks } from '../bookmarks/bookmarks';
 import { extensions } from '../markdown/schema';
+import { filterItems } from '../menus/popup';
+import { commands } from '../menus/slash';
 
 const post = vi.hoisted(() => {
   const postMessage = vi.fn<(message: WebviewMessage) => void>();
@@ -91,6 +93,13 @@ it.each(['MacIntel', 'Win32'])('handles annotation shortcuts only with editor fo
     expect(key(dom, '.', mod).defaultPrevented).toBe(true);
     const menu = document.querySelector<HTMLElement>('.md-annotation-menu [role=menu]')!;
     expect(document.activeElement).toBe(menu);
+    const bulb = host.querySelector('.md-annotation-bulb')!;
+    expect(bulb.getAttribute('aria-keyshortcuts')).toBe(mac ? 'Meta+.' : 'Control+.');
+    const [comment, bookmark] = menu.querySelectorAll<HTMLElement>('[role=menuitem]');
+    expect(comment.title).toBe(mac ? 'Comment (⌥⌘M)' : 'Comment (Ctrl+Alt+M)');
+    expect(bookmark.title).toBe(mac ? 'Bookmark (⌥⌘K)' : 'Bookmark (Ctrl+Alt+K)');
+    expect(comment.querySelector('.md-hint')?.textContent).toBe('1');
+    expect(bookmark.querySelector('.md-hint')?.textContent).toBe('2');
     key(menu, 'ArrowDown');
     expect(menu.getAttribute('aria-activedescendant')).toMatch(/-1$/);
     key(menu, 'Escape');
@@ -100,6 +109,59 @@ it.each(['MacIntel', 'Win32'])('handles annotation shortcuts only with editor fo
   } finally {
     window.removeEventListener('keydown', reachedWorkbench);
   }
+});
+
+it.each(['MacIntel', 'Win32'])('opens a comment directly on the selected text on %s', platform => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  const mac = platform === 'MacIntel';
+  const dom = editor.view.dom;
+  const mod = { code: 'KeyM', altKey: true, metaKey: mac, ctrlKey: !mac };
+  selectPassage();
+  const input = dom.appendChild(document.createElement('input'));
+  expect(key(input, 'm', mod).defaultPrevented).toBe(false);
+  input.remove();
+  key(dom, 'm', { ...mod, repeat: true });
+  vi.advanceTimersByTime(60);
+  expect(host.querySelector('[aria-label="Add annotation"]')).toBeNull();
+
+  const reachedWorkbench = vi.fn();
+  window.addEventListener('keydown', reachedWorkbench, { once: true });
+  try {
+    expect(key(dom, 'm', mod).defaultPrevented).toBe(true);
+    expect(reachedWorkbench).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('keydown', reachedWorkbench);
+  }
+  vi.advanceTimersByTime(60);
+  const form = host.querySelector('[aria-label="Add annotation"]')!;
+  expect(form.querySelector('input[value=comment]:checked')).toBeTruthy();
+  form.querySelector<HTMLTextAreaElement>('textarea')!.value = 'Check this.';
+  form.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+  expect(post).toHaveBeenCalledWith({
+    type: 'annotationPut', revision: 0,
+    anchor: expect.objectContaining({ type: 'comment', quote: expect.objectContaining({ exact: 'this' }) }),
+  });
+});
+
+it.each(['MacIntel', 'Win32'])('offers /comment next to /bookmark in edit mode on %s', platform => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  const mac = platform === 'MacIntel';
+  host.id = 'editor';
+  const slashHost = { saveImage: vi.fn(), listPages: async () => [], listImages: async () => [], listLinkTargets: async () => [] };
+  const file = document.createElement('input');
+  host.dataset.mode = 'drive';
+  expect(commands(slashHost, file).map(command => command.title)).not.toContain('Comment');
+  host.dataset.mode = 'edit';
+  const items = commands(slashHost, file);
+  const [bookmark, comment] = items.filter(item => item.section === 'Navigation');
+  expect([bookmark, comment]).toMatchObject([
+    { title: 'Bookmark', hint: mac ? '⌥⌘K' : 'Ctrl+Alt+K' },
+    { title: 'Comment', hint: mac ? '⌥⌘M' : 'Ctrl+Alt+M' },
+  ]);
+  expect(filterItems(items, 'comment')).toContain(comment);
+  comment.run(editor, 1);
+  vi.advanceTimersByTime(60);
+  expect(host.querySelector('[aria-label="Add annotation"] input[value=comment]:checked')).toBeTruthy();
 });
 
 it('bookmarks the selected text and opens the typed annotation editor with the menu number key', () => {

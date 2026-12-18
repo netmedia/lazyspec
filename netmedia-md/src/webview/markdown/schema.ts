@@ -5,6 +5,7 @@ import { Selection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
 import { Code } from '@tiptap/extension-code';
+import { Strike } from '@tiptap/extension-strike';
 import { Markdown } from '@tiptap/markdown';
 import { Table, TableKit } from '@tiptap/extension-table';
 import { TaskItem } from '@tiptap/extension-list';
@@ -17,8 +18,10 @@ import { LinkAll } from './nodes/links';
 import { knownExternalSchemes, linkDestination } from '../../shared/linkDestination';
 import { ManagedToc } from './nodes/managedToc';
 import { MarkdownTaskList, OrderedListSplit } from './nodes/lists';
+import { DocAdded, DocDeleted } from './nodes/edits';
 import { RawBlock, RawHtml, RawInline } from './nodes/raw';
 import { CommentDirective } from './nodes/directive';
+import { keymapShortcut } from '../shortcuts';
 import { colCount, findTable, insertRow, isPlainTable, rowCount, tableTransaction } from '../tables/ops';
 
 /** Hints on the empty block holding the caret (display only). List / to-do / callout / cell
@@ -46,10 +49,20 @@ function moveInTable(editor: Editor, direction: 1 | -1) {
 
 export function extensions(opts: { placeholder?: boolean } = {}): AnyExtension[] {
   return [
-    StarterKit.configure({ codeBlock: false, code: false, orderedList: false, dropcursor: { width: 2, color: false, class: 'md-dropcursor' }, heading: { levels: [1, 2, 3, 4, 5, 6] }, link: false }),
+    StarterKit.configure({ codeBlock: false, code: false, strike: false, orderedList: false, dropcursor: { width: 2, color: false, class: 'md-dropcursor' }, heading: { levels: [1, 2, 3, 4, 5, 6] }, link: false }),
     OrderedListSplit,
     // markdown allows `code` inside **bold**/*italic*/~~strike~~; Tiptap's default code mark excludes all other marks
-    Code.extend({ excludes: '' }),
+    Code.extend({
+      excludes: '',
+      addKeyboardShortcuts() {
+        return { [keymapShortcut('Mod+E')]: () => (!this.editor.state.selection.empty || this.editor.isActive('code')) && this.editor.commands.toggleCode() };
+      },
+    }),
+    Strike.extend({
+      addKeyboardShortcuts() {
+        return { [keymapShortcut('Mod+Shift+S')]: () => (!this.editor.state.selection.empty || this.editor.isActive('strike')) && this.editor.commands.toggleStrike() };
+      },
+    }),
     LinkAll.configure({
       openOnClick: false, autolink: false, protocols: [...knownExternalSchemes, 'file'],
       isAllowedUri: href => !href || !!linkDestination(href),
@@ -83,6 +96,8 @@ export function extensions(opts: { placeholder?: boolean } = {}): AnyExtension[]
     RawBlock,
     RawHtml,
     RawInline,
+    DocAdded,
+    DocDeleted,
     ManagedToc,
     Details,
     DetailsSummary,

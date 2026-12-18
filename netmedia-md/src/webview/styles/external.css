@@ -4,19 +4,21 @@
   inset: 0 auto auto 0;
   z-index: var(--z-label);
   pointer-events: none;
-  --external-accent: var(--vscode-focusBorder, var(--accent));
+  --external-accent: var(--vscode-charts-purple, var(--important));
+  --external-fill: 18%;
 }
+.vscode-dark .md-external-layer { --external-fill: 30%; }
 .md-external-layer > div { position: absolute; }
 .md-external-block {
   border-radius: 3px;
-  background: color-mix(in srgb, var(--external-accent) 18%, transparent);
+  background: color-mix(in srgb, var(--external-accent) var(--external-fill), transparent);
 }
 .md-external-deleted { border-radius: 1px; background: var(--external-accent); }
 .md-external-pulse { position: absolute; inset: 0 0 auto; width: 100%; pointer-events: none; }
 .md-minimap-content > .md-external-pulse { opacity: .46; }
 .md-change-ruler > .md-external-pulse { inset-inline: auto 0; width: 4px; opacity: .85; }
-.md-external-fade { animation: md-external-fade 1.5s ease-out both; }
-@keyframes md-external-fade { to { opacity: 0; } }
+.md-external-fade { animation: md-external-fade 2.5s ease-out both; }
+@keyframes md-external-fade { 0%, 40% { opacity: 1; } to { opacity: 0; } }
 .md-external-show {
   margin-inline-start: .65em;
   padding: .18em .45em;

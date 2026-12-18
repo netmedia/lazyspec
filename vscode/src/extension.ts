@@ -10,6 +10,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { answer, agentTask, finishSync, offerDoneSync, onSynced, runningSyncs, showAgentOutput, stopAgent, syncingChanges } from './agent';
 import { askText } from './ask';
+import { associationValue } from './association';
 import { DetailsView, Selected } from './details';
 import { editItemFormatted, FormattedEditorProvider } from './formatted';
 import { showHelp } from './help';
@@ -818,15 +819,16 @@ function docFile(n: Node): string {
 }
 
 /** lazyspec.openMarkdownFormatted: the formatted editor the default for openspec's Markdown, wherever it is
- *  opened from (the Explorer, Ctrl+P): workbench.editorAssociations (the user's settings), added or taken out. */
+ *  opened from (the Explorer, Ctrl+P): workbench.editorAssociations (the user's settings), added only while the
+ *  pattern is unset and taken out only when it is still LazySpec's, so another editor the user chose stays. */
 const ASSOC = '**/openspec/**/*.md';
 async function syncEditorAssociation() {
   const on = vscode.workspace.getConfiguration('lazyspec').get<boolean>('openMarkdownFormatted', true);
   const wb = vscode.workspace.getConfiguration('workbench');
   const now = { ...(wb.inspect<Record<string, string>>('editorAssociations')?.globalValue || {}) };
-  if (on && now[ASSOC] !== FormattedEditorProvider.viewType) { now[ASSOC] = FormattedEditorProvider.viewType; }
-  else if (!on && now[ASSOC] === FormattedEditorProvider.viewType) { delete now[ASSOC]; }
-  else { return; }
+  const next = associationValue(on, now[ASSOC], FormattedEditorProvider.viewType);
+  if (next === 'keep') { return; }
+  if (next === undefined) { delete now[ASSOC]; } else { now[ASSOC] = next; }
   try { await wb.update('editorAssociations', now, vscode.ConfigurationTarget.Global); } catch (e) { output.appendLine(`editorAssociations: ${(e as Error).message}`); }
 }
 

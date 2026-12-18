@@ -3,6 +3,7 @@
 // Lines (connector styles: drag onto a connector, or click / Enter to restyle the selected one: `md-dg-line` event), Layout
 // (direction, Lanes, Compact, Auto layout) and View (zoom; the smart layer adds Trace and Tools), then help, Source and
 // Done. Never edits text by itself: every change goes through `HeaderActions` (one edit per action).
+import { shortcutLabel } from '../../shortcuts';
 import type { Direction, Graph, OpResult } from '../model/types';
 import { TOOLBAR, resolveShape } from '../shapes/catalog';
 import { SHAPE_MIME } from '../canvas/drop';
@@ -29,9 +30,9 @@ export interface HeaderActions {
   done(): void;
 }
 
-const KEYS: [string, string][] = [
-  ['↑ ↓ ← →', 'Move between steps'], ['Enter or F2', 'Rename selected step or connector'], ['A', 'Add a process'], ['⇧ Enter', 'Add a decision after'],
-  ['Shift+2', 'Fit selection'], ['Space + drag', 'Pan the diagram'], ['C', 'Connect to another step'], ['Delete', 'Remove step or link'], ['Esc', 'Deselect, then leave'], ['⌘Z', 'Undo'], ['⌘S', 'Save the file'],
+const helpKeys = (): [string, string][] => [
+  ['↑ ↓ ← →', 'Move between steps'], ['Enter or F2', 'Rename selected step or connector'], ['A', 'Add a process'], [shortcutLabel('Shift+Enter'), 'Add a decision after'],
+  [shortcutLabel('Shift+2'), 'Fit selection'], ['Space + drag', 'Pan the diagram'], ['C', 'Connect to another step'], ['Delete', 'Remove step or link'], ['Esc', 'Deselect, then leave'], [shortcutLabel('Mod+Z'), 'Undo'], [shortcutLabel('save'), 'Save the file'],
 ];
 
 function button(text: string, label: string, onClick: (b: HTMLButtonElement) => void, cls = 'md-dg-btn'): HTMLButtonElement {
@@ -81,7 +82,7 @@ function helpContent(): HTMLElement {
   box.className = 'md-dg-help';
   const keys = document.createElement('div');
   keys.className = 'md-dg-keys';
-  for (const [k, what] of KEYS) {
+  for (const [k, what] of helpKeys()) {
     keys.append(Object.assign(document.createElement('kbd'), { textContent: k }), Object.assign(document.createElement('span'), { textContent: what }));
   }
   const tip = Object.assign(document.createElement('p'), {

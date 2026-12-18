@@ -2,6 +2,7 @@
 // Mermaid blocks are drawn in the print palette).
 // Triggered from the bubble's ⋯ menu, the block menu, or a VS Code command (`pageAction`, whole page).
 // The HTML always comes from the document (DOMSerializer on a fragment), never from the live DOM with its widgets.
+import { shortcutLabel } from './shortcuts';
 import type { Editor } from '@tiptap/core';
 import { DOMSerializer, Fragment } from '@tiptap/pm/model';
 import type { Node as PMNode, Schema } from '@tiptap/pm/model';
@@ -49,6 +50,8 @@ const RICH_STYLE: Record<string, string> = {
   hr: `border:0;border-top:1px solid ${LINE};margin:16px 0`,
   p: 'margin:0 0 10px',
   mark: 'background:#fff8c5',
+  ins: 'background:#C6EFCE;color:#000;text-decoration:none',
+  del: 'background:#FFC7CE;color:#000;text-decoration:line-through',
   img: 'max-width:100%',
 };
 const ALERT = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i;
@@ -286,7 +289,7 @@ const ICON = {
 /** "Copy as rich text" / "Copy as markdown" for a fragment (a selection or one block). */
 export function copyItems(editor: Editor, frag: () => Fragment, section: string | undefined, close: () => void): PopItem[] {
   return [
-    { section, title: 'Copy as rich text', icon: ICON.copy(), hint: '⌥⌘C', run: () => { close(); void copyRichText(editor, frag()); } },
+    { section, title: 'Copy as rich text', icon: ICON.copy(), hint: shortcutLabel('copyRichText'), run: () => { close(); void copyRichText(editor, frag()); } },
     { section, title: 'Copy as markdown', icon: ICON.copy(), run: () => { close(); copyMarkdownText(editor, frag()); } },
   ];
 }

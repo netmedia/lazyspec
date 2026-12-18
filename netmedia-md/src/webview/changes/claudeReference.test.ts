@@ -1,4 +1,4 @@
-// The Word View owns Alt+K and asks the host to copy a read-only source reference.
+// The Word View handles platform shortcuts and asks the host to copy a read-only source reference.
 import { afterEach, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -18,9 +18,12 @@ afterEach(() => {
   document.body.replaceChildren();
   document.getSelection()?.removeAllRanges();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
-it('handles Alt+K once and passes other workbench chords through', async () => {
+it.each(['MacIntel', 'Win32'])('handles the Claude shortcut once on %s and lets other chords through', async platform => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  const mac = platform === 'MacIntel';
   const source = 'First line\nSecond line\n';
   editor = new Editor({ element: document.createElement('div'), extensions: extensions(), content: parse(source) });
   const doc = editor.state.doc;
@@ -35,21 +38,29 @@ it('handles Alt+K once and passes other workbench chords through', async () => {
   const forwarded = vi.fn();
   window.addEventListener('keydown', forwarded);
   try {
-    const event = new KeyboardEvent('keydown', { code: 'KeyK', altKey: true, bubbles: true, cancelable: true });
+    const binding = mac ? { ctrlKey: true, metaKey: true } : { altKey: true };
+    const event = new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ...binding, bubbles: true, cancelable: true });
     document.dispatchEvent(event);
     await Promise.resolve();
     expect(event.defaultPrevented).toBe(true);
     expect(forwarded).not.toHaveBeenCalled();
     expect(copyClaudeReference).toHaveBeenCalledWith(2, 2, ghostSourceHash(source));
     expect(flush).not.toHaveBeenCalled();
-    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', metaKey: true, bubbles: true, cancelable: true }));
-    expect(forwarded).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: mac ? '˚' : 'k', code: 'KeyK', ...(mac ? { altKey: true } : { ctrlKey: true, metaKey: true }),
+      bubbles: true, cancelable: true,
+    }));
+    const altGraph = new KeyboardEvent('keydown', { key: 'k', ...binding, bubbles: true, cancelable: true });
+    vi.spyOn(altGraph, 'getModifierState').mockImplementation(name => name === 'AltGraph');
+    document.dispatchEvent(altGraph);
+    expect(forwarded).toHaveBeenCalledTimes(2);
     expect(copyClaudeReference).toHaveBeenCalledTimes(1);
   } finally { window.removeEventListener('keydown', forwarded); }
 });
 
 
 it('uses the live native selection across paragraphs even while the editor caret is stale', async () => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
   const source = '---\ntitle: Example\n---\n\nAlpha paragraph\n\nBravo paragraph\n\nCharlie paragraph\n';
   const body = source.slice(source.indexOf('Alpha'));
   const element = document.createElement('div');

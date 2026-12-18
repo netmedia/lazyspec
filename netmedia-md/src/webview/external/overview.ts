@@ -9,8 +9,8 @@ export function pulseOverview(view: HTMLElement, bands: Band[]) {
   const started = performance.now();
   const strip = document.createElement('canvas');
   const ruler = document.createElement('canvas');
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--vscode-focusBorder').trim()
-    || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0090f1';
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--vscode-charts-purple').trim()
+    || getComputedStyle(document.body).getPropertyValue('--important').trim() || '#8250df';
   const fallbackPageHeight = document.documentElement.scrollHeight;
   for (const canvas of [strip, ruler]) {
     canvas.className = 'md-external-pulse md-external-fade';

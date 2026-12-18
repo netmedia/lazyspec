@@ -1,4 +1,5 @@
 // Show an insert button beside an empty paragraph and a drag/menu grip beside an existing block.
+import { shortcutLabel } from '../shortcuts';
 import { Extension } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
@@ -223,7 +224,9 @@ class HandleView {
 
   hide() {
     if (this.menu || this.root.classList.contains('dragging')) return;
-    clearTimeout(this.hideTimer);
+    if (this.hideTimer !== undefined) clearTimeout(this.hideTimer);
+    this.hideTimer = undefined;
+    if (this.root.hidden && !this.block && !this.diagram) return;
     this.root.hidden = true;
     this.tag?.hide();
     this.block = null;
@@ -302,9 +305,9 @@ class HandleView {
     items.push(
       { section: S, title: 'Insert block above', icon: '+', run: act(() => this.add(true, b)) },
       { section: S, title: 'Insert block below', icon: '+', run: act(() => this.add(false, b)) },
-      { section: S, title: 'Duplicate', icon: '⧉', hint: '⌘D', run: act(() => duplicateBlock(ed, b)) },
-      { section: S, title: 'Move up', icon: '↑', hint: '⌥⇧↑', run: act(() => moveBlock(ed, -1, b)) },
-      { section: S, title: 'Move down', icon: '↓', hint: '⌥⇧↓', run: act(() => moveBlock(ed, 1, b)) },
+      { section: S, title: 'Duplicate', icon: '⧉', hint: shortcutLabel('Mod+D'), run: act(() => duplicateBlock(ed, b)) },
+      { section: S, title: 'Move up', icon: '↑', hint: shortcutLabel('moveBlockUp'), run: act(() => moveBlock(ed, -1, b)) },
+      { section: S, title: 'Move down', icon: '↓', hint: shortcutLabel('moveBlockDown'), run: act(() => moveBlock(ed, 1, b)) },
       { section: S, title: 'Delete', icon: '⌫', hint: 'Del', tone: 'caution', run: act(() => deleteBlock(ed, b)) },
     );
     const frag = () => blockFragment(ed.state.doc.nodeAt(b.pos) ?? b.node);

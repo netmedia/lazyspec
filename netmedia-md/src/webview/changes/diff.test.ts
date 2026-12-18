@@ -1,8 +1,10 @@
 // Regression coverage for track changes, including source lines and live editor coordinates.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../markdown/schema';
 import { parse, splitFrontmatter } from '../markdown/markdown';
+import * as markdown from '../markdown/markdown';
+import { matchRef, setRefDefs } from '../markdown/nodes/links';
 import { computeChanges } from './diff';
 
 function diff(base: string, current: string) {
@@ -13,6 +15,24 @@ function diff(base: string, current: string) {
 }
 
 describe('computeChanges', () => {
+  it('reuses alternating comparison texts and restores live reference definitions on every path', () => {
+    const body = (target: string) => `[link][ref]\n\n[ref]: /${target}`;
+    const current = body('current');
+    const doc = markdown.docFromJSON(parse(current));
+    const parsing = vi.spyOn(markdown, 'parse');
+    try {
+      for (const target of ['merge-base', 'head', 'merge-base', 'head']) {
+        setRefDefs(body('other'));
+        computeChanges(doc, body(target), current);
+        expect(matchRef('[ref]')?.def.href).toBe('/current');
+      }
+      expect(parsing.mock.calls.map(([text]) => text)).toEqual([body('merge-base'), body('head')]);
+      setRefDefs(body('other'));
+      computeChanges(doc, current, current);
+      expect(matchRef('[ref]')?.def.href).toBe('/current');
+    } finally { parsing.mockRestore(); }
+  });
+
   it('changes status and adds reviewers outside the document', () => {
     const base = '---\nstatus: draft\n---\n\nIntro.';
     const current = '---\nstatus: review\nreviewers:\n  - Ana\n  - Ivo\n---\n\nIntro.';

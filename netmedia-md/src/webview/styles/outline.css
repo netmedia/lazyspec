@@ -3,7 +3,7 @@
   --outline-muted: var(--vscode-descriptionForeground, var(--muted));
   --outline-border: var(--vscode-contrastBorder, var(--vscode-editorWidget-border, var(--vscode-widget-border, var(--border))));
   --outline-accent: var(--vscode-textLink-foreground, var(--accent));
-  position: fixed; top: 80px; right: 24px; z-index: var(--z-outline);
+  position: fixed; top: 80px; right: calc(24px + var(--md-minimap-room, 0px)); z-index: var(--z-outline);
   box-sizing: border-box; width: 320px; max-height: calc(100dvh - 104px);
   display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 12px;
   overflow: hidden; border: 1px solid var(--outline-border); border-radius: 8px;
@@ -12,7 +12,7 @@
   color: var(--outline-muted); font: 11px/1.35 var(--vscode-font-family, var(--sans));
 }
 .md-outline-pop {
-  top: 56px; right: 12px; z-index: var(--z-popup); max-height: calc(100dvh - 80px);
+  top: 56px; right: calc(12px + var(--md-minimap-room, 0px)); z-index: var(--z-popup); max-height: calc(100dvh - 80px);
   width: min(320px, calc(100% - 24px - var(--md-minimap-room, 0px)));
 }
 .md-outline-hidden, .md-outline-toggle[hidden], .md-outline [hidden] { display: none; }
@@ -79,13 +79,13 @@
 .md-outline-dot { display: none; flex: none; width: 6px; height: 6px; border-radius: 50%; }
 .md-outline-dot[data-tone] { display: block; }
 .md-outline-dot[data-tone="added"] {
-  background: var(--vscode-minimapGutter-addedBackground, var(--vscode-gitDecoration-addedResourceForeground, var(--tip)));
+  background: var(--change-added);
 }
 .md-outline-dot[data-tone="removed"] {
-  background: var(--vscode-minimapGutter-deletedBackground, var(--vscode-gitDecoration-deletedResourceForeground, var(--caution)));
+  background: var(--change-removed);
 }
 .md-outline-dot[data-tone="changed"] {
-  background: var(--vscode-minimapGutter-modifiedBackground, var(--vscode-editorGutter-modifiedBackground, var(--accent)));
+  background: var(--change-changed);
 }
 .md-outline-empty { padding: 4px 8px; }
 .md-outline-foot { justify-content: space-between; padding: 4px 4px 0; border-top: 1px solid var(--border-muted); }
@@ -112,3 +112,11 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-outline-item:has
 .md-top-row > .md-outline-toggle { width: 32px; justify-content: center; padding-inline: 0; }
 .md-top-row > .md-outline-toggle .md-outline-label { display: none; }
 @media (prefers-reduced-motion: reduce) { .md-top-row { transition: none; } }
+/* A static placeholder keeps the open panel quiet during the first row build. */
+.md-outline-list[aria-busy="true"]::before {
+  content: ''; display: block; width: 65%; height: 40px; margin: 6px 8px;
+  background: repeating-linear-gradient(to bottom, var(--border-muted) 0 3px, transparent 3px 14px);
+}
+
+/* Keep authored TOC labels in flow as their link targets become available after paint. */
+.md-page nav[data-managed-toc] a.md-toc-pending { color: var(--muted); text-decoration: none; }

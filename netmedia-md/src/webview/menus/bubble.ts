@@ -17,23 +17,27 @@ import { CellSelection } from '@tiptap/pm/tables';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { toast } from '../toast';
 import { turnIntoItems } from './turnInto';
+import { shortcutLabel, type ShortcutChord } from '../shortcuts';
 import { bubbleMoreItems } from '../pageActions';
+import { editMarkActive, hasEditMark, removeEditMarks, setEditMark } from './editMarks';
+import { ADDED_KEY, DELETED_KEY } from './editMarkMenu';
 
 type BubbleAction = {
   label: string | (() => SVGElement);
   title: string;
+  shortcut: ShortcutChord;
   cls: string;
   active?: (editor: Editor) => boolean;
   run: (editor: Editor) => void;
 };
 
 const BUBBLE: BubbleAction[] = [
-  { label: 'B', title: 'Bold (⌘B)', cls: 'b', active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
-  { label: 'I', title: 'Italic (⌘I)', cls: 'i', active: (e) => e.isActive('italic'), run: (e) => e.chain().focus().toggleItalic().run() },
-  { label: 'S', title: 'Strikethrough (⇧⌘S)', cls: 's', active: (e) => e.isActive('strike'), run: (e) => e.chain().focus().toggleStrike().run() },
-  { label: '<>', title: 'Code (⌘E)', cls: 'c', active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
+  { label: 'B', title: 'Bold', shortcut: 'Mod+B', cls: 'b', active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
+  { label: 'I', title: 'Italic', shortcut: 'Mod+I', cls: 'i', active: (e) => e.isActive('italic'), run: (e) => e.chain().focus().toggleItalic().run() },
+  { label: 'S', title: 'Strikethrough', shortcut: 'Mod+Shift+S', cls: 's', active: (e) => e.isActive('strike'), run: (e) => e.chain().focus().toggleStrike().run() },
+  { label: '<>', title: 'Code', shortcut: 'Mod+E', cls: 'c', active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
   {
-    label: I.link, title: 'Link (⌘K)', cls: 'l', active: (e) => e.isActive('link'),
+    label: I.link, title: 'Link', shortcut: 'Mod+K', cls: 'l', active: (e) => e.isActive('link'),
     run: (e) => {
       const cur = e.getAttributes('link').href ?? '';
       askUrl(e, 'Search files, # heading, or paste a URL', cur, (v) => {
@@ -48,7 +52,7 @@ const BUBBLE: BubbleAction[] = [
 function canFormat(editor: Editor) {
   const { selection } = editor.state;
   return editor.isEditable && !selection.empty && !editor.isActive('codeBlock') && !editor.isActive('rawBlock') &&
-    !('node' in selection) && !('$anchorCell' in selection);
+    !('node' in selection);
 }
 
 /** Read the native range when a drag or Reading Mode has not updated the PM selection yet. */
@@ -90,12 +94,28 @@ export function bubbleExtensions(): Extension[] {
     if (typeof b.label === 'string') btn.textContent = b.label;
     else btn.append(b.label());
     btn.type = 'button';
-    btn.title = b.title;
-    btn.setAttribute('aria-label', b.title);
+    btn.title = `${b.title} (${shortcutLabel(b.shortcut)})`;
+    btn.setAttribute('aria-label', btn.title);
     btn.addEventListener('mousedown', (e) => e.preventDefault());
     root.append(btn);
     return { b, btn };
   });
+  const edits = el('button', 'md-btn md-edit-button');
+  edits.type = 'button';
+  edits.append(I.editMark());
+  edits.title = 'Mark edit: added or deleted';
+  edits.setAttribute('aria-label', edits.title);
+  edits.setAttribute('aria-haspopup', 'menu');
+  edits.addEventListener('mousedown', e => e.preventDefault());
+  root.append(edits);
+  // Word View only: send the selected lines to the AI chat set in mdEditor.aiChat (Claude Code, Copilot or clipboard).
+  const ai = el('button', 'md-btn md-ai');
+  ai.type = 'button';
+  ai.append(I.sparkle());
+  const aiLabel = (label: string) => { ai.title = label; ai.setAttribute('aria-label', label); };
+  aiLabel('Send to Claude Code');
+  ai.addEventListener('mousedown', e => e.preventDefault());
+  if (wordView) root.append(el('span', 'md-sep'), ai);
   const more = el('button', 'md-btn md-more');
   more.append(I.more());
   more.type = 'button';
@@ -106,7 +126,7 @@ export function bubbleExtensions(): Extension[] {
   root.append(el('span', 'md-sep'), more);
   let drop: Popup | undefined;
   const closeDrop = () => drop?.close();
-  const buttons = [turn, ...items.map(({ btn }) => btn), more];
+  const buttons = [turn, ...items.map(({ btn }) => btn), edits, ...(wordView ? [ai] : []), more];
   let active = turn;
   const focusButton = (button: HTMLButtonElement) => {
     active.tabIndex = -1;
@@ -145,10 +165,24 @@ export function bubbleExtensions(): Extension[] {
           });
         } else if (message.type === 'sendSelectionToAi') sendSelection(editor);
         else if (message.type === 'aiChatResult') toast(message.message);
+        else if (message.type === 'aiChatSetting') {
+          aiLabel(message.destination === 'copilot' ? 'Send to GitHub Copilot' :
+            message.destination === 'clipboard' ? 'Copy reference to clipboard' : 'Send to Claude Code');
+        }
       });
     },
     onTransaction({ transaction }) {
       if (transaction.docChanged) changed = true;
+      // Block conversion, links and sending to AI need text in one place; several cells can only be marked.
+      const cells = this.editor.state.selection instanceof CellSelection;
+      for (const node of root.querySelectorAll<HTMLElement>(':scope > button, :scope > .md-sep'))
+        node.hidden = cells && node !== edits;
+      if (active.hidden) {
+        active.tabIndex = -1;
+        active = buttons.find(button => !button.hidden) ?? turn;
+        active.tabIndex = 0;
+      }
+      edits.classList.toggle('on', hasEditMark(this.editor));
       for (const { b, btn } of items) {
         if (!b.active) continue;
         const on = b.active(this.editor);
@@ -199,6 +233,7 @@ export function bubbleExtensions(): Extension[] {
         focusButton(visible[next]);
       });
       for (const { b, btn } of items) btn.addEventListener('click', () => b.run(editor));
+      ai.addEventListener('click', () => { closeDrop(); sendSelection(editor); });
       // Both menus live inside the bubble, so focusing them doesn't blur the bubble away.
       const dropdown = (btn: HTMLElement, cls: string, label: string, items: () => PopItem[]) => () => {
         const open = drop && !drop.closed;
@@ -213,6 +248,17 @@ export function bubbleExtensions(): Extension[] {
         p.focus(btn);
       };
       turn.addEventListener('click', dropdown(turn, 'md-turn-menu', 'Turn into', () => turnIntoItems(editor, closeDrop)));
+      const editItems = (): PopItem[] => {
+        const choice = (title: string, name: 'docAdded' | 'docDeleted', key: ShortcutChord): PopItem => ({
+          title, hint: shortcutLabel(key), section: 'Mark edit', checked: editMarkActive(editor, name), radio: true, current: editMarkActive(editor, name),
+          icon: el('span', `md-edit ${name === 'docAdded' ? 'md-edit-added' : 'md-edit-deleted'}`, 'a'),
+          run: () => { closeDrop(); setEditMark(editor, name); },
+        });
+        return [choice('Added', 'docAdded', ADDED_KEY), choice('Deleted', 'docDeleted', DELETED_KEY),
+          ...(hasEditMark(editor) ? [{ title: 'Remove mark', icon: I.removeMark(), run: () => { closeDrop(); removeEditMarks(editor); } }] : [])];
+      };
+      edits.addEventListener('click', () => root.style.setProperty('--edit-menu-left', `${edits.offsetLeft}px`));
+      edits.addEventListener('click', dropdown(edits, 'md-edit-menu', 'Mark edit', editItems));
       more.addEventListener('click', dropdown(more, 'md-more-menu', 'More', () => bubbleMoreItems(editor, closeDrop)));
     },
   });

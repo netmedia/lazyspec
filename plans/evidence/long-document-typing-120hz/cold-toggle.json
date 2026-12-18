@@ -1,0 +1,212 @@
+[
+  {
+    "stage": "final",
+    "i": 0,
+    "apply": 235.60000000149012,
+    "first": 238.60000000149012,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 70.248,
+      "RecalcStyleDuration": 73.765,
+      "ScriptDuration": 96.944,
+      "TaskDuration": 260.757
+    }
+  },
+  {
+    "stage": "noInset",
+    "i": 0,
+    "apply": 199.09999999776483,
+    "first": 202.59999999776483,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 70.40100000000001,
+      "RecalcStyleDuration": 36.077999999999996,
+      "ScriptDuration": 95.888,
+      "TaskDuration": 222.239
+    }
+  },
+  {
+    "stage": "onlyToggle",
+    "i": 0,
+    "apply": 200.80000000074506,
+    "first": 204.40000000223517,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 72.769,
+      "RecalcStyleDuration": 36.142,
+      "ScriptDuration": 95.288,
+      "TaskDuration": 224.54399999999998
+    }
+  },
+  {
+    "stage": "onlyToggle",
+    "i": 1,
+    "apply": 211,
+    "first": 214.89999999850988,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 75.047,
+      "RecalcStyleDuration": 38.983999999999995,
+      "ScriptDuration": 100.562,
+      "TaskDuration": 236.01
+    }
+  },
+  {
+    "stage": "noInset",
+    "i": 1,
+    "apply": 209,
+    "first": 213,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 74.12299999999999,
+      "RecalcStyleDuration": 38.384,
+      "ScriptDuration": 100.044,
+      "TaskDuration": 233.742
+    }
+  },
+  {
+    "stage": "final",
+    "i": 1,
+    "apply": 245.90000000223517,
+    "first": 249,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 72.947,
+      "RecalcStyleDuration": 75.575,
+      "ScriptDuration": 100.131,
+      "TaskDuration": 268.35900000000004
+    }
+  },
+  {
+    "stage": "final",
+    "i": 2,
+    "apply": 253.5,
+    "first": 256.6000000014901,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 73.396,
+      "RecalcStyleDuration": 75.63799999999999,
+      "ScriptDuration": 109.68,
+      "TaskDuration": 279.108
+    }
+  },
+  {
+    "stage": "noInset",
+    "i": 2,
+    "apply": 208.89999999850988,
+    "first": 212.89999999850988,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 74.009,
+      "RecalcStyleDuration": 38.098,
+      "ScriptDuration": 100.342,
+      "TaskDuration": 233.987
+    }
+  },
+  {
+    "stage": "onlyToggle",
+    "i": 2,
+    "apply": 212.80000000074506,
+    "first": 216.5,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 70.763,
+      "RecalcStyleDuration": 40.129,
+      "ScriptDuration": 108.174,
+      "TaskDuration": 240.034
+    }
+  },
+  {
+    "stage": "onlyToggle",
+    "i": 3,
+    "apply": 208.60000000149012,
+    "first": 212.30000000074506,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 72.651,
+      "RecalcStyleDuration": 38.388,
+      "ScriptDuration": 100.899,
+      "TaskDuration": 233.403
+    }
+  },
+  {
+    "stage": "noInset",
+    "i": 3,
+    "apply": 209.80000000074506,
+    "first": 213.5,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 74.28,
+      "RecalcStyleDuration": 38.127,
+      "ScriptDuration": 100.924,
+      "TaskDuration": 234.10299999999998
+    }
+  },
+  {
+    "stage": "final",
+    "i": 3,
+    "apply": 253.60000000149012,
+    "first": 256.6000000014901,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 73.26299999999999,
+      "RecalcStyleDuration": 75.32300000000001,
+      "ScriptDuration": 107.668,
+      "TaskDuration": 276.412
+    }
+  },
+  {
+    "stage": "final",
+    "i": 4,
+    "apply": 243.5,
+    "first": 247.59999999776483,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 67.29499999999999,
+      "RecalcStyleDuration": 79.29,
+      "ScriptDuration": 100.698,
+      "TaskDuration": 266.05400000000003
+    }
+  },
+  {
+    "stage": "noInset",
+    "i": 4,
+    "apply": 213.10000000149012,
+    "first": 217.19999999925494,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 73.73100000000001,
+      "RecalcStyleDuration": 38.948,
+      "ScriptDuration": 103.985,
+      "TaskDuration": 237.534
+    }
+  },
+  {
+    "stage": "onlyToggle",
+    "i": 4,
+    "apply": 208,
+    "first": 211.69999999925494,
+    "focus": false,
+    "property": "auto none",
+    "metrics": {
+      "LayoutDuration": 72.862,
+      "RecalcStyleDuration": 37.931,
+      "ScriptDuration": 101.13600000000001,
+      "TaskDuration": 232.84199999999998
+    }
+  }
+]

@@ -69,7 +69,7 @@ it('loads hand edits live, retains unknown keys, and leaves malformed or escapin
   expect(await fs.readFile(path.join(store.dir, file), 'utf8')).toBe(damaged);
 });
 
-it('serializes competing writes from independent windows and preserves the winning file', async () => {
+it('preserves both edits when independent windows change the same field', async () => {
   const first = project();
   await first.ready;
   const source = path.join(root, 'pricing.md');
@@ -82,10 +82,10 @@ it('serializes competing writes from independent windows and preserves the winni
   await Promise.all([first.flush(), second.flush()]);
   await Promise.all([first.refresh(), second.refresh()]);
   const names = await markdown(first.dir);
-  expect(names).toHaveLength(1);
+  expect(names).toHaveLength(2);
   expect(first.rows.get('same')?.anchor?.name).toEqual(second.rows.get('same')?.anchor?.name);
-  expect(['First window', 'Second window']).toContain(first.rows.get('same')?.anchor?.name);
-  expect(api.log).toHaveBeenCalledWith(expect.stringContaining('Reloading the external edit'));
+  expect([...first.rows.values()].map(row => row.anchor?.name).sort()).toEqual(['First window', 'Second window']);
+  expect(api.log).toHaveBeenCalledWith(expect.stringContaining('saved as a separate annotation'));
 });
 
 it('recovers a window closed within the debounce interval without replacing later disk edits', async () => {
@@ -153,7 +153,8 @@ it('isolates same-named projects and outside files, and migrates both mementos o
   expect(sidebar.files().map(f => f.anchors.map(a => a.id))).toEqual([['a']]);
   await fs.unlink(source);
   await sidebar.refresh();
-  expect(sidebar.files()).toEqual([]);
+  expect(sidebar.files()[0].anchors.map(a => a.id)).toEqual(['a']);
+  expect(await sidebar.sidecar(uri(source), 'a')).toBeDefined();
 });
 
 it('uses the deepest workspace root when a folder is added around an open source', async () => {
@@ -186,9 +187,14 @@ it('shares edits across views, filters Quick Picks by name, and guards stale rev
   await fs.writeFile(source, '# Draft');
   const attach = createBookmarks(context(), base, author);
   const posts: HostMessage[] = [];
-  const first = attach(textDocument(source), m => posts.push(m), () => true);
-  const second = attach(textDocument(source), m => posts.push(m), () => false);
+  const document = textDocument(source);
+  const first = attach(document, m => posts.push(m), () => true);
+  const second = attach(document, m => posts.push(m), () => false);
   await Promise.all([first.start(), second.start()]);
+  const initialPosts = posts.length;
+  await second.command('comment');
+  await first.command('comment');
+  expect(posts.slice(initialPosts)).toEqual([{ type: 'bookmarkCommand', action: 'comment' }]);
   const a = { ...mark('first'), type: 'todo' as const, name: 'Fix pricing' };
   const b = { ...mark('second', 4), type: 'bookmark' as const };
   await first.receive({ type: 'annotationPut', revision: 0, anchor: a });
@@ -279,8 +285,14 @@ it('registers editor commands and scopes physical shortcuts without collisions',
   for (const [command, key, mac] of [
     ['toggleBookmark', 'ctrl+alt+k', 'cmd+alt+k'], ['addAnnotation', 'ctrl+shift+alt+k', 'cmd+shift+alt+k'],
     ['nextBookmark', 'ctrl+alt+l', 'cmd+alt+l'], ['previousBookmark', 'ctrl+alt+j', 'cmd+alt+j'],
+    ['addComment', 'ctrl+alt+m', 'cmd+alt+m'],
   ]) {
-    const matches = manifest.contributes.keybindings.filter(k => k.key === key || ('mac' in k && k.mac === mac));
+    const matches = manifest.contributes.keybindings.filter(k => k.when.includes('activeCustomEditorId == mdEditor.word') &&
+      (k.key === key || ('mac' in k && k.mac === mac)));
     expect(matches).toEqual([{ command: 'mdEditor.' + command, key, mac, when }]);
   }
+  expect(BOOKMARK_COMMANDS).toContainEqual(['mdEditor.addComment', 'comment']);
+  expect(manifest.contributes.menus.commandPalette).toContainEqual({
+    command: 'mdEditor.addComment', when: 'activeCustomEditorId == mdEditor.word',
+  });
 });

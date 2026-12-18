@@ -1,4 +1,5 @@
 // A grip drag targets whole blocks or list items. Temporary spacing never changes the document layout or drop positions.
+import { isMac } from '../shortcuts';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Fragment } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
@@ -108,7 +109,7 @@ export function blockDropPlan(doc: PMNode, source: Block, to: number, copy: bool
   return { node, from, until, itemOffset: wrap ? 1 : 0 };
 }
 
-const copyKey = (e: DragEvent) => /Mac|iPhone|iPad/.test(navigator.platform) ? e.altKey : e.ctrlKey;
+const copyKey = (e: DragEvent) => isMac() ? e.altKey : e.ctrlKey;
 
 export class BlockDrag {
   private marker = document.createElement('div');

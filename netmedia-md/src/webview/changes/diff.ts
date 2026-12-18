@@ -1,6 +1,7 @@
 // Project markdown changes onto current ProseMirror positions and source lines.
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { alignBlocks } from './blockAlign';
+import type { Pair } from '../compare/align';
 import { composeBody, docFromJSON, parse, serialize, sourceMap, splitFrontmatter } from '../markdown/markdown';
 import { setRefDefs } from '../markdown/nodes/links';
 import { parseProps } from '../props/yamlLines';
@@ -9,7 +10,7 @@ import { inlineText, textDiff } from './words';
 
 type Lines = Change['lines'];
 type Draft = Omit<Change, 'id'>;
-export type Block = { node: PMNode; key: string; pos: number; md: string; lines: Lines };
+export type Block = { node: PMNode; key: string; pos: number; md: string; lines: Lines; source?: { from: number; to: number } };
 type Pending = { change: Draft; key?: string };
 
 const key = (node: PMNode) => JSON.stringify(node.toJSON());
@@ -50,7 +51,8 @@ export function blocks(doc: PMNode, body: string, prefix: number): Block[] {
     const entry = offsets.get(node);
     const md = entry ? body.slice(entry.from, entry.to) : markdown(node);
     const from = line(entry?.from ?? composed.starts[i] ?? 0);
-    result.push({ node, key: key(node), pos, md, lines: { from, to: from + lineCount(md) } });
+    result.push({ node, key: key(node), pos, md, lines: { from, to: from + lineCount(md) },
+      source: entry && { from: entry.from, to: entry.to } });
   });
   return result;
 }
@@ -159,7 +161,9 @@ function paired(old: Block, fresh: Block, type: Change['detail'], pending: Pendi
     if (fresh.node.type.name === 'tableCell' || fresh.node.type.name === 'tableHeader') {
       const change = make('changed', 'table', fresh, old, fresh.pos);
       wholeInsert(change, fresh.node, fresh.pos);
-      if (old.node.textContent) change.removed.push({ at: change.inserted[0]?.from ?? fresh.pos, text: old.node.textContent });
+      // An emptied cell keeps its old text inside the cell, not between the cells of the row.
+      const inside = fresh.pos + (fresh.node.firstChild?.isTextblock ? 2 : 1);
+      if (old.node.textContent) change.removed.push({ at: change.inserted[0]?.from ?? inside, text: old.node.textContent });
       pending.push({ change });
       return;
     }
@@ -183,8 +187,7 @@ function paired(old: Block, fresh: Block, type: Change['detail'], pending: Pendi
   pending.push({ change });
 }
 
-function compare(a: Block[], b: Block[], last: number, pending: Pending[], override?: Change['detail']) {
-  const pairs = alignBlocks(a, b);
+function compare(a: Block[], b: Block[], last: number, pending: Pending[], override?: Change['detail'], pairs = alignBlocks(a, b)) {
   let next = 0;
   for (const p of pairs) {
     const old = p.original === undefined ? undefined : a[p.original];
@@ -205,6 +208,36 @@ function compare(a: Block[], b: Block[], last: number, pending: Pending[], overr
       wholeInsert(change, fresh.node, fresh.pos);
       pending.push({ change, key: fresh.key });
     }
+  }
+}
+
+function sourceCard(pending: Pending[], old: string, fresh: string, anchor: number, lines: Lines, baseLines: Lines) {
+  if (old === fresh) return;
+  const preview = (value: string) => value ? value.replace(/\n/g, '↵').replace(/\t/g, '⇥').replace(/^ +$/, s => '·'.repeat(s.length)) : '∅';
+  pending.push({ change: { kind: 'changed', detail: 'source', from: anchor, to: anchor, lines, baseLines,
+    inserted: [], removed: [], note: `Markdown source · line ${lines.from}`,
+    previousValue: preview(old), currentValue: preview(fresh) } });
+}
+
+// Equal rendered blocks can use different Markdown spellings. Separators belong to the gap
+// between two surviving neighbours, including the empty boundaries at the start and end.
+function sourceChanges(a: Block[], b: Block[], pairs: Pair[], before: string, after: string, pending: Pending[]) {
+  const first = { from: 1, to: 1 };
+  if (!a.length && !b.length) { sourceCard(pending, before, after, 0, first, first); return; }
+  for (const [index, pair] of pairs.entries()) {
+    if (pair.original === undefined || pair.modified === undefined) continue;
+    const i = pair.original, j = pair.modified;
+    const old = a[i], fresh = b[j];
+    if (!old.source || !fresh.source) continue;
+    if (pair.kind === 'equal') sourceCard(pending, old.md, fresh.md, fresh.pos, fresh.lines, old.lines);
+    if (i === 0 && j === 0) sourceCard(pending, before.slice(0, old.source.from), after.slice(0, fresh.source.from), fresh.pos, fresh.lines, old.lines);
+    if (i === a.length - 1 && j === b.length - 1)
+      sourceCard(pending, before.slice(old.source.to), after.slice(fresh.source.to), end(fresh), fresh.lines, old.lines);
+    const prev = pairs[index - 1];
+    if (prev?.original === undefined || prev.modified === undefined) continue;
+    const left = a[prev.original].source, liveLeft = b[prev.modified].source;
+    if (left && liveLeft && left.to <= old.source.from && liveLeft.to <= fresh.source.from)
+      sourceCard(pending, before.slice(left.to, old.source.from), after.slice(liveLeft.to, fresh.source.from), fresh.pos, fresh.lines, old.lines);
   }
 }
 
@@ -270,6 +303,7 @@ function finish(pending: Pending[]): ChangeSet {
     const a = remaining[i].change, b = remaining[i + 1].change;
     if (a.kind !== 'removed' || a.detail !== 'heading' || b.kind !== 'removed' ||
         b.detail === 'heading' || a.from !== b.from || !a.baseLines || !b.baseLines) continue;
+    a.removedBlocks = [a, b].map(({ detail, lines, removedMarkdown, removedNodes }) => ({ detail, lines, removedMarkdown, removedNodes }));
     a.removedMarkdown += '\n\n' + b.removedMarkdown;
     a.removedNodes = [...a.removedNodes ?? [], ...b.removedNodes ?? []];
     a.blockCount = a.removedNodes.length;
@@ -287,21 +321,41 @@ function finish(pending: Pending[]): ChangeSet {
   return { changes, counts };
 }
 
-// One-entry cache: the selected base is stable across live editor transactions.
-let cachedBase: { text: string; blocks: Block[] } | undefined;
+// Keep both stable comparison texts hot as an editor alternates merge-base and HEAD.
+const cachedBases = new Map<string, Block[]>();
 
-export function computeChanges(doc: PMNode, base: string, current: string): ChangeSet {
+function baseBlocks(text: string, body: string, prefix: number): Block[] {
+  let old = cachedBases.get(text);
+  if (old) cachedBases.delete(text);
+  else {
+    old = blocks(docFromJSON(parse(body)), body, prefix);
+    if (cachedBases.size === 2) cachedBases.delete(cachedBases.keys().next().value!);
+  }
+  cachedBases.set(text, old);
+  return old;
+}
+
+export function computeChanges(doc: PMNode, base: string, current: string, includeSourceOnly = false): ChangeSet {
   const a = splitFrontmatter(base.replace(/\r\n/g, '\n'));
   const b = splitFrontmatter(current.replace(/\r\n/g, '\n'));
   const pending: Pending[] = [];
-  if (a.frontmatter !== b.frontmatter) properties(a.frontmatter, b.frontmatter, pending);
-  if (a.body !== b.body) {
-    if (cachedBase?.text !== base) cachedBase = { text: base, blocks: blocks(docFromJSON(parse(a.body)), a.body, lineCount(a.frontmatter)) };
-    const old = cachedBase.blocks;
-    // Restore the live document's reference definitions before serializing its blocks.
+  if (a.frontmatter !== b.frontmatter) {
+    properties(a.frontmatter, b.frontmatter, pending);
+    if (includeSourceOnly && !pending.length) sourceCard(pending, a.frontmatter, b.frontmatter, 0,
+      { from: 1, to: 1 }, { from: 1, to: 1 });
+  }
+  let old: Block[] | undefined;
+  try {
+    if (a.body !== b.body) old = baseBlocks(base, a.body, lineCount(a.frontmatter));
+  } finally {
+    // Both cache hits and no-op comparisons must leave the live definitions active.
     setRefDefs(b.body);
+  }
+  if (old) {
     const fresh = blocks(doc, b.body, lineCount(b.frontmatter));
-    compare(old, fresh, doc.content.size, pending);
+    const pairs = alignBlocks(old, fresh);
+    compare(old, fresh, doc.content.size, pending, undefined, pairs);
+    if (includeSourceOnly) sourceChanges(old, fresh, pairs, a.body, b.body, pending);
   }
   return finish(pending);
 }

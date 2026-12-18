@@ -9,6 +9,7 @@ import { setDirectivePages } from './markdown/nodes/directive';
 import { BlockHandle } from './blocks/handle';
 import { BlockKeys } from './blocks/keys';
 import { DocumentFind } from './blocks/find';
+import { mountBlockLayout } from './blocks/blockLayout';
 import { ParagraphFocus } from './blocks/paragraphFocus';
 import { fontFaces } from './fonts';
 import { ImageView } from './images/view';
@@ -30,14 +31,15 @@ import { insertDiagram, STARTER } from './diagram/index';
 import { mountMinimap } from './minimap/minimap';
 import { mountPathBar } from './pathBar';
 import { propsStrip } from './props/index';
-import { ReadingGuard } from './reading/readingGuard';
 import { mountReader } from './reading/reader';
 import { mountViewSettings } from './settings';
 import { mountWishlist } from './wishlist';
 import { css } from './styles';
 import { tableExtensions } from './tables';
+import { EditMarkMenu } from './menus/editMarkMenu';
 import { startDiagramTab } from './diagramTab';
-import { handleDrop, handlePaste, isApplyingMarkdown, onEditorUpdate, sendImage, setFrontmatter, startSync } from './sync';
+import { handleDrop, handlePaste, sendImage, startImageUploads } from './imageUploads';
+import { isApplyingMarkdown, onEditorUpdate, setFrontmatter, startSync } from './sync';
 
 const style = document.createElement('style');
 style.textContent = fontFaces + '\n' + css;
@@ -65,7 +67,7 @@ function mountEditor(host: HTMLElement) {
   const editor = new Editor({
     element: page,
     // editor-only extensions (need a view) stay out of the shared schema list used by the headless toMarkdown
-    extensions: [...extensions({ placeholder: true }), ...bubbleExtensions(), slashExtension({ saveImage: sendImage, listPages, listImages: images.listImages, listLinkTargets }), BlockHandle, BlockKeys, ...(host.dataset.mode !== 'diagram' && host.dataset.mode !== 'drive' ? [DocumentFind] : []), ...(host.dataset.mode === 'edit' ? [TrackChanges, ParagraphFocus, ReadingGuard.configure({ applyingMarkdown: isApplyingMarkdown }), AutoToc] : []), ...tableExtensions(), emojiExtension(), dateExtension(), OutlineExtension, HeadingLink, LinkCard, BrokenLinks, FootnoteHover, MermaidView, ImageView.configure({ bridge: images })],
+    extensions: [...extensions({ placeholder: true }), ...bubbleExtensions(), EditMarkMenu, slashExtension({ saveImage: sendImage, listPages, listImages: images.listImages, listLinkTargets }), BlockHandle, BlockKeys, ...(host.dataset.mode !== 'diagram' && host.dataset.mode !== 'drive' ? [DocumentFind] : []), ...(host.dataset.mode === 'edit' ? [TrackChanges, ParagraphFocus, AutoToc] : []), ...tableExtensions(), emojiExtension(), dateExtension(), OutlineExtension, HeadingLink, LinkCard, BrokenLinks, FootnoteHover, MermaidView, ImageView.configure({ bridge: images })],
     content: '',
     editorProps: {
       attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Document', spellcheck: 'true' },
@@ -75,9 +77,11 @@ function mountEditor(host: HTMLElement) {
     onUpdate: onEditorUpdate,
   });
 
+  if (host.dataset.mode === 'edit') mountBlockLayout(editor, page);
   const reader = host.dataset.mode === 'edit' ? mountReader(editor, props.commitFocused) : undefined;
   if (reader && topRow) mountViewSettings(topRow, reader);
   if (host.dataset.mode === 'edit') refreshChanges = mountChanges(editor);
+  startImageUploads(editor);
   startSync(editor, page, props.show, props.commitFocused, reader, reader ? mountWishlist(host) : undefined);
   if (host.dataset.mode === 'edit') mountMinimap(editor);
   if (host.dataset.mode !== 'diagram') mountPreviewScrollState();

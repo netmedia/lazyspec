@@ -83,6 +83,7 @@ interface PreviewSpec {
   name: string;
   type: string;
   matches(node: PMNode): boolean;
+  fallbackView?(node: PMNode, view: EditorView): NodeView;
   watchArrival?(element: HTMLElement, reveal: () => void): (() => void) | undefined;
   render(el: HTMLElement, node: PMNode, previous?: Artwork): Promise<Result> | Result;
   source?(pre: HTMLElement, code: HTMLElement, node: PMNode): void;
@@ -484,7 +485,7 @@ export function previewBlock(spec: PreviewSpec): PreviewBlock {
     props: {
       nodeViews: {
         // Returning null keeps the node's default rendering for sources this spec does not handle.
-        [spec.type]: (node, view, getPos) => (spec.matches(node) ? new BlockView(node, view, getPos) : (null as unknown as NodeView)),
+        [spec.type]: (node, view, getPos) => (spec.matches(node) ? new BlockView(node, view, getPos) : spec.fallbackView?.(node, view) ?? (null as unknown as NodeView)),
       },
       handleKeyDown: arrowIntoBlock,
     },

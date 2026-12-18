@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { PAGE_WIDTH_PRESETS } from '../protocol';
 import { webviewMessage } from './webviewMessage';
 
+it('validates the flush revision and source line for switching to text', () => {
+  expect(webviewMessage({ type: 'switchToText' })).toBe(true);
+  expect(webviewMessage({ type: 'switchToText', line: 0, revision: 1 })).toBe(true);
+  for (const value of [-1, 0.1, null, '1']) {
+    expect(webviewMessage({ type: 'switchToText', line: value })).toBe(false);
+    expect(webviewMessage({ type: 'switchToText', revision: value })).toBe(false);
+  }
+});
+
 describe('view preference messages', () => {
   it('validates each width preset', () => {
     for (const width of PAGE_WIDTH_PRESETS) expect(webviewMessage({ type: 'setPageWidth', width })).toBe(true);

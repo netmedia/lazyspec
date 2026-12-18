@@ -9,6 +9,8 @@ import { sourceProjection } from '../sync';
 import { mountBlame } from './blame';
 import { mountClaudeReference } from './claudeReference';
 import { authorFor, mountChangeCard, type ChangeAuthors } from './card';
+import { classifyBranch } from './branchTone';
+import { markGitHistory } from './historyLabel';
 import { computeChanges } from './diff';
 import { reviewHunks } from './reviewHunks';
 import { lf } from './reviewText';
@@ -35,6 +37,8 @@ export function mountChanges(editor: Editor): () => void {
   let gitBase = false;
   let enabled = false;
   let base: string | null = null;
+  let branch = false;
+  let head: string | null | undefined;
   let unavailable: ChangesBaseUnavailable | undefined;
   let source = '';
   let baseId: number | undefined;
@@ -135,7 +139,7 @@ export function mountChanges(editor: Editor): () => void {
     const focusedMarker = ruler?.root.contains(document.activeElement);
     clearUi();
     const current = changes[index];
-    if (updateDecorations) showChanges(editor, changes, current?.id, select, currentBody);
+    if (updateDecorations) showChanges(editor, changes, current?.id, select, currentBody, gitBase);
     if (changes.length) {
       const property = current?.detail === 'property' ? current : changes.find(change => change.detail === 'property');
       if (property) {
@@ -145,9 +149,13 @@ export function mountChanges(editor: Editor): () => void {
           for (const change of changes.filter(c => c.detail === 'property')) {
             const row = el('div', 'md-change-property md-change-block');
             row.dataset.kind = change.kind;
+            if (change.origin === 'branch') row.classList.add('md-change-branch');
             row.dataset.changeId = String(change.id);
             row.append(el('span', '', (change.note ?? '') + ': '));
-            if (change.previousValue !== undefined) row.append(el('span', 'md-change-removed', change.previousValue));
+            if (change.previousValue !== undefined) {
+              const previous = el('span', 'md-change-removed', change.previousValue);
+              row.append(gitBase ? markGitHistory(previous) : previous);
+            }
             if (change.previousValue !== undefined && change.currentValue !== undefined) row.append(document.createTextNode(' → '));
             if (change.currentValue !== undefined) row.append(el('span', 'md-change-inserted', change.currentValue));
             propertyDiff.append(row);
@@ -160,12 +168,12 @@ export function mountChanges(editor: Editor): () => void {
       if (focusedMarker) ruler.root.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true });
       if (current && cardRequested) {
         const { ranges } = hunks[index];
-        const unavailable = blocked ?? (baseId === undefined ? 'The comparison base is unavailable.' : undefined);
+        const unavailable = blocked ?? (baseId === undefined || (branch && head === undefined) ? 'The comparison base is unavailable.' : undefined);
         card = mountChangeCard(editor, current, index, changes.length, authorFor(current, authors), source, closeCard, {
           acceptReason: unavailable ?? (gitBase ? undefined : 'Choose a Git comparison base in a Git repository to accept changes.'),
           rejectReason: unavailable,
           run: action => requestReview(action, ranges),
-        });
+        }, gitBase);
       }
       if (jump && current) {
         const rect = changeRect(editor, current);
@@ -206,6 +214,16 @@ export function mountChanges(editor: Editor): () => void {
     if (!enabled || base === null || baseId === undefined || blocked || (action === 'accept' && !gitBase)) return;
     const projection = sourceProjection();
     const text = currentSource(projection);
+    if (branch) {
+      if (head === undefined || (head ?? '') === text) return;
+      if (ranges === 'all') {
+        if (text !== reviewText || timer !== undefined) recompute();
+        ranges = hunks.flatMap(hunk => hunk.ranges).sort((a, b) => a.baseFrom - b.baseFrom || a.from - b.from);
+        // The host expands 'all' against HEAD when the explicit selection exceeds its wire limit.
+        if (ranges.length > 65_536) ranges = 'all';
+      }
+    }
+    if (ranges !== 'all' && !ranges.length) return;
     if (ranges !== 'all' && text !== reviewText) { schedule(); return; }
     projection.flush();
     post({ type: 'changesReview', action, baseId, sourceHash: ghostSourceHash(text), ranges });
@@ -221,9 +239,13 @@ export function mountChanges(editor: Editor): () => void {
       const projection = sourceProjection();
       reviewText = currentSource(projection);
       currentBody = splitFrontmatter(reviewText).body;
-      const projected = computeChanges(editor.state.doc, base, reviewText).changes;
+      // A null HEAD denotes a path absent from that commit. Its two-way review starts empty.
+      const reviewBase = head === null ? '' : head ?? base;
+      const threeWay = typeof head === 'string';
+      const all = computeChanges(editor.state.doc, head === null ? '' : base, reviewText, threeWay);
+      const projected = threeWay ? classifyBranch(all, computeChanges(editor.state.doc, reviewBase, reviewText, true)) : all;
       let anchors: ReturnType<typeof sourceBlocks> | undefined;
-      hunks = reviewHunks(base, reviewText, projected, line => {
+      const positionAtLine = (line: number) => {
         anchors ??= sourceBlocks(editor, reviewText, projection);
         let low = 0, high = anchors.length;
         while (low < high) {
@@ -232,7 +254,9 @@ export function mountChanges(editor: Editor): () => void {
           else high = mid;
         }
         return anchors[low - 1]?.anchor ?? 0;
-      });
+      };
+      hunks = branch && head === undefined ? projected.changes.map(change => ({ change, ranges: [] }))
+        : reviewHunks(reviewBase, reviewText, projected.changes, positionAtLine);
     }
     changes = hunks.map(hunk => hunk.change);
     index = changes.length ? Math.min(index, changes.length - 1) : -1;
@@ -307,6 +331,8 @@ export function mountChanges(editor: Editor): () => void {
       index = -1;
       cardRequested = false;
       base = null;
+      head = undefined;
+      branch = false;
       unavailable = undefined;
       authors = undefined;
       currentBody = reviewText = '';
@@ -319,11 +345,15 @@ export function mountChanges(editor: Editor): () => void {
 
   onChangesBase(message => {
     const normalized = message.text === null ? null : lf(message.text);
-    if (base !== normalized || source !== message.label) { index = -1; cardRequested = false; }
+    const nextHead = message.source !== 'branch' ? undefined
+      : typeof message.head === 'string' ? lf(message.head) : message.head;
+    if (base !== normalized || source !== message.label || head !== nextHead) { index = -1; cardRequested = false; }
     baseId = message.baseId;
     blocked = message.blocked;
     gitBase = message.source !== 'save' && message.text !== null;
     base = normalized;
+    branch = message.source === 'branch';
+    head = nextHead;
     unavailable = message.unavailable;
     source = message.label;
     authors = message.authors;

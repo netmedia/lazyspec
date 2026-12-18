@@ -34,9 +34,9 @@ describe('lens heading measurement', () => {
 });
 
 describe('track changes measurement', () => {
-  it('uses the owning block width and line height for each visible inline fragment', () => {
+  it('measures a modified block as a gutter tick with positioned word bands', () => {
     const root = document.createElement('div');
-    root.innerHTML = '<blockquote><p style="line-height: 24px"><span class="md-change-inserted">new words</span>'
+    root.innerHTML = '<blockquote><p class="md-change-block" data-kind="changed" style="line-height: 24px"><span class="md-change-inserted">new words</span>'
       + '<span class="md-change-removed-word"><span class="md-change-removed">old</span></span></p></blockquote>';
     const paragraph = root.querySelector('p')!;
     const added = root.querySelector('.md-change-inserted')!;
@@ -50,11 +50,14 @@ describe('track changes measurement', () => {
     try {
       expect(measureDocument(root)).toMatchObject({
         changes: [
-          { kind: 'added', top: 40, left: 24, width: 440, height: 24, inline: 0 },
-          { kind: 'added', top: 64, left: 24, width: 440, height: 24, inline: 0 },
-          { kind: 'removed', top: 88, left: 24, width: 440, height: 24, inline: 1 },
+          // A block with both edits shares one gutter tick, red over green, and counts once.
+          { kind: 'removed', top: 40, left: 24, width: 440, height: 72, block: 'gutter', part: { index: 0, count: 2 } },
+          { kind: 'added', top: 40, left: 24, width: 440, height: 72, block: 'gutter', part: { index: 1, count: 2 }, uncounted: true },
+          { kind: 'added', top: 40, left: 440, width: 24, height: 24, inline: 0, withinChangedBlock: true },
+          { kind: 'added', top: 64, left: 24, width: 34, height: 24, inline: 0, withinChangedBlock: true },
+          { kind: 'removed', top: 88, left: 24, width: 26, height: 24, inline: 1, withinChangedBlock: true },
         ],
-        maxChangeHeight: 24,
+        maxChangeHeight: 72,
       });
     } finally { canvas.mockRestore(); }
   });
@@ -62,22 +65,23 @@ describe('track changes measurement', () => {
   it('measures a removed block widget and decorates each whole block once', () => {
     const root = document.createElement('div');
     root.innerHTML = '<p class="md-change-block" data-kind="added"><span class="md-change-inserted">new</span></p>'
-      + '<div class="md-change-block md-change-deletion ProseMirror-widget" data-kind="removed"><p>old block</p></div>'
-      + '<p class="md-change-block" data-kind="moved">moved</p><p class="md-change-block" data-kind="changed">changed</p>'
+      + '<div class="md-change-block md-change-deletion ProseMirror-widget" data-kind="removed"><p><span class="md-change-removed">old block</span></p></div>'
+      + '<p class="md-change-block" data-kind="moved"><span class="md-change-inserted">moved</span></p>'
       + '<p class="md-change-block" data-kind="removed" hidden>hidden</p>';
     root.getBoundingClientRect = () => new DOMRect(100, 0, 500, 300);
     [...root.children].slice(0, -1).forEach((el, i) => {
       el.getBoundingClientRect = () => new DOMRect(100, i * 50, 500, i === 1 ? 36 : 24);
     });
-    const added = vi.spyOn(root.querySelector('.md-change-inserted')!, 'getClientRects');
+    const inline = [...root.querySelectorAll('.md-change-inserted, .md-change-removed')]
+      .map(el => vi.spyOn(el, 'getClientRects'));
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     try {
       const { changes, maxChangeHeight } = measureDocument(root);
       expect(changes.map(b => [b.kind, b.top, b.height, b.block])).toEqual([
-        ['added', 0, 24, true], ['removed', 50, 36, true], ['moved', 100, 24, true], ['changed', 150, 24, true],
+        ['added', 0, 24, 'full'], ['removed', 50, 36, 'full'], ['moved', 100, 24, 'full'],
       ]);
       expect(maxChangeHeight).toBe(36);
-      expect(added).not.toHaveBeenCalled();
+      for (const rects of inline) expect(rects).not.toHaveBeenCalled();
     } finally { canvas.mockRestore(); }
   });
 });

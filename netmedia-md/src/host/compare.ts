@@ -36,8 +36,23 @@ async function showSourceDiff(input: vscode.TabInputTextDiff, label: string | un
 }
 
 const isGit = (input: vscode.TabInputTextDiff) => input.original.scheme === 'git' || input.modified.scheme === 'git';
-const canOpenDocument = (input: vscode.TabInputTextDiff) => input.original.scheme === 'git' &&
-  input.modified.scheme === 'file' && markdownName.test(input.modified.path);
+/** The staged copy of a file: SCM's Staged Changes compares it with HEAD. */
+function isIndex(uri: vscode.Uri) {
+  try { return uri.scheme === 'git' && JSON.parse(uri.query).ref === ''; } catch { return false; }
+}
+/** The working file that can show this Git change inline; undefined for two historical revisions. */
+function documentFor({ original, modified }: vscode.TabInputTextDiff): vscode.Uri | undefined {
+  if (original.scheme !== 'git' || !markdownName.test(modified.path)) return;
+  return modified.scheme === 'file' ? modified : isIndex(modified) ? vscode.Uri.file(modified.fsPath) : undefined;
+}
+/** The single view shows the working file, so say when that is more than what is staged. */
+async function explainUnstaged(input: vscode.TabInputTextDiff, uri: vscode.Uri, label: string, column: vscode.ViewColumn) {
+  const state: object | undefined = gitFile(await gitApi(uri), uri)?.repo.state;
+  const changes = state && 'workingTreeChanges' in state && Array.isArray(state.workingTreeChanges) ? state.workingTreeChanges : [];
+  if (!changes.some((change: { uri?: vscode.Uri }) => change.uri?.fsPath === uri.fsPath)) return;
+  const choice = await vscode.window.showInformationMessage('This file also has unstaged changes. The single view shows both.', 'Show Staged Only');
+  if (choice) await openRenderedDiff(input.original, input.modified, label, column);
+}
 const tabOpen = (tab: vscode.Tab) => vscode.window.tabGroups.all.some(g => g.tabs.includes(tab));
 
 export function gitComparisonBase(original: vscode.Uri, uri: vscode.Uri, state: object): { source: 'head' | 'staged' | 'commit'; commit?: string } {
@@ -51,14 +66,16 @@ export function gitComparisonBase(original: vscode.Uri, uri: vscode.Uri, state: 
   return { source, commit };
 }
 async function openDocument(input: vscode.TabInputTextDiff, tab: vscode.Tab, column: vscode.ViewColumn, current: () => boolean) {
-  if (!canOpenDocument(input)) return false;
+  const uri = documentFor(input);
+  if (!uri) return false;
   const pinned = tab.isPinned;
-  if (!await openTrackedDocument(input.modified, input.original, column, tab.isPreview && !pinned, current)) return false;
+  if (!await openTrackedDocument(uri, input.original, column, tab.isPreview && !pinned, current)) return false;
   const opened = activeTab()?.input;
-  if (pinned && opened instanceof vscode.TabInputCustom && opened.viewType === VIEW_TYPE && opened.uri.toString() === input.modified.toString()) {
+  if (pinned && opened instanceof vscode.TabInputCustom && opened.viewType === VIEW_TYPE && opened.uri.toString() === uri.toString()) {
     await vscode.commands.executeCommand('workbench.action.pinEditor');
   }
   if (tabOpen(tab)) await vscode.window.tabGroups.close(tab);
+  if (isIndex(input.modified)) void explainUnstaged(input, uri, tab.label, column).catch(() => { /* Only a hint. */ });
   return true;
 }
 
@@ -150,7 +167,8 @@ async function openComparison(context: vscode.ExtensionContext, openLink: OpenLi
         original: before, modified: after, originalBase: base(dirs[0]), modifiedBase: base(dirs[1]),
         originalLabel: 'Original · read-only',
         modifiedLabel: modified.uri.scheme === 'file' ? 'Your file · working tree' : 'Revision · read-only',
-        syncScroll: context.globalState.get(scrollPreference, true), canOpenDocument: canOpenDocument(input),
+        syncScroll: context.globalState.get(scrollPreference, true), canOpenDocument: !!documentFor(input),
+        gitOnly: original.uri.scheme === 'git' && modified.uri.scheme === 'git',
         autoJump: vscode.workspace.getConfiguration('mdEditor', modified.uri).get('compare.autoJumpToFirstChange') !== false,
       };
       send(message);
@@ -212,7 +230,7 @@ async function openComparison(context: vscode.ExtensionContext, openLink: OpenLi
     } else if (message.type === 'compareSource') {
       void showSourceDiff(input, tab.label, panel.viewColumn);
     } else if (message.type === 'compareOpenDocument') {
-      if (openingDocument || !panel.active || !canOpenDocument(input)) return;
+      if (openingDocument || !panel.active || !documentFor(input)) return;
       openingDocument = true;
       try {
         if (await openDocument(input, tab, panel.viewColumn ?? tab.group.viewColumn, () => panel.active)) {

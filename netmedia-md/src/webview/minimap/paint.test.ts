@@ -1,6 +1,6 @@
 // Minimap canvas tests for theme colours, text runs and diagram thumbnails.
 import { describe, expect, it, vi } from 'vitest';
-import { colourAlpha, paintRegion, paintTile, type Palette } from './paint';
+import { colourAlpha, paintRegion, paintTile, readPaletteSteps, type Palette } from './paint';
 import type { DocLayout } from './measure';
 import { fitScale, lensScale, miniScale } from './geometry';
 
@@ -73,6 +73,22 @@ it('paints syntax colours, plain code, callout titles and property keys in their
 });
 
 describe('change backgrounds', () => {
+  it('reads change colours through the shared CSS variables', () => {
+    const probe = document.createElement('span');
+    document.body.append(probe);
+    try {
+      const steps = readPaletteSteps(probe);
+      let step = steps.next();
+      while (!step.done) step = steps.next();
+      expect(step.value).toMatchObject({
+        added: 'var(--change-added)',
+        removed: 'var(--change-removed)',
+        changed: 'var(--change-changed)',
+        moved: 'var(--change-moved)',
+      });
+    } finally { probe.remove(); }
+  });
+
   function fixture() {
     const draw: { colour: string; alpha: number; rects: number[][] }[] = [];
     const ctx = {
@@ -95,12 +111,28 @@ describe('change backgrounds', () => {
 
   it('paints full-width block bands below normal ink and keeps the gutter at low foreground opacity', () => {
     const { canvas, layout, palette, draw } = fixture();
-    layout.changes = [{ top: 500, left: 0, width: 500, height: 24, kind: 'changed', block: true }];
+    layout.changes = [{ top: 500, left: 0, width: 500, height: 24, kind: 'added', block: 'full' }];
     paintTile(canvas, 0, 100, layout, fitScale(miniScale(24, 10), layout.scrollHeight, 100), palette, 2);
     expect(draw).toEqual([
-      { colour: 'blue', alpha: .46, rects: [[0, 0, 120, 2]] },
+      { colour: 'green', alpha: .46, rects: [[0, 0, 120, 2]] },
       { colour: 'white', alpha: .3 * .28, rects: [[6, .5, 5, .5]] },
-      { colour: 'blue', alpha: 1, rects: [[0, 0, 3, 2]] },
+      { colour: 'green', alpha: 1, rects: [[0, 0, 3, 2]] },
+    ]);
+  });
+
+  it('paints only a blue gutter tick and two word bands for a modified block in the lens', () => {
+    const { canvas, layout, palette, draw } = fixture();
+    layout.changes = [
+      { top: 100, left: 0, width: 500, height: 24, kind: 'changed', block: 'gutter' },
+      { top: 100, left: 20, width: 40, height: 24, kind: 'added', withinChangedBlock: true },
+      { top: 100, left: 80, width: 50, height: 24, kind: 'removed', withinChangedBlock: true },
+    ];
+    paintRegion(canvas, 20, 100, layout, lensScale(miniScale(24, 10), 2), palette, 2);
+    expect(draw).toEqual([
+      { colour: 'green', alpha: .46, rects: [[16, 16.5, 8, 4]] },
+      { colour: 'red', alpha: .46, rects: [[28, 16.5, 10, 4]] },
+      { colour: 'white', alpha: .3, rects: [[12, 84, 10, 2.5]] },
+      { colour: 'blue', alpha: 1, rects: [[0, 16.5, 3, 4]] },
     ]);
   });
 
@@ -122,7 +154,7 @@ describe('change backgrounds', () => {
 
   it('fits a tiny change at the end of a long document and includes its expanded edge in a crop', () => {
     const { canvas, layout, palette, draw } = fixture();
-    layout.changes = [{ top: 99_976, left: 0, width: 500, height: 24, kind: 'removed', block: true }];
+    layout.changes = [{ top: 99_976, left: 0, width: 500, height: 24, kind: 'removed', block: 'full' }];
     const scale = fitScale(miniScale(24, 10), layout.scrollHeight, 100);
     paintRegion(canvas, 90, 9, layout, scale, palette, 2);
     expect(draw).toEqual([

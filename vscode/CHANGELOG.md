@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1
+
+- **Your Markdown editor choice stays:** LazySpec sets the formatted editor for `**/openspec/**/*.md` only while no
+  editor is set for it, and no longer writes it back over another editor you chose (for example netmedia.md).
+
 ## 0.23.0
 
 - **Where a story comes from (stories schema 4, SP 18.6):** the story page shows **Justification** between Tasks and

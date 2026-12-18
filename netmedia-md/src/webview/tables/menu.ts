@@ -1,5 +1,6 @@
 // Table menus: builds the row / column action lists and opens them in the shared Popup (menus/popup.ts).
 // Used by the hover grips, the right-click menu and the keyboard shortcut, so every path runs the same actions.
+import { shortcutLabel } from '../shortcuts';
 import type { Editor } from '@tiptap/core';
 import { CellSelection } from '@tiptap/pm/tables';
 import { Popup, closeOnOutside } from '../menus/popup';
@@ -30,10 +31,10 @@ export function columnItems(editor: Editor, pos: number, col: number, prefix = '
     run: run((n) => setAlign(n, col, al === a ? null : a)),
   });
   return [
-    { section: 'Column', title: 'Insert left', hint: '⌘⌥←', run: run((n) => insertColumn(n, col)) },
-    { section: 'Column', title: 'Insert right', hint: '⌘⌥→', run: run((n) => insertColumn(n, col + 1)) },
-    ...(col > 0 ? [{ section: 'Column', title: 'Move left', hint: '⌘⌥⇧←', run: run((n) => moveColumn(n, col, -1)) }] : []),
-    ...(col < colCount(t) - 1 ? [{ section: 'Column', title: 'Move right', hint: '⌘⌥⇧→', run: run((n) => moveColumn(n, col, 1)) }] : []),
+    { section: 'Column', title: 'Insert left', hint: shortcutLabel('Mod+Alt+ArrowLeft'), run: run((n) => insertColumn(n, col)) },
+    { section: 'Column', title: 'Insert right', hint: shortcutLabel('Mod+Alt+ArrowRight'), run: run((n) => insertColumn(n, col + 1)) },
+    ...(col > 0 ? [{ section: 'Column', title: 'Move left', hint: shortcutLabel('Mod+Alt+Shift+ArrowLeft'), run: run((n) => moveColumn(n, col, -1)) }] : []),
+    ...(col < colCount(t) - 1 ? [{ section: 'Column', title: 'Move right', hint: shortcutLabel('Mod+Alt+Shift+ArrowRight'), run: run((n) => moveColumn(n, col, 1)) }] : []),
     aligned('left'), aligned('center'), aligned('right'),
     ...(rowCount(t) > 2 ? [
       { section: `${prefix}Sort`, title: 'Sort A → Z', run: run((n) => sortRows(n, col, 'asc')) },
@@ -48,11 +49,11 @@ export function rowItems(editor: Editor, pos: number, row: number, prefix = ''):
   if (t?.type.name !== 'table') return [];
   const run = (op: Op) => () => { runOp(editor, pos, op); };
   const items: PopItem[] = [];
-  if (row > 0) items.push({ section: `${prefix}Insert`, title: 'Insert above', hint: '⌘⌥↑', run: run((n) => insertRow(n, row)) });
-  items.push({ section: `${prefix}Insert`, title: 'Insert below', hint: '⌘⌥↓', run: run((n) => insertRow(n, row + 1)) });
+  if (row > 0) items.push({ section: `${prefix}Insert`, title: 'Insert above', hint: shortcutLabel('Mod+Alt+ArrowUp'), run: run((n) => insertRow(n, row)) });
+  items.push({ section: `${prefix}Insert`, title: 'Insert below', hint: shortcutLabel('Mod+Alt+ArrowDown'), run: run((n) => insertRow(n, row + 1)) });
   if (row > 0) {
-    if (row > 1) items.push({ section: `${prefix}Move`, title: 'Move up', hint: '⌘⌥⇧↑', run: run((n) => moveRow(n, row, -1)) });
-    if (row < rowCount(t) - 1) items.push({ section: `${prefix}Move`, title: 'Move down', hint: '⌘⌥⇧↓', run: run((n) => moveRow(n, row, 1)) });
+    if (row > 1) items.push({ section: `${prefix}Move`, title: 'Move up', hint: shortcutLabel('Mod+Alt+Shift+ArrowUp'), run: run((n) => moveRow(n, row, -1)) });
+    if (row < rowCount(t) - 1) items.push({ section: `${prefix}Move`, title: 'Move down', hint: shortcutLabel('Mod+Alt+Shift+ArrowDown'), run: run((n) => moveRow(n, row, 1)) });
     if (prefix) items.push({ section: 'Row', title: 'Select row', run: () => {
       selectLine(editor, pos, 'row', row);
       editor.view.focus();

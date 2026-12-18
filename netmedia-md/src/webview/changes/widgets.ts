@@ -1,5 +1,5 @@
 // Review-only DOM widgets. Parsed old blocks never become editor document content.
-import { DOMSerializer, type Node as PMNode, type Schema } from '@tiptap/pm/model';
+import { DOMSerializer, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
 import { Decoration } from '@tiptap/pm/view';
 import { setRefDefs } from '../markdown/nodes/links';
@@ -10,7 +10,7 @@ import type { Change } from './types';
 // A native click inside contenteditable=false otherwise leaves the DOM selection
 // in a widget that ProseMirror deliberately ignores. Resolve the live mapped
 // anchor instead of letting the browser place a caret in historical content.
-export function historyWidget(pos: number, create: () => HTMLElement, side = -1): Decoration {
+export function historyWidget(pos: number, create: () => HTMLElement, side = -1, marks?: readonly Mark[]): Decoration {
   return Decoration.widget(pos, (view, getPos) => {
     const root = create();
     root.classList.add('md-change-history');
@@ -37,7 +37,7 @@ export function historyWidget(pos: number, create: () => HTMLElement, side = -1)
       event.stopPropagation();
     });
     return root;
-  }, { side, ignoreSelection: true, stopEvent: () => true });
+  }, { side, ignoreSelection: true, stopEvent: () => true, ...(marks ? { marks } : {}) });
 }
 
 export function removedWord(text: string, code = false, id?: number): HTMLElement {

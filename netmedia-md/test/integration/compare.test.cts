@@ -129,6 +129,12 @@ describe('Git Markdown comparison routing', () => {
         api._test.lastChangesBase(uri)?.text === before, 'explicit HEAD base despite staged changes');
       await closeAll();
       await vscode.commands.executeCommand('vscode.diff', git.toGitUri(uri, 'HEAD'), git.toGitUri(uri, ''), 'Staged change', { override: 'default' });
+      await until(word, 'staged change opens in the single view');
+      await until(() => api._test.lastChangesBase(uri)?.source === 'head' &&
+        api._test.lastChangesBase(uri)?.text === before, 'staged change compares with HEAD');
+      await closeAll();
+      const commit = execFileSync('git', ['-C', tmp, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      await vscode.commands.executeCommand('vscode.diff', git.toGitUri(uri, commit), git.toGitUri(uri, commit.slice(0, 12)), 'Two commits', { override: 'default' });
       await until(compare, 'two Git revisions fall back to comparison');
       await api._test.simulateCompareMessage({ type: 'compareOpenDocument' });
       assert.ok(compare(), 'revision-only comparison cannot become an editable document');

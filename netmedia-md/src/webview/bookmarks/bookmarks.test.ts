@@ -20,6 +20,37 @@ const send = (data: HostMessage) => window.dispatchEvent(new MessageEvent('messa
 const latest = <T extends WebviewMessage['type']>(type: T) =>
   post.mock.calls.slice().reverse().map(([message]) => message).find((message): message is Extract<WebviewMessage, { type: T }> => message.type === type);
 
+it.each([
+  ['Plain paragraph', 'paragraph', 'Plain paragraph'],
+  ['## Heading text', 'heading', 'Heading text'],
+  ['- First item\n- Second item', 'listItem', 'First item'],
+])('opens the note editor for the entire block at a caret in %s', (markdown, targetNode, exact) => {
+  vi.useFakeTimers();
+  const page = document.body.appendChild(document.createElement('div'));
+  const editor = new Editor({ element: page, extensions: extensions(), content: parse(markdown) });
+  const bookmarks = mountBookmarks(editor, () => {});
+  try {
+    send({ type: 'bookmarksState', revision: 0, anchors: [] });
+    const caret = TextSelection.atStart(editor.state.doc).from + 2;
+    editor.commands.setTextSelection(caret);
+    expect(editor.state.selection.empty).toBe(true);
+    send({ type: 'bookmarkCommand', action: 'comment' });
+    vi.advanceTimersByTime(60);
+    const form = page.querySelector('[aria-label="Add annotation"]')!;
+    expect(form.querySelector('input[value=comment]:checked')).toBeTruthy();
+    expect(latest('annotationPut')).toBeUndefined();
+    form.querySelector<HTMLTextAreaElement>('textarea')!.value = 'A block comment.';
+    form.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    expect(latest('annotationPut')?.anchor).toMatchObject({ type: 'comment', targetNode, quote: { exact } });
+  } finally {
+    bookmarks.dispose();
+    editor.destroy();
+    page.remove();
+    post.mockClear();
+    vi.useRealTimers();
+  }
+});
+
 it('uses actual block, image and table selections for the quick bookmark command', () => {
   vi.useFakeTimers();
   const markdown = ['# Heading', 'Paragraph with ![image](asset.png)', '- List item',

@@ -9,7 +9,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
-import { languageLabel } from './nodes/code';
+import { codeBlockView, languageLabel } from './nodes/code';
 
 /**
  * GitHub alerts (`> [!NOTE]` …) as styled callouts (role=note), footnote refs `[^1]` as superscripts,
@@ -98,7 +98,8 @@ function collect(doc: PMNode, from: number, to: number, decos: Decoration[]) {
       return false;
     }
     if (node.type.name === 'codeBlock') {
-      if (node.attrs.language) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-lang': languageLabel(String(node.attrs.language)) }));
+      // Mermaid owns a custom preview wrapper. Other fences put the label on their own editor node view.
+      if (String(node.attrs.language).trim().toLowerCase() === 'mermaid') decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-lang': languageLabel(String(node.attrs.language)) }));
       const lines = node.textContent.split('\n').length;
       decos.push(
         Decoration.widget(pos + 1, copyButton, { side: -1, key: 'copy', ignoreSelection: true, stopEvent: () => true }),
@@ -195,7 +196,10 @@ export const Alerts = Extension.create({
           init: (_config, state) => fullDecorations(state.doc),
           apply: (tr, set) => updateDecorations(set, tr),
         },
-        props: { decorations: (state) => alertsKey.getState(state), domParser: softBreakParser(this.editor.schema) },
+        props: {
+          decorations: state => alertsKey.getState(state), domParser: softBreakParser(this.editor.schema),
+          nodeViews: { codeBlock: codeBlockView },
+        },
       }),
     ];
   },

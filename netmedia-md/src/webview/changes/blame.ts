@@ -56,13 +56,13 @@ export function mountBlame(editor: Editor, closeChange?: () => boolean): () => v
   let hoverDelay = DEFAULT_SETTINGS.blameHoverDelay;
 
   function cancelShow() {
-    clearTimeout(showTimer);
+    if (showTimer !== undefined) clearTimeout(showTimer);
     showTimer = undefined;
   }
 
   function close(focus = false) {
     cancelShow();
-    clearTimeout(hideTimer);
+    if (hideTimer !== undefined) clearTimeout(hideTimer);
     hideTimer = undefined;
     if (focus && (tooltip?.contains(document.activeElement) || card?.contains(document.activeElement)))
       editor.view.focus();

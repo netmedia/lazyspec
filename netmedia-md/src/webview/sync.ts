@@ -1,14 +1,14 @@
 // Document sync with the host: apply `update`s (applyMarkdown), debounce and flush edits (incremental, minimal-diff
 // serialize against the loaded source, post `edit`), scroll → source line mapping, link clicks, the source shortcut,
-// and image paste / drop / upload.
-import type { Editor } from '@tiptap/core';
+// and native editor switching.
+import type { Editor, EditorEvents } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
-import type { Slice } from '@tiptap/pm/model';
 import { isReadingPosition } from '../shared/readingPosition';
 import { DEBOUNCE_MS, MAX_BYTES } from '../protocol';
 import { canCheckpoint, checkpoint, loadCheckpoint, onHostMessage, post } from './bridge';
 import { composeBody, detectEol, parse, prepareSourceMap, sourceMap, splitFrontmatter, withEol } from './markdown/markdown';
 import type { SourceMap } from './markdown/markdown';
+import { DraftBody } from './markdown/draftBody';
 import { setImageBase } from './markdown/nodes/images';
 import { applyPaneLayout, applySettings } from './settings';
 import { runPageAction } from './pageActions';
@@ -21,6 +21,8 @@ import { conflictCard } from './merge/card';
 import { preserveMergeSelection } from './merge/selection';
 import { navigateChanges } from './changes/types';
 import { mountExternalFlash } from './external/flash';
+import { matchesShortcut } from './shortcuts';
+import { revealExactLine, sourceLineAtCaret } from './revealLine';
 export { setChangesNavigator } from './changes/types';
 
 let editor: Editor;
@@ -28,13 +30,13 @@ let showProps: (frontmatter: string) => void;
 let frontmatter = '';
 let loadedBody = ''; // original line endings, including mixed-EOL files
 let source: SourceMap | undefined; // the body the editor was loaded from: untouched blocks keep its bytes
+let draftBody: DraftBody | undefined;
 let eol: '\n' | '\r\n' = '\n';
 let lastSent: string | undefined;
 let baseVersion = 0; // version of the last host `update` this view applied
 let timer: ReturnType<typeof setTimeout> | undefined;
 let applying = false;
 export const isApplyingMarkdown = () => applying;
-let imgReq = 0;
 let revision = 0;
 let acknowledged = 0;
 let pendingCheckpoint = loadCheckpoint();
@@ -65,24 +67,12 @@ function queueCheckpoint() {
     else recordCheckpoint();
   });
 }
-interface ImageBatch {
-  from: number;
-  to: number;
-  original: Slice;
-  valid: boolean;
-  remaining: number;
-  paths: (string | undefined)[];
-}
-const batches = new Set<ImageBatch>();
-const uploads = new Map<number, { batch: ImageBatch; index: number }>();
 let blockLines: number[] | undefined; // cached start line of every top-level block
 
 /** Full document text as the host should see it: only changed top-level blocks are re-serialized. */
 function currentMarkdown(): string {
   if (source?.doc === editor.state.doc) return frontmatter + loadedBody;
-  const body = composeBody(editor.state.doc, source);
-  blockLines ??= indexLines(body);
-  return frontmatter + withEol(body.text, eol);
+  return frontmatter + (draftBody?.read(editor.state.doc) ?? withEol(composeBody(editor.state.doc, source).text, eol));
 }
 
 /** Current source with visual block starts. Reviewing an unchanged page never posts an edit. */
@@ -131,6 +121,7 @@ function applyMarkdown(md: string) {
   loadedBody = parts.body;
   source = sourceMap(body, editor.state.doc); // after setContent's appended transactions (e.g. the trailing paragraph)
   blockLines = undefined;
+  draftBody = new DraftBody(source, eol);
   prepareScrollIndex(source);
   const max = editor.state.doc.content.size;
   try {
@@ -141,8 +132,9 @@ function applyMarkdown(md: string) {
 }
 
 /** Editor `onUpdate`: a user change; schedule the debounced flush. */
-export function onEditorUpdate() {
+export function onEditorUpdate({ editor: updated, transaction }: EditorEvents['update']) {
   if (applying) return;
+  draftBody?.update(transaction, updated.state.doc);
   blockLines = undefined;
   clearTimeout(timer);
   timer = setTimeout(flush, DEBOUNCE_MS);
@@ -159,73 +151,13 @@ export function setFrontmatter(text: string) {
   flush();
 }
 
-function finishImage(requestId: number, path?: string) {
-  const upload = uploads.get(requestId);
-  if (!upload) return;
-  uploads.delete(requestId);
-  const { batch, index } = upload;
-  batch.paths[index] = path;
-  if (--batch.remaining) return;
-  batches.delete(batch);
-  const paths = batch.paths.filter((value): value is string => !!value);
-  if (paths.length < batch.paths.length) toast('Some images could not be saved.');
-  if (!paths.length) return;
-  if (!editor.isEditable || !batch.valid || !batch.original.eq(editor.state.doc.slice(batch.from, batch.to)) ||
-      !editor.commands.insertContentAt({ from: batch.from, to: batch.to }, paths.map((src) => ({
-        type: 'image', attrs: { src },
-      })), { updateSelection: false })) {
-    toast(`Images saved. Insert from the image picker: ${paths.join(', ')}`, 6000);
-  }
-}
-
-function sendImages(files: File[], from: number, to = from) {
-  if (!files.length) return;
-  const batch: ImageBatch = {
-    from, to, original: editor.state.doc.slice(from, to), valid: true, remaining: files.length,
-    paths: Array(files.length).fill(undefined),
-  };
-  batches.add(batch);
-  files.forEach((file, index) => {
-    const requestId = ++imgReq;
-    uploads.set(requestId, { batch, index });
-    const reader = new FileReader();
-    reader.onerror = reader.onabort = () => finishImage(requestId);
-    reader.onload = () => {
-      const url = String(reader.result);
-      post({ type: 'saveImage', requestId, name: file.name || 'image', mime: file.type || 'image/png', data: url.slice(url.indexOf(',') + 1) });
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-export function sendImage(file: File) {
-  const { from, to } = editor.state.selection;
-  sendImages([file], from, to);
-}
-
-const imageFiles = (dt: DataTransfer | null) => Array.from(dt?.files ?? []).filter((f) => f.type.startsWith('image/'));
-
-export const handlePaste = (_v: EditorView, e: ClipboardEvent) => {
-  const files = imageFiles(e.clipboardData);
-  const { from, to } = editor.state.selection;
-  sendImages(files, from, to);
-  return files.length > 0;
-};
-
-export const handleDrop = (view: EditorView, e: DragEvent) => {
-  const files = imageFiles(e.dataTransfer);
-  const anchor = view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
-  sendImages(files, anchor ?? view.state.selection.from);
-  return files.length > 0;
-};
-
 // Word-view scrolling follows the top visible block. Explicit view switches can reveal the same block in either direction.
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSourceReveal: number | undefined;
 
 function reportScroll() {
   scrollTimer = undefined;
-  // An edit's pending serialization also rebuilds the line index.
+  // Coalesce source-line lookup while the user is still editing.
   if (!blockLines && timer !== undefined) {
     scrollTimer = setTimeout(reportScroll, 120);
     return;
@@ -301,6 +233,17 @@ export function reserveReadingOffset(view: EditorView, position: unknown) {
 
 /** Wire the editor to the host and announce `ready` (the host answers with `resources` + the first `update`). */
 export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: string) => void, commitProperties: () => void, reader?: Reader, wishlist?: ReturnType<typeof import('./wishlist').mountWishlist>) {
+  const mode = document.getElementById('editor')?.dataset.mode;
+  let switching = false;
+  function prepareTextSwitch() {
+    if (switching || lastSent === undefined || recovery) return;
+    commitProperties();
+    flush();
+    const line = sourceLineAtCaret(editor, sourceProjection()) ?? visibleSourceLine();
+    switching = true;
+    document.body.inert = true;
+    post({ type: 'switchToText', line, revision: acknowledged < revision ? revision : undefined });
+  }
   window.addEventListener('md-flush', flush); // a diagram tab is about to open: send pending edits first
   // a block's Source: the whole document's markdown beside the Word view, at the top-level block holding `pos`
   window.addEventListener('md-source-at', (e) => {
@@ -316,18 +259,6 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
   editor = ed;
   showProps = props;
   const flashExternal = mountExternalFlash(ed);
-  editor.on('transaction', ({ transaction }) => {
-    if (!transaction.docChanged) return;
-    for (const batch of batches) {
-      if (!batch.valid) continue;
-      const from = transaction.mapping.mapResult(batch.from, 1);
-      const to = transaction.mapping.mapResult(batch.to, batch.from === batch.to ? 1 : -1);
-      batch.valid = !from.deleted && !to.deleted && from.pos <= to.pos;
-      batch.from = from.pos;
-      batch.to = to.pos;
-    }
-  });
-
   // The host opens links so the webview cannot navigate or launch an app on its own.
   page.addEventListener('click', (e) => {
     const href = (e.target as Element).closest('a')?.getAttribute('href');
@@ -346,26 +277,24 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
   page.addEventListener('keydown', (e) => { if (e.defaultPrevented) e.stopPropagation(); });
 
   document.addEventListener('keydown', (e) => {
-    if (!e.defaultPrevented && !e.isComposing && e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'F5' &&
-        navigateChanges(e.shiftKey ? -1 : 1)) {
+    const changeDirection = matchesShortcut(e, 'nextChange') ? 1 : matchesShortcut(e, 'previousChange') ? -1 : 0;
+    if (changeDirection && navigateChanges(changeDirection)) {
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    if (e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.shiftKey) return;
-    const save = !e.altKey && e.code === 'KeyS';
-    const source = e.altKey && e.code === 'KeyM';
-    if (!save && !source) return;
+    const switchView = matchesShortcut(e, 'switchView');
+    if (!switchView && !matchesShortcut(e, 'save')) return;
     e.preventDefault();
     e.stopPropagation();
+    if (switching) return;
+    if (switchView && mode !== 'diagram' && mode !== 'drive') return prepareTextSwitch();
     commitProperties();
-    if (source) showSourceBeside();
-    else {
-      flush();
-      post({ type: 'saveDocument' });
-    }
+    if (switchView) return showSourceBeside();
+    flush();
+    post({ type: 'saveDocument' });
   });
-  if (document.getElementById('editor')?.dataset.mode === 'drive') {
+  if (mode === 'drive') {
     window.addEventListener('md-drive-flush', () => { commitProperties(); flush(); });
   }
   window.addEventListener('blur', () => { commitProperties(); if (timer !== undefined) flush(); });
@@ -394,7 +323,12 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
     post({ type: 'resolveMerge', version: mergeVersion, id, choice });
   });
   onHostMessage((m) => {
-    if (m.type === 'diskChange') showDiskChange(m);
+    if (m.type === 'prepareTextSwitch') prepareTextSwitch();
+    else if (m.type === 'textSwitchCancelled' && switching) {
+      switching = false;
+      document.body.inert = false;
+    }
+    else if (m.type === 'diskChange') showDiskChange(m);
     else if (m.type === 'diskMerge') {
       if (m.version < baseVersion) return;
       mergeVersion = m.version;
@@ -431,7 +365,8 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
       if (before && source) flashExternal(before, { source, frontmatter });
     } else if (m.type === 'revealSourceLine') {
       reader?.cancelRestore();
-      revealSourceLine(m.line);
+      if (!m.exact || !revealExactLine(editor, currentMarkdown(), sourceProjection(), m.line)) revealSourceLine(m.line);
+      lastSourceReveal = window.scrollY;
     } else if (m.type === 'editAccepted') {
       acknowledged = Math.max(acknowledged, m.revision);
       if (acknowledged === revision && timer === undefined && pendingCheckpoint === lastSent) recordCheckpoint();
@@ -442,8 +377,6 @@ export function startSync(ed: Editor, page: HTMLElement, props: (frontmatter: st
     } else if (m.type === 'resources') {
       setImageBase(m.baseUri);
       if (lastSent !== undefined) applyMarkdown(currentMarkdown()); // re-render images with the new base
-    } else if (m.type === 'imageSaved') {
-      finishImage(m.requestId, m.path);
     } else if (m.type === 'settings') {
       applySettings(m.settings, reader);
     } else if (m.type === 'paneLayout') {

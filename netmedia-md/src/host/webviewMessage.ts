@@ -41,6 +41,7 @@ export function webviewMessage(input: unknown): input is WebviewMessage {
     case 'scroll': return integer(m.line);
     case 'readingPosition': return isReadingPosition(m.position);
     case 'showSource': return m.line === undefined || integer(m.line);
+    case 'switchToText': return (m.line === undefined || integer(m.line)) && (m.revision === undefined || integer(m.revision));
     case 'openLink': return str(m.href, MAX_LINK_LENGTH);
     case 'compareOpenLink': return (m.side === 'original' || m.side === 'modified') && str(m.href, MAX_LINK_LENGTH);
     case 'copyClaudeReference':

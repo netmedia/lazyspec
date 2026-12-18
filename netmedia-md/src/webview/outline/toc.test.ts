@@ -83,3 +83,37 @@ describe('managed table of contents', () => {
     }
   });
 });
+
+it('patches just the renamed row in each canonical TOC and handles a new slug collision', () => {
+  const stale = `${open}\n\n- [Stale](#old)\n\n${close}`;
+  const editor = editorFor(`${stale}\n\n# First\n\n## Last\n\n${stale}\n\nTrailing text.\n`);
+  try {
+    const rename = (name: string) => {
+      let heading = 0;
+      editor.state.doc.forEach((node, pos) => { if (node.type.name === 'heading' && node.attrs.level === 1) heading = pos; });
+      const node = editor.state.doc.nodeAt(heading)!;
+      editor.view.dispatch(editor.state.tr.insertText(name, heading + 1, heading + node.nodeSize - 1));
+    };
+    const rows = () => {
+      const groups: { first: string; nested: typeof editor.state.doc }[] = [];
+      editor.state.doc.forEach(node => {
+        if (node.type.name !== 'managedToc') return;
+        const top = node.firstChild!.firstChild!;
+        groups.push({ first: top.firstChild!.textContent, nested: top.lastChild! });
+      });
+      return groups;
+    };
+    rename('A');
+    const canonical = rows();
+    expect(canonical.map(g => [g.first, g.nested.textContent])).toEqual([['A', 'Last'], ['A', 'Last']]);
+    rename('Ab');
+    const patched = rows();
+    for (let i = 0; i < patched.length; i++) {
+      expect(patched[i].first).toBe('Ab');
+      expect(patched[i].nested).toBe(canonical[i].nested);
+    }
+    expect(composeBody(editor.state.doc).text.match(/\[Ab\]\(#ab\)/g)).toHaveLength(2);
+    rename('Last');
+    expect(composeBody(editor.state.doc).text.match(/\[Last\]\(#last-1\)/g)).toHaveLength(2);
+  } finally { editor.destroy(); }
+});

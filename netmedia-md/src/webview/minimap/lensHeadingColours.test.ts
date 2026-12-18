@@ -1,6 +1,6 @@
 // Heading contrast tests for light, dark and high-contrast lens backgrounds.
 import { expect, it } from 'vitest';
-import { resolveHeadingColours } from './lensHeadingColours';
+import { headingColourReader, resolveHeadingColours } from './lensHeadingColours';
 
 function contrast(fg: string, backdrop: string, opacity: number, behind: number): number {
   const [r, g, b, a = 1] = fg.match(/[\d.]+/g)!.map(Number);
@@ -33,4 +33,9 @@ it('falls back to editor ink and raises backdrop opacity if a mid-tone theme nee
   expect(colours.ink).toBe('rgba(0, 0, 0, 1)');
   expect(colours.opacity).toBe(1);
   expect(contrast(colours.muted, colours.backdrop, colours.opacity, 255)).toBeGreaterThanOrEqual(4.5);
+});
+
+it('reads computed opaque sRGB without a canvas readback', () => {
+  const read = headingColourReader();
+  expect(read('rgb(127, 0, 250)', [0, 0, 0, 1])).toEqual([127, 0, 250, 1]);
 });

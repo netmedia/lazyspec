@@ -4,7 +4,7 @@ import vscode from 'vscode';
 import type { TestApi } from './helpers.cjs';
 
 describe('Word View Claude reference', () => {
-  it('copies three paragraphs via the command and Alt+K, and the caret block', async function () {
+  it('copies three paragraphs via the command and the platform shortcut, and the caret block', async function () {
     this.timeout(30_000);
     const root = vscode.workspace.workspaceFolders![0].uri;
     const uri = vscode.Uri.joinPath(root, 'claude-reference-test.md');

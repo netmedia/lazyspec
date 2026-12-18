@@ -35,7 +35,7 @@ export async function gitApi(uri: vscode.Uri): Promise<GitApi | undefined> {
 
 export const validCommit = (value: string): boolean => /^[0-9a-f]{4,64}$/.test(value);
 
-interface GitFile { repo: Repository; relative: string; gitPath?: string }
+export interface GitFile { repo: Repository; relative: string; gitPath?: string }
 
 export function gitFile(api: GitApi | undefined, uri: vscode.Uri): GitFile | undefined {
   let repo: Repository | null | undefined;
@@ -62,7 +62,7 @@ export function watchGitApi(api: GitApi, refresh: (delay: number) => void, close
 export function watchGitRepository(file: GitFile, refresh: () => void): vscode.Disposable {
   // The Git API can take longer to report external commits for custom editors outside the workspace.
   const refs = vscode.workspace.createFileSystemWatcher(
-    new vscode.RelativePattern(file.repo.rootUri, '.git/{HEAD,index,refs/heads/**,packed-refs}'));
+    new vscode.RelativePattern(file.repo.rootUri, '.git/{HEAD,index,refs/heads/**,refs/remotes/**,packed-refs}'));
   return vscode.Disposable.from(file.repo.state.onDidChange(refresh), refs,
     refs.onDidCreate(refresh), refs.onDidChange(refresh), refs.onDidDelete(refresh));
 }
@@ -73,7 +73,8 @@ function gitBytes(file: GitFile, args: string[], input?: string): Promise<Buffer
       cwd: file.repo.rootUri.fsPath, encoding: 'buffer', timeout: 5000, maxBuffer: 16 * 1024 * 1024,
     }, (error, stdout) => {
       // Filter drivers can echo document text in stderr. Keep their output out of notifications.
-      if (error) reject(Object.assign(new Error('Git could not complete the review operation.'), { code: error.code }));
+      if (error) reject(Object.assign(new Error('Git could not complete the review operation.'),
+        { code: error.killed || error.signal ? undefined : error.code }));
       else resolve(stdout);
     });
     child.stdin?.on('error', () => {});
@@ -81,7 +82,7 @@ function gitBytes(file: GitFile, args: string[], input?: string): Promise<Buffer
   });
 }
 
-async function git(file: GitFile, args: string[], input?: string): Promise<string> {
+export async function git(file: GitFile, args: string[], input?: string): Promise<string> {
   return (await gitBytes(file, args, input)).toString('utf8');
 }
 
@@ -211,19 +212,28 @@ export async function readReviewIndex(file: GitFile): Promise<ReviewIndex> {
 export const readSavedText = async (uri: vscode.Uri) => new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
 
 export async function readHistoricalBase(file: GitFile, uri: vscode.Uri, ref: string): Promise<string | undefined> {
-  try { return (await file.repo.show(ref, uri.fsPath)).replace(/^\uFEFF/, ''); }
+  let text: string;
+  try { text = await file.repo.show(ref, uri.fsPath); }
   catch (error) {
     if (await missingAtRef(file, ref)) return undefined;
     throw error;
   }
+  // Git show can produce empty output for an absent path containing wildcard characters.
+  if (!text && await missingAtRef(file, ref)) return undefined;
+  return text.replace(/^\uFEFF/, '');
 }
 
-type BaseContent = Pick<Extract<HostMessage, { type: 'changesBase' }>, 'text' | 'unavailable' | 'error' | 'blocked'>;
+type BaseContent = Pick<Extract<HostMessage, { type: 'changesBase' }>, 'text' | 'head' | 'unavailable' | 'error' | 'blocked'>;
 function unavailableBase(label: string, reason: string): BaseContent {
   return { text: null, unavailable: { label, detail: reason + ' No changes are shown.' } };
 }
 
-interface BaseSelection { source: ChangesSource; ref: string; cached?: string; gitAvailable: boolean }
+export function unreadableChangesBase(): BaseContent {
+  const reason = 'Could not read the selected base.';
+  return { ...unavailableBase('Base unavailable', reason), error: reason };
+}
+
+interface BaseSelection { source: ChangesSource; ref: string; headRef?: string; cached?: string; gitAvailable: boolean }
 export async function readChangesBase(file: GitFile | undefined, uri: vscode.Uri, selection: BaseSelection): Promise<BaseContent> {
   const { source, ref, cached, gitAvailable } = selection;
   if (!file) return gitAvailable || uri.scheme === 'untitled'
@@ -238,7 +248,15 @@ export async function readChangesBase(file: GitFile | undefined, uri: vscode.Uri
       return unavailableBase('Untracked', 'Git has no staged or committed version of this file.');
 
     let text = cached;
-    if (text === undefined) {
+    let head: string | undefined;
+    if (source === 'branch') {
+      if (!selection.headRef || !validCommit(selection.headRef)) return unreadableChangesBase();
+      if (!ref)
+        return unavailableBase('Base unavailable', 'There is no common ancestor with the selected branch.');
+      if (!validCommit(ref)) return unreadableChangesBase();
+      head = await readHistoricalBase(file, uri, selection.headRef);
+      text = head === undefined ? undefined : cached ?? await readHistoricalBase(file, uri, ref) ?? '';
+    } else if (text === undefined) {
       if (source === 'save') {
         if ((await vscode.workspace.fs.stat(uri)).size > MAX_BYTES)
           return { ...unavailableBase('Base unavailable', 'The saved version exceeds 1 MB.'), error: 'Base exceeds 1 MB.' };
@@ -250,18 +268,17 @@ export async function readChangesBase(file: GitFile | undefined, uri: vscode.Uri
     }
 
     if (text === undefined) {
-      if (status.startsWith('A') && (source === 'head' || source === 'commit'))
+      if (status.startsWith('A') && (source === 'head' || source === 'branch' || source === 'commit'))
         return unavailableBase('New file · staged', 'This file is staged and has no version in the selected commit.');
       return unavailableBase('No base version', 'This file has no version in the selected changes source.');
     }
-    if (Buffer.byteLength(text) > MAX_BYTES)
+    if (Buffer.byteLength(text) > MAX_BYTES || (head !== undefined && Buffer.byteLength(head) > MAX_BYTES))
       return { ...unavailableBase('Base unavailable', 'The selected base exceeds 1 MB.'), error: 'Base exceeds 1 MB.' };
-    return { text };
+    return head === undefined ? { text } : { text, head };
   } catch (error) {
     if (error instanceof ReviewConflictError)
       return { ...unavailableBase('Merge conflicts', error.message), error: error.message, blocked: error.message };
-    const reason = 'Could not read the selected base.';
-    return { ...unavailableBase('Base unavailable', reason), error: reason };
+    return unreadableChangesBase();
   }
 }
 

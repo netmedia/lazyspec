@@ -5,14 +5,10 @@ import type { AnnotationViewApi } from './bookmarksView';
 import type { AnnotationProject } from './bookmarksStorage';
 import { annotationSource, importNetmediaTodo } from './bookmarksTodoImport';
 import { ANNOTATION_LINK_ROUTE, annotationSearchItems, renderAnnotationReport } from './bookmarksReport';
+import { inspectAnnotationFile } from './bookmarksSourceStat';
+import { inside } from './workspace';
 import { linkAuthority } from './markdownPreviewLinks';
 import { canonicalFileIn } from './resourcePaths';
-
-function within(file: vscode.Uri, scope: vscode.Uri): boolean {
-  if (file.scheme !== scope.scheme || file.authority !== scope.authority) return false;
-  const tail = path.relative(scope.fsPath, file.fsPath);
-  return tail !== '..' && !tail.startsWith('..' + path.sep) && !path.isAbsolute(tail);
-}
 
 export function setupAnnotationCommands(context: vscode.ExtensionContext, api: AnnotationViewApi,
     ready: () => Promise<unknown>, projectFor: (root: string, name?: string) => AnnotationProject, log: vscode.OutputChannel) {
@@ -66,9 +62,9 @@ export function setupAnnotationCommands(context: vscode.ExtensionContext, api: A
     if (typeof scope?.fsPath !== 'string') scope = (await pickProject())?.uri ?? (!workspaceFolders().length ? active() : undefined);
     if (!scope) return;
     await ready();
-    const files = api.files().filter(file => within(file.uri, scope));
+    const files = await Promise.all(api.files().filter(file => inside(file.uri, scope)).map(inspectAnnotationFile));
     const { annotationAnchorStates } = await import('./bookmarksProjection');
-    const content = await renderAnnotationReport(files, uri => vscode.workspace.asRelativePath(uri), async file => {
+    const content = await renderAnnotationReport(files.map(entry => entry.file), uri => vscode.workspace.asRelativePath(uri), async file => {
       const root = vscode.workspace.getWorkspaceFolder(file.uri)?.uri.fsPath ?? path.dirname(file.uri.fsPath);
       try {
         const source = await annotationSource(file.uri, root);
@@ -88,8 +84,9 @@ export function setupAnnotationCommands(context: vscode.ExtensionContext, api: A
     await ready();
     const files = api.files().filter(file => folder
       ? vscode.workspace.getWorkspaceFolder(file.uri)?.uri.toString() === scope.toString()
-      : within(file.uri, scope));
-    const picks = annotationSearchItems(files, uri => vscode.workspace.asRelativePath(uri));
+      : inside(file.uri, scope));
+    const inspected = await Promise.all(files.map(inspectAnnotationFile));
+    const picks = annotationSearchItems(inspected.map(entry => entry.file), uri => vscode.workspace.asRelativePath(uri));
     if (!picks.length) { void vscode.window.showInformationMessage('No annotations in this project.'); return; }
     const pick = await vscode.window.showQuickPick(picks, { title: 'Search Annotations', matchOnDescription: true, matchOnDetail: true });
     if (pick) {

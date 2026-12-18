@@ -8,6 +8,8 @@ export const DEF_BLOCK = new RegExp(`^(?:${DEF_LINE.source}(?:\\n|$))+`);
 const normLabel = (l: string) => l.trim().replace(/\s+/g, ' ').toLowerCase();
 type RefDef = { href: string; title: string | null };
 let refDefs = new Map<string, RefDef>();
+/** Cached source projections depend on the active reference definitions as well as document identity. */
+export const referenceContext = (): ReadonlyMap<string, RefDef> => refDefs;
 /** Collect the document's reference definitions (outside code fences). Call before parsing a body. */
 export function setRefDefs(body: string) {
   refDefs = new Map();

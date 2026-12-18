@@ -3,8 +3,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readViewSettings } from './settings';
 
-const { get } = vi.hoisted(() => ({ get: vi.fn<(key: string) => unknown>() }));
-vi.mock('vscode', () => ({ workspace: { getConfiguration: () => ({ get }) } }));
+const { get, inspect } = vi.hoisted(() => ({ get: vi.fn<(key: string) => unknown>(), inspect: vi.fn<(key: string) => unknown>() }));
+vi.mock('vscode', () => ({ workspace: { getConfiguration: () => ({ get, inspect }) } }));
 
 describe('blame hover delay', () => {
   it.each([
@@ -13,5 +13,19 @@ describe('blame hover delay', () => {
   ])('reads %s as %s seconds', (value, expected) => {
     get.mockImplementation(key => key === 'blame.hoverDelay' ? value : undefined);
     expect(readViewSettings().blameHoverDelay).toBe(expected);
+  });
+});
+
+describe('reading font', () => {
+  it('starts with the system font (Segoe UI) on Windows and Atkinson on macOS', () => {
+    get.mockImplementation(key => key === 'font' ? 'atkinson' : undefined);
+    inspect.mockReturnValue({ defaultValue: 'atkinson' });
+    expect(readViewSettings('win32').font).toBe('system');
+    expect(readViewSettings('darwin').font).toBe('atkinson');
+  });
+  it('keeps a font the user picked, Atkinson included', () => {
+    get.mockImplementation(key => key === 'font' ? 'atkinson' : undefined);
+    inspect.mockReturnValue({ defaultValue: 'atkinson', globalValue: 'atkinson' });
+    expect(readViewSettings('win32').font).toBe('atkinson');
   });
 });

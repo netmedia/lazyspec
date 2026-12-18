@@ -2,18 +2,23 @@
 import type { JSONContent } from '@tiptap/core';
 
 export type ChangeKind = 'added' | 'removed' | 'changed' | 'moved';
+export type ChangeOrigin = 'branch' | 'working';
 
 export interface Change {
   id: number;
   kind: ChangeKind;
-  detail?: 'text' | 'heading' | 'table' | 'code' | 'list' | 'link' | 'image' | 'property' | 'block';
+  /** Omitted on ordinary two-way comparisons, which are always working changes. */
+  origin?: ChangeOrigin;
+  detail?: 'text' | 'heading' | 'table' | 'code' | 'list' | 'link' | 'image' | 'property' | 'block' | 'source';
   /** Current ProseMirror positions; for removed blocks both are the display anchor. */
   from: number;
   to: number;
-  inserted: { from: number; to: number }[];
-  removed: { at: number; text: string }[];
+  inserted: { from: number; to: number; origin?: ChangeOrigin }[];
+  removed: { at: number; text: string; origin?: ChangeOrigin }[];
   removedMarkdown?: string;
   removedNodes?: JSONContent[];
+  /** Source data for individually matching blocks displayed as one deleted section. */
+  removedBlocks?: Pick<Change, 'detail' | 'lines' | 'removedMarkdown' | 'removedNodes'>[];
   blockCount?: number;
   previousValue?: string;
   currentValue?: string;

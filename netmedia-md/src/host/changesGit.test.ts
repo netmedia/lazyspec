@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Uri } from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { assertNoConflicts, gitFile, type GitApi, missingAtRef, readReviewIndex, ReviewConflictError, stageReview } from './changesGit';
+import { assertNoConflicts, gitFile, type GitApi, readChangesBase, missingAtRef, readReviewIndex, ReviewConflictError, stageReview } from './changesGit';
 
 vi.mock('vscode', () => ({}));
 
@@ -26,6 +26,28 @@ describe('Git review transactions', () => {
     git('config', 'core.autocrlf', 'false');
   });
   afterEach(async () => { if (root) await rm(root, { recursive: true, force: true }); });
+
+  it('requires a committed HEAD version to review a file in branch mode', async () => {
+    await writeFile(path.join(root, name), 'new work');
+    const tree = git('write-tree').trim();
+    const commit = git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+      'commit-tree', tree, '-m', 'empty').trim();
+    const fixture = file();
+    const uri = { fsPath: path.join(root, name) } as Uri;
+    const branch = (headRef = commit) => readChangesBase(fixture, uri,
+      { source: 'branch', ref: commit, headRef, gitAvailable: true });
+    fixture.repo.show.mockImplementation(async ref => git('show', ref + ':' + name));
+    expect(await branch()).toMatchObject({ text: null, unavailable: { label: 'Untracked' } });
+    git('add', '-N', '--', name);
+    expect(await branch()).toMatchObject({ text: null, unavailable: { label: 'Untracked' } });
+    git('add', '--', name);
+    expect(await branch()).toMatchObject({ text: null, unavailable: { label: 'New file · staged' } });
+
+    const head = git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+      'commit-tree', git('write-tree').trim(), '-p', commit, '-m', 'add note').trim();
+    git('update-ref', 'HEAD', head);
+    expect(await branch(head)).toEqual({ text: '', head: 'new work' });
+  });
 
   it('uses the executable selected by VS Code Git', async () => {
     const gitPath = path.join(root, 'missing custom git');

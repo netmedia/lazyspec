@@ -5,7 +5,7 @@
   --z-content: 0;
   --z-label: 1;
   --z-selection: 8;
-  --z-outline: 10;
+  --z-outline: 32;
   --z-handle: 15;
   --z-minimap: 20;
   --z-diagram: 22;
@@ -96,3 +96,22 @@ body.md-extra-spacing .md-page :is(pre, code, kbd) { letter-spacing: 0; word-spa
 .md-page h4 { font-size: 1.05em; line-height: 1.4;  font-weight: 700; }
 .md-page h5 { font-size: .95em;  line-height: 1.4;  font-weight: 700; }
 .md-page h6 { font-size: .9em;   line-height: 1.4;  font-weight: 700; color: var(--muted); }
+
+/* The edit view first lays these blocks out naturally. Only stable text and clipped
+   code/table wrappers can later skip offscreen rendering with that remembered size. */
+@media screen {
+  #editor[data-mode="edit"] .md-page .ProseMirror > :where(p, pre, .tableWrapper) {
+    contain-intrinsic-block-size: auto none;
+  }
+  /* VS Code exposes its live screen-reader mode on every webview body. Chromium can
+     omit skipped descendants from its accessibility tree until they approach the viewport. */
+  body:not(.vscode-using-screen-reader) .md-retain-block-layout .ProseMirror > :is(
+    p:is(:not([class]), [class=""], [class="md-focus-paragraph"]):not(:has(*)),
+    pre:not([data-raw], [class]):not(:has(img, svg)),
+    .tableWrapper:not(:has(:not(table, colgroup, col, thead, tbody, tfoot, tr, td, th, p)))
+  ) {
+    content-visibility: auto;
+    &:where(p) { overflow-clip-margin: 1em; }
+    &:where(p.md-focus-paragraph, p:hover) { position: relative; z-index: 1; }
+  }
+}

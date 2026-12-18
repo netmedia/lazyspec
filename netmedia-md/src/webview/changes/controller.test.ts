@@ -6,6 +6,7 @@ import { onChangesBase, onChangesNavigate, onChangesState, onHostMessage, post }
 import { parse } from '../markdown/markdown';
 import { extensions } from '../markdown/schema';
 import { sourceProjection } from '../sync';
+import { acceptedText, rejectedEdits } from './reviewText';
 import { mountChanges } from './controller';
 import { changesKey, TrackChanges } from './plugin';
 
@@ -165,4 +166,72 @@ it('clears decorations, review controls and navigation for an unavailable base a
   expect(label.hidden).toBe(true);
   editor.destroy();
   expect(label.isConnected).toBe(false);
+});
+
+it('navigates committed and working changes and reviews only HEAD-relative source ranges', async () => {
+  const { receive, button } = await open();
+  const head = 'new first\n\ncommitted last';
+  const current = markdown.replaceAll('\r\n', '\n');
+  vi.mocked(onChangesBase).mock.calls[0][0]({ type: 'changesBase', source: 'branch', baseId: 8,
+    text: 'old first\n\ncommitted last', head, sources: [], label: 'Branch · main' });
+  expect(post).toHaveBeenLastCalledWith({ type: 'changesStatus', current: 0, total: 2 });
+  const navigate = vi.mocked(onChangesNavigate).mock.calls[0][0];
+  navigate(1);
+  expect(document.querySelector('.md-change-card')?.textContent).toMatch(/committed on the branch/i);
+  expect(button('Accept')).toBeUndefined();
+  expect(button('Reject')).toBeUndefined();
+  navigate(1);
+  expect(post).toHaveBeenLastCalledWith({ type: 'changesStatus', current: 2, total: 2 });
+
+  const assertWorkingReview = (action: 'accept' | 'reject') => {
+    const message = vi.mocked(post).mock.calls.at(-1)![0];
+    expect(message).toMatchObject({ type: 'changesReview', action, baseId: 8 });
+    if (message.type !== 'changesReview' || message.ranges === 'all') throw new Error('Expected working ranges');
+    expect(message.ranges.every(r => r.baseFrom >= head.indexOf('committed last'))).toBe(true);
+    expect(acceptedText(head, current, message.ranges)).toBe(current);
+    let restored = current;
+    for (const edit of rejectedEdits(head, current, message.ranges, '\n').reverse()) {
+      restored = restored.slice(0, edit.from) + edit.text + restored.slice(edit.to);
+    }
+    expect(restored).toBe(head);
+  };
+  button('Reject').click();
+  assertWorkingReview('reject');
+  for (const action of ['accept', 'reject'] as const) {
+    receive({ type: 'changesReviewAll', action });
+    assertWorkingReview(action);
+  }
+});
+
+it('ignores bulk review when HEAD matches current or is unavailable', async () => {
+  const { receive } = await open();
+  for (const head of [markdown, undefined]) {
+    vi.mocked(onChangesBase).mock.calls[0][0]({ type: 'changesBase', source: 'branch', baseId: 8,
+      text: base, head, sources: [], label: 'Branch · main' });
+    receive({ type: 'changesReviewAll', action: 'accept' });
+    receive({ type: 'changesReviewAll', action: 'reject' });
+    expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'changesReview' }));
+  }
+});
+
+it('counts and navigates a committed blank-line edit without offering review', async () => {
+  const { receive, button } = await open();
+  vi.mocked(onChangesBase).mock.calls[0][0]({ type: 'changesBase', source: 'branch', baseId: 8,
+    text: 'new first\n\n\nnew last', head: markdown, sources: [], label: 'Branch · main' });
+  expect(post).toHaveBeenLastCalledWith({ type: 'changesStatus', current: 0, total: 1 });
+  expect(vi.mocked(onChangesNavigate).mock.calls[0][0](1)).toBe(true);
+  expect(button('Accept')).toBeUndefined();
+  expect(button('Reject')).toBeUndefined();
+  receive({ type: 'changesReviewAll', action: 'accept' });
+  expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'changesReview' }));
+});
+
+it('reviews a path absent from HEAD as a two-way addition with an empty base', async () => {
+  const { receive } = await open();
+  vi.mocked(onChangesBase).mock.calls[0][0]({ type: 'changesBase', source: 'branch', baseId: 8,
+    text: 'a file deleted on the branch', head: null, sources: [], label: 'Branch · main' });
+  receive({ type: 'changesReviewAll', action: 'reject' });
+  expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
+    type: 'changesReview', ranges: [{ baseFrom: 0, baseTo: 0, from: 0, to: markdown.replaceAll('\r\n', '\n').length }],
+  }));
 });

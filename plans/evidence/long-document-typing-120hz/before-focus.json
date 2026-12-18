@@ -1,0 +1,20 @@
+[
+  {
+    "pointerDownToFocusMs": 7,
+    "focusToKeyMs": 13.100000001490116,
+    "keyToNextRafMs": 34.600000001490116,
+    "pointerDownToFirstKeyRafMs": 54.70000000298023
+  },
+  {
+    "pointerDownToFocusMs": 6.5,
+    "focusToKeyMs": 13,
+    "keyToNextRafMs": 33.600000001490116,
+    "pointerDownToFirstKeyRafMs": 53.100000001490116
+  },
+  {
+    "pointerDownToFocusMs": 6.5,
+    "focusToKeyMs": 14.600000001490116,
+    "keyToNextRafMs": 35,
+    "pointerDownToFirstKeyRafMs": 56.100000001490116
+  }
+]

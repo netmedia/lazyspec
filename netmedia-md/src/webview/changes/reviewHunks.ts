@@ -172,8 +172,64 @@ function splitBlock(hunk: ReviewHunk, base: string, current: string): ReviewHunk
   });
 }
 
+// A source hunk can cover an entire paragraph. Preserve equal tokens between working edits
+// so a mixed paragraph never replaces its unchanged committed words during review.
+function changedSourceRanges(range: ReviewRange, head: string, current: string): ReviewRange[] {
+  if (range.from === range.to || range.baseFrom === range.baseTo) return [range];
+  const tokenize = (text: string) => text.match(/[\p{L}\p{M}\p{N}_]+|\s+|[^\s]/gu) ?? [];
+  const before = tokenize(head.slice(range.baseFrom, range.baseTo));
+  const after = tokenize(current.slice(range.from, range.to));
+  const edits: ReviewRange[] = [];
+  let baseAt = range.baseFrom, at = range.from;
+  let run: ReviewRange | undefined;
+  for (const pair of align(before, after)) {
+    if (pair.kind === 'equal') run = undefined;
+    else if (!run) {
+      run = { baseFrom: baseAt, baseTo: baseAt, from: at, to: at };
+      edits.push(run);
+    }
+    if (pair.original !== undefined) baseAt += before[pair.original].length;
+    if (pair.modified !== undefined) at += after[pair.modified].length;
+    if (run) { run.baseTo = baseAt; run.to = at; }
+  }
+  // Token alignment separates distant edits. Narrow replacements inside a word as well.
+  for (const edit of edits) {
+    if (edit.from === edit.to || edit.baseFrom === edit.baseTo) continue;
+    const old = Array.from(head.slice(edit.baseFrom, edit.baseTo));
+    const fresh = Array.from(current.slice(edit.from, edit.to));
+    let first = 0, last = 0;
+    const common = Math.min(old.length, fresh.length);
+    while (first < common && old[first] === fresh[first]) {
+      const width = old[first++].length;
+      edit.baseFrom += width; edit.from += width;
+    }
+    while (last < common - first && old[old.length - last - 1] === fresh[fresh.length - last - 1]) {
+      last++;
+      const width = old[old.length - last].length;
+      edit.baseTo -= width; edit.to -= width;
+    }
+  }
+  return edits;
+}
+
 /** All offsets are UTF-16 offsets into LF-normalized source, never ProseMirror positions. */
 export function reviewHunks(base: string, current: string, changes: Change[], positionAtLine = (_line: number) => 0): ReviewHunk[] {
+  // Source-only projections identify committed spelling changes. Ordinary review already
+  // finds unowned source edits in HEAD, including whitespace within an edited line.
+  changes = changes.filter(change => change.detail !== 'source' || change.origin === 'branch');
+  const committed = changes.filter(change => change.origin === 'branch');
+  if (!committed.length) return workingHunks(base, current, changes, positionAtLine);
+  // In branch mode base is HEAD. Only HEAD-relative changes may own source edits.
+  base = base.replace(/\r\n/g, '\n');
+  current = current.replace(/\r\n/g, '\n');
+  const editable = workingHunks(base, current, changes.filter(change => change.origin !== 'branch'), positionAtLine);
+  for (const hunk of editable) hunk.ranges = hunk.ranges.flatMap(range => changedSourceRanges(range, base, current));
+  const cards = [...committed.map(change => ({ change, ranges: [] })), ...editable];
+  cards.sort((a, b) => a.change.from - b.change.from || a.change.lines.from - b.change.lines.from);
+  return cards.map((card, i) => ({ ...card, change: { ...card.change, id: i + 1 } }));
+}
+
+function workingHunks(base: string, current: string, changes: Change[], positionAtLine: (line: number) => number): ReviewHunk[] {
   base = base.replace(/\r\n/g, '\n');
   current = current.replace(/\r\n/g, '\n');
   if (base === current) return [];

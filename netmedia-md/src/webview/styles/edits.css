@@ -1,0 +1,29 @@
+/* Document edit marks (<ins>/<del> in the text). Solid fill with a thin frame: git changes are translucent and frameless. */
+body {
+  --edit-fg: #000; --edit-added: #C6EFCE; --edit-added-line: #6fae7c; --edit-deleted: #FFC7CE; --edit-deleted-line: #d67f8b;
+}
+body.vscode-dark {
+  --edit-fg: #f2f5f3; --edit-added: #1f4f2c; --edit-added-line: #4f9c64; --edit-deleted: #642a32; --edit-deleted-line: #c2626f;
+}
+.md-edit {
+  color: var(--edit-fg); background: var(--edit-fill); box-shadow: 0 0 0 1px var(--edit-line);
+  border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.md-edit-added { --edit-fill: var(--edit-added); --edit-line: var(--edit-added-line); text-decoration: none; }
+.md-edit-deleted { --edit-fill: var(--edit-deleted); --edit-line: var(--edit-deleted-line); text-decoration: line-through; }
+.md-page .md-edit :is(a, code, strong, em, s, .raw-inline) { color: inherit; }
+.md-page .md-edit code { background: transparent; }
+/* A git change inside marked text needs more than its tint. */
+.md-edit :is(.md-change-inserted, .md-change-removed, .md-change-link), .md-edit :is(.md-compare-word-added, .md-compare-word-deleted) {
+  outline: 1px dashed currentColor; outline-offset: -1px;
+}
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-edit { box-shadow: 0 0 0 1px var(--vscode-contrastBorder, currentColor); }
+@media print {
+  body { --edit-fg: #000 !important; --edit-added: #C6EFCE !important; --edit-deleted: #FFC7CE !important; }
+  .md-edit { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.md-edit-menu { min-width: 190px; }
+.md-bubble .md-edit-menu { top: calc(100% + 4px); left: var(--edit-menu-left, 0); }
+.md-edit-menu .md-ic .md-edit { padding: 0 4px; font: 600 12px/1.4 var(--sans); }
+.md-edit-menu .md-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.md-bubble [hidden] { display: none; }

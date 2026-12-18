@@ -92,5 +92,5 @@ npm run package                      # build + releases/netmedia.md-<version>.vs
 ```
 - Bug fix: edit `src`, add a fixture to `test/fixtures/` for any markdown bug, run the commands above.
 - Every change that ships bumps the version in `package.json` and `package-lock.json`; use a distinct number per build. Keep the extension ID and editor view type.
-- The committed build is `netmedia.md.vsix` (copy of the newest `releases/` file). `releases/` itself is ignored.
+- Builds live only in `releases/`: `npm run package` keeps the newest three versioned VSIX files there, committed as a short history. Install the newest one.
 - Alpha/beta: `npm run package -- alpha` or `-- beta`. The shared VSIX omits the local Croat proofreading integration.

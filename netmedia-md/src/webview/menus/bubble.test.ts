@@ -6,7 +6,11 @@ import { bubbleExtensions } from './bubble';
 
 vi.hoisted(() => vi.stubGlobal('acquireVsCodeApi', () => ({ postMessage: vi.fn() })));
 
-it('keeps the selection toolbar focused on formatting in Word View', () => {
+it.each([
+  ['MacIntel', ['⌘B', '⌘I', '⇧⌘S', '⌘E', '⌘K']],
+  ['Win32', ['Ctrl+B', 'Ctrl+I', 'Ctrl+Shift+S', 'Ctrl+E', 'Ctrl+K']],
+] as const)('shows formatting shortcuts for %s in Word View', (platform, keys) => {
+  const platformStub = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
   const host = document.body.appendChild(document.createElement('div'));
   host.id = 'editor';
   host.dataset.mode = 'edit';
@@ -21,10 +25,11 @@ it('keeps the selection toolbar focused on formatting in Word View', () => {
     editor.view.dispatch(editor.state.tr.setMeta('mdBubble', 'show'));
     const buttons = Array.from(host.ownerDocument.querySelectorAll<HTMLButtonElement>('.md-bubble > button'));
     expect(buttons.map(button => button.title)).toEqual([
-      'Turn into', 'Bold (⌘B)', 'Italic (⌘I)', 'Strikethrough (⇧⌘S)', 'Code (⌘E)', 'Link (⌘K)', 'More: copy and export',
+      'Turn into', ...['Bold', 'Italic', 'Strikethrough', 'Code', 'Link'].map((title, i) => `${title} (${keys[i]})`), 'Mark edit: added or deleted', 'Send to Claude Code', 'More: copy and export',
     ]);
   } finally {
     editor.destroy();
     host.remove();
+    platformStub.mockRestore();
   }
 });

@@ -1,24 +1,32 @@
 /* Theme-aware, display-only change decorations, overview rail and current-change card. */
+body {
+  --change-added: var(--vscode-editorGutter-addedBackground, var(--vscode-minimapGutter-addedBackground, var(--vscode-gitDecoration-addedResourceForeground, var(--tip))));
+  --change-removed: var(--vscode-editorGutter-deletedBackground, var(--vscode-minimapGutter-deletedBackground, var(--vscode-gitDecoration-deletedResourceForeground, var(--caution))));
+  --change-changed: var(--vscode-editorGutter-modifiedBackground, var(--vscode-minimapGutter-modifiedBackground, var(--note)));
+  --change-moved: var(--vscode-charts-purple, var(--important));
+  --change-added-text: var(--vscode-diffEditor-insertedTextBackground, color-mix(in srgb, var(--change-added) 18%, transparent));
+  --change-removed-text: var(--vscode-diffEditor-removedTextBackground, color-mix(in srgb, var(--change-removed) 18%, transparent));
+}
 [data-kind="added"].md-change-block {
-  --change-color: var(--vscode-gitDecoration-addedResourceForeground, var(--tip)); --change-glyph: '+';
+  --change-color: var(--change-added); --change-glyph: '+';
 }
 [data-kind="removed"].md-change-block {
-  --change-color: var(--vscode-gitDecoration-deletedResourceForeground, var(--caution)); --change-glyph: '−';
+  --change-color: var(--change-removed); --change-glyph: '−';
 }
 [data-kind="changed"].md-change-block {
-  --change-color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--accent)); --change-glyph: '~';
+  --change-color: var(--change-changed); --change-glyph: '~';
 }
 [data-kind="moved"].md-change-block {
-  --change-color: var(--important); --change-glyph: '↕';
+  --change-color: var(--change-moved); --change-glyph: '↕';
 }
 .md-change-inserted {
-  background: var(--vscode-diffEditor-insertedTextBackground, color-mix(in srgb, var(--tip) 18%, transparent));
+  background: var(--change-added-text);
 }
 /* Inserted words carry only the green fill (user, 2026-12-08); high contrast keeps the underline because it has no fill. */
 body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted { text-decoration: underline; text-underline-offset: .16em; }
-.md-change-removed, .md-change-deletion {
-  background: var(--vscode-diffEditor-removedTextBackground, color-mix(in srgb, var(--caution) 18%, transparent));
-  text-decoration: line-through;
+:is(.md-change-removed, .md-change-deletion) {
+  background: var(--change-removed-text);
+  text-decoration: line-through var(--history-strike, var(--change-removed));
 }
 /* Changed blocks look like unchanged ones (user, 2026-12-07): the coloured words and the ruler markers carry the change. */
 .md-change-block { position: relative; }
@@ -26,11 +34,11 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted 
 .md-change-deletion { padding: 4px 8px; }
 /* Carry the removed strike into lists, table cells and scrollable code blocks. */
 .md-change-deletion, .md-change-deletion :is(p, h1, h2, h3, h4, h5, h6, li, td, th, pre, code, .md-details-summary) {
-  text-decoration-line: line-through; text-decoration-color: var(--change-color);
+  text-decoration-line: line-through; text-decoration-color: var(--history-strike, var(--change-removed));
 }
 .md-change-deletion img { max-width: 100%; opacity: .55; }
 .md-change-ghost {
-  display: block; color: var(--important); border-top: 1px dashed currentColor;
+  display: block; color: var(--change-moved); border-top: 1px dashed currentColor;
   font: var(--ui-small)/1 var(--mono);
 }
 .md-change-button {
@@ -51,14 +59,13 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted 
 .md-change-marker {
   position: absolute; top: 0; inset-inline: 2px; height: 4px; padding: 0;
   border: none; border-radius: 1px; cursor: pointer;
-  --change-changed: var(--vscode-minimapGutter-modifiedBackground, var(--vscode-editorGutter-modifiedBackground, var(--accent)));
-  --change-added: var(--vscode-gitDecoration-addedResourceForeground, var(--tip));
-  --change-removed: var(--vscode-gitDecoration-deletedResourceForeground, var(--caution));
 }
 .md-change-marker[data-tone="changed"] { background: var(--change-changed); }
 .md-change-marker[data-tone="added"] { background: var(--change-added); }
 .md-change-marker[data-tone="removed"] { background: var(--change-removed); }
-.md-change-marker[data-tone="moved"] { background: var(--important); }
+.md-change-marker[data-tone="moved"] { background: var(--change-moved); }
+.md-change-marker[data-tone="removed-added"] { background: linear-gradient(to right, var(--change-removed) 50%, var(--change-added) 50%); }
+.md-change-marker[data-tone="added-removed"] { background: linear-gradient(to right, var(--change-added) 50%, var(--change-removed) 50%); }
 .md-change-marker[aria-current] {
   height: 8px; outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; z-index: var(--z-label);
 }
@@ -93,15 +100,15 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-inserted 
 .md-change-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .md-change-button:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
 .md-change-marker:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: -2px; }
-body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-inserted, .md-change-removed, .md-change-deletion) {
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-inserted, .md-change-link, .md-change-removed, .md-change-deletion) {
   background: transparent; outline: 1px solid currentColor;
 }
 @media (prefers-reduced-motion: reduce) {
   .md-change-card, .md-change-marker { animation: none; transition: none; }
 }
-@media print { .md-change-ruler, .md-change-card, .md-change-deletion, .md-change-ghost, .md-change-removed { display: none !important; } .md-change-block { box-shadow: none; } .md-change-block::before { display: none; } .md-change-inserted { background: none; text-decoration: none; } }
+@media print { .md-change-ruler, .md-change-card, .md-change-ghost { display: none !important; } .md-change-block { box-shadow: none; } .md-change-block::before { display: none; } .md-change-inserted { background: none; text-decoration: none; } }
 
-.md-change-link { text-decoration: underline dotted var(--accent); text-underline-offset: .2em; }
+.md-change-link { background: var(--change-added-text); text-decoration: underline dotted var(--accent); text-underline-offset: .2em; }
 .md-change-image-pair { display: inline-flex; gap: 8px; max-width: 48%; margin-inline-end: 8px; align-items: center; vertical-align: middle; }
 .md-change-image-old { display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .md-change-image-arrow { color: var(--ui-muted); }
@@ -110,10 +117,10 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-inser
 .md-change-property { padding-inline: 8px; margin-block: 4px; overflow-wrap: anywhere; }
 li.md-change-ghost, li.md-change-container { list-style: none; }
 li.md-change-ghost { margin-block: 4px; }
-.md-change-block[data-kind="moved"] { background: color-mix(in srgb, var(--important) 12%, transparent); }
+.md-change-block:is([data-kind="moved"]:not(.md-change-branch), [data-working-kind="moved"]) { background: color-mix(in srgb, var(--change-moved) 12%, transparent); }
 .md-change-code-removed { white-space: pre-wrap; }
-.md-change-code-removed::before { content: '− '; color: var(--caution); }
-@media print { .md-change-properties { display: none !important; } .md-change-link { text-decoration: none; } }
+.md-change-code-removed::before { content: '− '; color: var(--change-removed); }
+@media print { .md-change-link { background: none; text-decoration: none; } }
 /* Keep native table columns, list numbering and code headers intact. */
 .md-change-block:is(tr, li, pre, span)::before { content: none; }
 .md-page pre.md-change-block[data-lang]::before {
@@ -128,13 +135,14 @@ body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 
 .md-page ul:not([data-type=taskList]) > li.md-change-block::before { content: ''; }
 .md-page :is(ol, ul) > :is(li.md-change-ghost, li.md-change-container) { display: block; }
 .md-page :is(ol, ul) > :is(li.md-change-ghost, li.md-change-container)::before { content: none; }
-.md-page tr.md-change-block[data-kind="added"] > :is(td, th) { background: color-mix(in srgb, var(--tip) 12%, var(--paper)); }
+@media screen {
+  .md-page tr.md-change-block[data-kind="added"]:not(.md-change-branch) > :is(td, th) { background: color-mix(in srgb, var(--change-added) 12%, var(--paper)); }
+  body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-page tr.md-change-block[data-kind="added"]:not(.md-change-branch) > :is(td, th) { background: transparent; outline: 1px solid currentColor; }
+}
 .md-change-code-removed { display: block; white-space: pre; }
-.md-change-code-plus { color: var(--tip); }
+.md-change-code-plus { color: var(--change-added); }
 .md-change-removed:not(.md-change-code-removed):not(.md-change-image-old) { margin-inline-end: .2em; }
-@media print { .md-change-code-plus, .md-change-removed-word { display: none; } }
-
-@media print { .md-change-image-pair { display: none !important; } }
+@media print { .md-change-code-plus { display: none; } }
 
 /* Body-level overlay: no document styling, layout, or clipboard participation. */
 .md-blame-annotation {
@@ -201,5 +209,59 @@ body.md-code-lines .md-page pre.md-change-block:not([data-raw]) { padding-left: 
 .md-change-card .md-change-head > strong { padding-inline-end: 0; }
 .md-change-card:has(> .md-change-close) > strong { padding-inline-end: 0; }
 .md-change-card.md-pop { width: min(260px, calc(100vw - 40px)); }
-.md-change-link { padding: 0; border: none; background: none; color: var(--vscode-textLink-foreground, var(--accent)); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.md-change-link:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+.md-change-commit-link { padding: 0; border: none; background: none; color: var(--vscode-textLink-foreground, var(--accent)); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.md-change-commit-link:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+
+/* The side line marks local branch changes. The fill is reserved for old Git text. */
+:root {
+  --change-branch: var(--vscode-charts-blue, #3794ff);
+  --change-history-fill: color-mix(in srgb, var(--change-branch) 18%, transparent);
+}
+.md-change-branch:is(.md-from-git, .md-change-property, .md-change-card) { --history-strike: var(--change-branch); }
+@media screen {
+  .md-change-block.md-change-branch:not(.md-change-deletion) {
+    --change-color: var(--change-branch);
+    box-shadow: -3px 0 var(--change-branch);
+  }
+  hr.md-change-block.md-change-branch { overflow: visible; } /* hr clips the marker by default */
+  hr.md-change-block.md-change-branch::before {
+    content: ''; position: absolute; inset-inline-start: -3px; top: 50%; transform: translateY(-50%);
+    width: 3px; height: 14px; background: var(--change-branch);
+  }
+  /* The table clips an outer shadow, so draw row and cell lines inside the cells. */
+  .md-page tr.md-change-block.md-change-branch > :is(td, th):first-child,
+  .md-page :is(td, th).md-change-block.md-change-branch { box-shadow: inset 3px 0 var(--change-branch); }
+  /* Blocks whose change has no visible words (diagrams, rules, list numbering) carry a bar: red removed, green added, or both. */
+  .md-change-block:is(.md-change-bare, .md-preview-block, hr):not(.md-change-branch, .md-change-property) {
+    --bar-added: var(--change-added); --bar-removed: var(--change-removed);
+    box-shadow: -3px 0 var(--bar-added), -6px 0 var(--bar-removed);
+  }
+  .md-change-block[data-kind="added"]:is(.md-change-bare, .md-preview-block, hr):not(.md-change-branch, .md-change-property),
+  .md-change-block.md-preview-block:not(.md-change-branch, .md-change-bare, :has(.md-change-removed)) { box-shadow: -3px 0 var(--bar-added); }
+  .md-change-block.md-preview-block[data-kind="changed"]:not(.md-change-branch, .md-change-bare, :has(.md-change-inserted)) { box-shadow: -3px 0 var(--bar-removed); }
+  .md-change-block[data-kind="moved"]:is(.md-preview-block, hr):not(.md-change-branch) { box-shadow: -3px 0 var(--change-moved); }
+  .md-change-branch:is(.md-change-inserted, .md-change-link),
+  :is(.md-change-property, .md-change-card).md-change-branch .md-change-inserted {
+    background: none;
+    text-decoration: none;
+  }
+  :is(.md-change-removed, .md-change-deletion).md-from-git { background: var(--change-history-fill); }
+  .md-page .md-change-deletion.md-from-git :is(pre, tr > :is(td, th), code) { background: transparent; }
+  .md-change-branch:is(.md-change-code-plus, .md-change-ghost),
+  .md-change-branch.md-change-code-removed::before { color: var(--change-branch); }
+  .md-change-marker[data-tone="branch"] { background: var(--change-branch); }
+  body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-block.md-change-branch {
+    outline: 1px dashed currentColor;
+  }
+  body:is(.vscode-high-contrast, .vscode-high-contrast-light) .md-change-branch:is(.md-change-inserted, .md-change-link),
+  body:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.md-change-property, .md-change-card).md-change-branch .md-change-inserted {
+    outline: none;
+  }
+}
+:is(body.vscode-high-contrast, body.vscode-high-contrast-light) :is(.md-change-removed, .md-change-deletion) {
+  --history-strike: currentColor; background: transparent; outline: 1px solid currentColor;
+}
+@media print {
+  :is(.md-change-removed, .md-change-deletion), .md-change-deletion :is(pre, td, th) { background: none; }
+  :is(.md-change-removed, .md-change-deletion) { outline: 1px solid currentColor; }
+}

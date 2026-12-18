@@ -1,5 +1,6 @@
 // Block model shared by the block handle, the bubble "Turn into" and the block shortcuts.
 // A "block" is a top-level node, or the innermost list/task item around a position.
+import type { ShortcutChord } from '../shortcuts';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
@@ -29,16 +30,16 @@ function selectedBlock(editor: Editor): Block | null {
 
 // ── Turn into ────────────────────────────────────────────────────────────
 export type Kind = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'task' | 'quote' | 'code';
-export const TURN_INTO: { kind: Kind; title: string; keys: string }[] = [
-  { kind: 'text', title: 'Text', keys: '⌘⌥0' },
-  { kind: 'h1', title: 'Heading 1', keys: '⌘⌥1' },
-  { kind: 'h2', title: 'Heading 2', keys: '⌘⌥2' },
-  { kind: 'h3', title: 'Heading 3', keys: '⌘⌥3' },
-  { kind: 'bullet', title: 'Bulleted list', keys: '⌘⇧8' },
-  { kind: 'ordered', title: 'Numbered list', keys: '⌘⇧7' },
-  { kind: 'task', title: 'To-do list', keys: '⌘⇧9' },
-  { kind: 'quote', title: 'Quote', keys: '' },
-  { kind: 'code', title: 'Code', keys: '⌘⌥C' },
+export const TURN_INTO: { kind: Kind; title: string; shortcut?: ShortcutChord }[] = [
+  { kind: 'text', title: 'Text', shortcut: 'Mod+Alt+0' },
+  { kind: 'h1', title: 'Heading 1', shortcut: 'Mod+Alt+1' },
+  { kind: 'h2', title: 'Heading 2', shortcut: 'Mod+Alt+2' },
+  { kind: 'h3', title: 'Heading 3', shortcut: 'Mod+Alt+3' },
+  { kind: 'bullet', title: 'Bulleted list', shortcut: 'Mod+Shift+8' },
+  { kind: 'ordered', title: 'Numbered list', shortcut: 'Mod+Shift+7' },
+  { kind: 'task', title: 'To-do list', shortcut: 'Mod+Shift+9' },
+  { kind: 'quote', title: 'Quote' },
+  { kind: 'code', title: 'Code' },
 ];
 const LIST_OF: Partial<Record<Kind, string>> = { bullet: 'bulletList', ordered: 'orderedList', task: 'taskList' };
 

@@ -12,10 +12,10 @@ import { adjacentBookmark, annotationTarget, type AnnotationTarget } from './nav
 import { bookmarkView } from './view';
 import { suggestionCommandSource, suggestionSource, type SuggestionSource } from './suggestionSource';
 import { copyWithNotes } from './aiContext';
-import { projectWhenIdle, type Projection } from './projection';
-import { remapBookmarkTasks, wireBookmarkCommands, type BookmarkTask } from './commands';
+import { projectRegular, projectWhenIdle, type Projection } from './projection';
+import { bookmarkCommandTask, remapBookmarkTasks, wireBookmarkCommands, type BookmarkTask } from './commands';
 
-export { suggestEdit, toggleBookmark } from './commands';
+export { addComment, suggestEdit, toggleBookmark } from './commands';
 
 export function mountBookmarks(editor: Editor, changed: () => void) {
   const view = editor.view;
@@ -87,15 +87,9 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
         yield;
         continue;
       }
-      if (saved.detached) { missing.set(saved.id, saved); continue; }
-      const old = previous?.locations.get(saved.id);
-      const known = old && (sameAnchor(old.saved, saved) || sameAnchor(old.at, saved));
-      const lost = previous?.missing.get(saved.id);
-      let at: BookmarkAnchor | undefined;
-      if (known) at = previous?.doc === doc ? old.at : yield* relocate(old.at);
-      else if (!lost || previous?.doc !== doc || !sameAnchor(lost, saved)) at = yield* relocateAnnotation(saved, index);
-      if (at) locations.set(saved.id, { saved, at });
-      else missing.set(saved.id, { ...saved, detached: true });
+      const at = yield* projectRegular(saved, index, previous, snapshot!.revision, replace ? [] : edits);
+      if (at.detached) missing.set(saved.id, at);
+      else locations.set(saved.id, { saved, at });
       yield;
     }
     if (removed && !removed.detached && previous?.doc !== doc) removed = yield* relocate(removed);
@@ -197,6 +191,12 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
         if (!block) return;
         const at = annotationAt(index, task.id ?? window.crypto.randomUUID(), target.from, target.to, target.node);
         if (!at) return;
+        if (task.action === 'reattach' && task.requestId !== undefined) {
+          const source = suggestionCommandSource(current.doc, loaded);
+          source.flush();
+          post({ type: 'annotationReattachTarget', requestId: task.requestId, anchor: at, sourceHash: source.hash });
+          return;
+        }
         const inBlock = anchors.filter(anchor => !anchor.suggestion && anchor.index === block.index);
         const exact = inBlock.filter(anchor => {
           if (at.element || anchor.element) {
@@ -262,8 +262,9 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
       }
       case 'list': {
         const items = bookmarkItems(anchors, index);
-        for (const { id, index, offset, name, section, preview } of current.missing.values()) {
-          items.push({ id, index, offset, name, preview, path: ['Detached', section].filter(Boolean).join(' · ').slice(0, 480) });
+        for (const { id, index, offset, name, section, preview, quote, endQuote } of current.missing.values()) {
+          const text = [quote?.exact, endQuote?.exact].filter(Boolean).join(' … ') || preview;
+          items.push({ id, index, offset, name, preview: text.slice(0, 160), path: ['Detached', section].filter(Boolean).join(' · ').slice(0, 480) });
         }
         post({ type: 'bookmarkItems', items });
         break;
@@ -352,12 +353,15 @@ export function mountBookmarks(editor: Editor, changed: () => void) {
       snapshot = message;
       work = undefined;
       schedule();
-    } else if (message.type === 'bookmarkCommand' && ['toggle', 'next', 'previous', 'list', 'add', 'rename', 'setType', 'suggest', 'applySuggestions', 'copyWithNotes'].includes(message.action)) enqueue({ action: message.action });
-    else if (message.type === 'suggestionDiscarded') {
+    } else if (message.type === 'bookmarkCommand' && ['toggle', 'next', 'previous', 'list', 'add', 'comment', 'rename', 'setType', 'suggest', 'applySuggestions', 'copyWithNotes'].includes(message.action)) {
+      enqueue(bookmarkCommandTask(message.action));
+    } else if (message.type === 'suggestionDiscarded') {
       controls.removed(() => post({ type: 'suggestionAction', id: message.id, action: 'undo', revision: snapshot?.revision ?? 0 }), 'Suggestion discarded');
     } else if (message.type === 'annotationShowResolved') {
       showResolved = message.show;
       changed();
+    } else if (message.type === 'annotationReattachRequest') {
+      enqueue({ action: 'reattach', id: message.id, requestId: message.requestId });
     } else if (message.type === 'annotationEdit') enqueue({
       action: message.action === 'edit' ? 'rename' : message.action, id: message.id, reveal: true,
     });
