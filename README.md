@@ -44,7 +44,8 @@ on the same files. It has:
 - validate, new change, archive
 - the same exports for the client
  Install it with `.\install-vscode.exe` (macOS, Linux: `./install-vscode.sh`): in every
-VS Code, Cursor, Windsurf and VSCodium found; again after a `git pull` to update it.
+VS Code, Cursor, Windsurf and VSCodium found, together with netmedia.md (Markdown edited as a document); again
+after a `git pull` to update both.
 
 **In Claude Desktop and Claude Code** ([LazySpec for Claude](desktop/README.md)): the same specs and changes as
 tools for Claude, for product managers who refine, clarify and investigate specs in a chat.
@@ -227,7 +228,7 @@ Step by step for developers, with diagrams and screenshots: [`docs/developer-gui
 |---|---|
 | `install.exe`, `install.ps1` | Installs LazySpec on this PC, not into a project (the .exe starts the .ps1) |
 | `initintoproject.exe`, `initintoproject.ps1` | Puts the kit into a project, or updates it (the .exe starts the .ps1) |
-| `install-vscode.exe`, `install-vscode.ps1`, `install-vscode.sh` | Installs the VS Code extension (`vscode/lazyspec.vsix`) in VS Code, Cursor, Windsurf, VSCodium |
+| `install-vscode.exe`, `install-vscode.ps1`, `install-vscode.sh` | Installs or updates the VS Code extensions - LazySpec (`vscode/lazyspec.vsix`) and netmedia.md (the newest `netmedia-md/releases/netmedia.md-<version>.vsix`) - in VS Code, Cursor, Windsurf, VSCodium |
 | `build-exe.ps1`, `launcher/launcher.cs` | Builds the .exe launchers |
 | `tools/lazyspec/` | The kit, as it lands in a project (and what `install` runs) |
 | `tools/lazyspec/LAZYSPEC.md` | Everything about it |

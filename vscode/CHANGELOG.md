@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.2
+
+- **One installer for both extensions:** `install-vscode` installs and updates LazySpec and netmedia.md (the newest
+  `netmedia-md/releases/netmedia.md-<version>.vsix`) in every editor found, and shows each one's version before and
+  after. `-Extension lazyspec|md` (`--only`) installs one of them.
+
 ## 0.23.1
 
 - **Your Markdown editor choice stays:** LazySpec sets the formatted editor for `**/openspec/**/*.md` only while no
