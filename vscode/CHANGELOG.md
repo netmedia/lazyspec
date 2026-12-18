@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.23.0
+
+- **Where a story comes from (stories schema 4, SP 18.6):** the story page shows **Justification** between Tasks and
+  Dev notes - `design.md`'s `## Justification` → `### <ID> <title>`: *Origin*, *Requested by*, *Made up* and
+  *Functional not included*. The spec's `**Sources**:` line moved there from Dev notes; a story with its own *Origin*
+  shows that instead.
+- **Made up stands out:** the *Made up* bullet is marked ⚠ on the story page, and the story list marks each story
+  with made-up parts (*⚠ made up*), until the spec approver confirms them.
+- **Effort:** read from the dev notes' *Complexity vs. effort* (`effort: tiny | small | medium | large`) and shown
+  in the story's header (*P1 · AGE-R-03 · medium*) and in the story list.
+- **Checks:** with a stories schema of version 4 or higher (`openspec/schemas/stories/schema.yaml`), Validate also
+  reports what `stories.py` reports: no `## Justification` or one after `## Stories`, a story without its
+  justification, none of Origin / Requested by / Made up, no Functional not included, no Complexity vs. effort with
+  an effort, no Technical work, no Technical not included. On version 3 or older, none of these.
+
 ## 0.22.2
 
 - **A story from three lines:** a requirement with `**Story_Purpose**:`, `**Story_Details**:` and `**Story_EntryPoints**:`

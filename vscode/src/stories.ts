@@ -1,7 +1,9 @@
-// Netmedia's `stories` schema (version 3): the specs are the stories - a requirement is a story (a "**Story**:"
+// Netmedia's `stories` schema (version 4): the specs are the stories - a requirement is a story (a "**Story**:"
 // paragraph, "**Priority**:", the normative line), its scenarios the acceptance criteria (WHEN the user, THEN the
-// app). Its tasks are tasks.md's group "## n. <title> (<REQ-ID>)", its dev notes design.md's "## Stories" →
-// "### <REQ-ID> ...". This puts them together as the story page, and checks the story rules. No vscode here.
+// app). Its tasks are tasks.md's group "## n. <title> (<REQ-ID>)"; design.md has per story its justification
+// ("## Justification" → "### <REQ-ID> ...": Origin / Requested by / Made up, Functional not included) and its dev
+// notes ("## Stories" → "### <REQ-ID> ...": Complexity vs. effort, Technical work, Technical not included, ...).
+// This puts them together as the story page, and checks the story rules (PM Conventions SP 18). No vscode here.
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -79,12 +81,45 @@ export function taskWithAc(text: string, s: Story): string {
   });
 }
 
-/** A story's dev notes: design.md's "## Stories" → "### <id> ...", the bullets under it. */
-export function devNotes(designText: string, id: string): string {
-  const parts = designText.split(/^## Stories\s*$/m);
-  if (parts.length < 2 || !id) { return ''; }
-  const m = new RegExp(`^### ${id}\\b.*\\n([\\s\\S]*?)(?=^### |^## |(?![\\s\\S]))`, 'm').exec(parts[1]);
+/** One "## <heading>" section of design.md, without its heading line; null without it. */
+function designSection(designText: string, heading: string): string | null {
+  const sec = designText.split(/^## /m).slice(1).find(p => p.split('\n', 1)[0].trim() === heading);
+  return sec === undefined ? null : sec.slice(sec.indexOf('\n') + 1);
+}
+
+/** A story's block in one "## <heading>" section of design.md: "### <id> ...", the bullets under it ('' without). */
+export function storyBlock(designText: string, heading: string, id: string): string {
+  const sec = id ? designSection(designText, heading) : null;
+  if (sec === null) { return ''; }
+  const m = new RegExp(`^### ${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b.*\\n?([\\s\\S]*?)(?=^### |(?![\\s\\S]))`, 'm').exec(sec);
   return m ? m[1].trim() : '';
+}
+
+/** A story's dev notes: design.md's "## Stories" → "### <id> ...". */
+export function devNotes(designText: string, id: string): string { return storyBlock(designText, 'Stories', id); }
+
+/** A story's justification: design.md's "## Justification" → "### <id> ..." (SP 18.6). */
+export function justification(designText: string, id: string): string { return storyBlock(designText, 'Justification', id); }
+
+const EFFORT = /effort:\s*\**\s*(tiny|small|medium|large)\b/i;
+const MADE_UP = /^- \*\*Made up:\*\*/m;
+
+/** A story's effort from its dev notes' "Complexity vs. effort: ... · effort: medium"; '' without. */
+export function storyEffort(designText: string, id: string): string {
+  const cx = /^- \*\*Complexity vs\. effort:\*\*(.*)$/m.exec(devNotes(designText, id));
+  const m = cx && EFFORT.exec(cx[1]);
+  return m ? m[1].toLowerCase() : '';
+}
+
+/** Does the story's justification have made-up parts (a "Made up:" bullet)? */
+export function hasMadeUp(designText: string, id: string): boolean { return MADE_UP.test(justification(designText, id)); }
+
+/** The version of the project's stories schema (openspec/schemas/stories/schema.yaml), as stories.py reads it; 3 when unknown. */
+export function storiesSchemaVersion(changeDir: string): number {
+  let root = path.resolve(changeDir, '..', '..');
+  for (let d = path.resolve(changeDir); path.dirname(d) !== d; d = path.dirname(d)) { if (path.basename(d) === 'openspec') { root = d; break; } }
+  const m = /^version:\s*(\d+)/m.exec(read(path.join(root, 'schemas', 'stories', 'schema.yaml')));
+  return m ? parseInt(m[1], 10) : 3;
 }
 
 export interface ChangeFiles { dir: string; specs: string[]; tasks: string; design: string; brief: string }
@@ -101,30 +136,67 @@ export function storyHeading(s: Story, n: number): string { return `Story ${n} �
 /** The key of a story's page in the Read panel: in the change's folder, so its links (models.md) resolve there. */
 export function storyKey(dir: string, id: string): string { return path.join(dir, `#story-${id}`); }
 
-/** A story's page: title, meta, the paragraph, the criteria, its tasks and its dev notes. */
+/** A story's page: title, meta (priority · ID · effort), the paragraphs, the criteria, its tasks, its justification
+ *  (where it comes from; a made-up part marked ⚠) and its dev notes. */
 export function storyPage(s: Story, n: number, f: ChangeFiles | null): string {
-  const L = [`**${[s.priority, s.id].filter(x => x).join(' · ')}**`, '', ...s.paragraphs.flatMap(p => [p, '']), '### Acceptance criteria', ''];
+  const design = f ? read(f.design) : '';
+  const L = [`**${[s.priority, s.id, storyEffort(design, s.id)].filter(x => x).join(' · ')}**`, '', ...s.paragraphs.flatMap(p => [p, '']), '### Acceptance criteria', ''];
   s.criteria.forEach((c, i) => L.push(`${i + 1}. ${criterionText(c)}${c.id ? ` \`${c.id}\`` : ''}`));
   if (f) {
     const ts = storyTasks(read(f.tasks), s.id);
     if (ts.length) { L.push('', '### Tasks', '', ...ts.map(t => `- ${t.done ? '☑' : '☐'} ${t.id ? t.id + ' ' : ''}${taskWithAc(t.text, s)}`)); }
-    const dn = devNotes(read(f.design), s.id);
-    if (dn || s.sources) { L.push('', '### Dev notes', '', ...(s.sources ? [`- **Sources:** ${s.sources}`] : []), dn); }
+    // The spec's Sources are the story's origin: shown here, unless the justification has its own Origin.
+    const j = justification(design, s.id).replace(MADE_UP, '- ⚠ **Made up:**');
+    const src = s.sources && !/^- \*\*Origin:\*\*/m.test(j) ? [`- **Sources:** ${s.sources}`] : [];
+    if (j || src.length) { L.push('', '### Justification', '', ...src, ...(j ? [j] : [])); }
+    const dn = devNotes(design, s.id);
+    if (dn) { L.push('', '### Dev notes', '', dn); }
   }
   return L.join('\n') + '\n';
 }
 
-/** The change's main page: the brief, then the stories, each linked to its page. */
+/** The change's main page: the stories, each linked to its page (priority, effort, ⚠ made up), then the brief. */
 export function overviewPage(stories: Story[], f: ChangeFiles): string {
-  const brief = read(f.brief).replace(/^# .*\n+/, '');
-  const list = stories.map((s, i) => `${i + 1}. **[${s.title}](#${slug(storyHeading(s, i + 1))})** · ${s.priority} — ${s.paragraph.split(/(?<=[.!?])\s/)[0]}`);
+  const brief = read(f.brief).replace(/^# .*\n+/, ''), design = read(f.design);
+  const list = stories.map((s, i) => {
+    const meta = [s.priority, storyEffort(design, s.id), hasMadeUp(design, s.id) ? '⚠ made up' : ''].filter(x => x).join(' · ');
+    return `${i + 1}. **[${s.title}](#${slug(storyHeading(s, i + 1))})** · ${meta} — ${s.paragraph.split(/(?<=[.!?])\s/)[0]}`;
+  });
   return ['### Stories', '', ...list, '', brief.trim().replace(/^## /gm, '### ')].join('\n') + '\n';
 }
 
-/** The story rules (PM Conventions SP 18), as stories.py check: one entry per problem. */
+/** SP 18.6 (stories schema 4), as stories.py's check_justification: "## Justification" above "## Stories", per story
+ *  Origin / Requested by / Made up and Functional not included; in the dev notes Complexity vs. effort (with the
+ *  effort), Technical work and Technical not included. */
+function justificationIssues(design: string, stories: { id: string; head: string }[]): string[] {
+  const out: string[] = [];
+  const just = designSection(design, 'Justification');
+  const at = (h: string) => { const m = new RegExp(`^## ${h}\\s*$`, 'm').exec(design); return m ? m.index : -1; };
+  if (just === null) { out.push('design.md: no ## Justification section - per story where it comes from (SP 18.6)'); }
+  else if (at('Stories') >= 0 && at('Justification') > at('Stories')) { out.push('design.md: ## Justification comes before ## Stories'); }
+  const hasBlock = (heading: string, id: string) => new RegExp(`^### ${id}\\b`, 'm').test(designSection(design, heading) || '');
+  for (const { id, head } of stories) {
+    if (just !== null && !hasBlock('Justification', id)) { out.push(`design.md: no justification "### ${head}" under ## Justification`); }
+    if (hasBlock('Justification', id)) {
+      const j = justification(design, id);
+      if (!/^- \*\*(Origin|Requested by|Made up):\*\*/m.test(j)) { out.push(`${head}: the justification says where the story comes from - Origin, Requested by or Made up`); }
+      if (!/^- \*\*Functional not included:\*\*/m.test(j)) { out.push(`${head}: Functional not included is missing ("none" when there is none)`); }
+    }
+    if (!hasBlock('Stories', id)) { continue; }  // reported with the dev notes
+    const d = devNotes(design, id);
+    if (!storyEffort(design, id)) { out.push(`${head}: dev notes need "Complexity vs. effort: … · effort: tiny | small | medium | large"`); }
+    if (!/^- \*\*Technical work:\*\*/m.test(d)) { out.push(`${head}: dev notes need Technical work (endpoints, DTOs, components, states, 360 px, errors, edge cases, reuse)`); }
+    if (!/^- \*\*Technical not included:\*\*/m.test(d)) { out.push(`${head}: dev notes need Technical not included (work owned by other task IDs, or "none")`); }
+  }
+  return out;
+}
+
+/** The story rules (PM Conventions SP 18), as stories.py check: one entry per problem. The justification and the new
+ *  dev notes (SP 18.6) only on a stories schema of version 4 or higher: on 3, stories.py only notes them. */
 export function storyIssues(f: ChangeFiles): string[] {
   const out: string[] = [];
   const tasks = read(f.tasks), design = read(f.design);
+  const stories: { id: string; head: string }[] = [];
   for (const file of f.specs) {
     const text = read(file);
     for (const blk of text.split(/\n(?=### Requirement:)/).slice(1)) {
@@ -136,10 +208,12 @@ export function storyIssues(f: ChangeFiles): string[] {
       if (!body.some(l => /^\*\*Priority\*\*: P[123]\b/.test(l))) { out.push(`${head}: "**Priority**: P1|P2|P3" is missing`); }
       if (/^- \*\*[AE]\d+ – /m.test(blk) || /^\s+\d+\.\s/m.test(blk)) { out.push(`${head}: A1/E1 paths or numbered steps - a refusal is its own criterion`); }
       const id = (ID.exec(head) || [])[1];
+      if (id) { stories.push({ id, head }); }
       if (id && !new RegExp(`^##\\s.*\\(${id}\\)\\s*$`, 'm').test(tasks)) { out.push(`${head}: no task group "(${id})" in tasks.md`); }
       if (id && !devNotes(design, id)) { out.push(`${head}: no dev notes "### ${id}" under "## Stories" in design.md`); }
     }
     if (/\bpri[čc](?:a|e|i|u|om|ama)\b/i.test(text)) { out.push(`${path.basename(path.dirname(file))}: "priča" - a story is a "korisnički zahtjev"`); }
   }
+  if (stories.length && storiesSchemaVersion(f.dir) >= 4) { out.push(...justificationIssues(design, stories)); }
   return out;
 }

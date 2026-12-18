@@ -64,7 +64,8 @@ test('the stories schema: a requirement is a story - its page from the spec, tas
   assert.ok(page.includes('2. Dan je u međuvremenu zauzet. Vlasnik odobri upit. Aplikacija odbije odobrenje (409). `AGE-S-24`'));
   assert.ok(page.includes('- ☑ AGE-T-31 `POST /api/agency/bookings` (AC: 1)'));
   assert.ok(page.includes('- ☐ AGE-T-35 Zauzetost u transakciji (AC: 2) (iz AGE-T-06)'));
-  assert.ok(page.includes('### Dev notes\n\n- **Sources:** D5\n- **Routes:**\n  - `POST /api/bookings/{id}/approve` — Vlasnik'));
+  // No ## Justification (schema 3): the spec's Sources are the story's origin, under Justification, not Dev notes.
+  assert.ok(page.includes('### Justification\n\n- **Sources:** D5\n\n### Dev notes\n\n- **Routes:**\n  - `POST /api/bookings/{id}/approve` — Vlasnik'), page);
   const ov = st.overviewPage(stories, f);
   assert.ok(ov.includes('2. **[Upit i odluka vlasnika](#story-2--upit-i-odluka-vlasnika)** · P1 — Agencija šalje upit.'));
   assert.ok(ov.includes('### Problem'));
@@ -73,6 +74,92 @@ test('the stories schema: a requirement is a story - its page from the spec, tas
   const issues = st.storyIssues(f).join('\n');
   assert.ok(issues.includes('AGE-R-03 Upit i odluka vlasnika: no "**Story**:" paragraph'), issues);
   assert.ok(issues.includes('priča'), issues);
+});
+
+// The stories schema version 4 (SP 18.6): design.md's ## Justification and the new dev notes. test/fixtures/stories,
+// copied, so a test can change it.
+function storiesV4(): { root: string; f: { dir: string; specs: string[]; tasks: string; design: string; brief: string } } {
+  const src = path.resolve(__dirname, '..', '..', 'test', 'fixtures', 'stories');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lazyspec-v4-'));
+  fs.cpSync(src, root, { recursive: true });
+  const dir = path.join(root, 'openspec', 'changes', 'agency-booking');
+  return { root, f: { dir, specs: [path.join(dir, 'specs', 'agency-access', 'spec.md')], tasks: path.join(dir, 'tasks.md'), design: path.join(dir, 'design.md'), brief: path.join(dir, 'brief.md') } };
+}
+
+test('stories v4: one reader for a story block of any design.md section; devNotes still reads ## Stories', () => {
+  const st = require('../src/stories');
+  const { f } = storiesV4(); const design = fs.readFileSync(f.design, 'utf8');
+  assert.strictEqual(st.justification(design, 'AGE-R-01'), '- **Requested by:** vlasnik Ivo, na sastanku 3.12., "agencije trebaju svoje korisnike"\n- **Functional not included:** none');
+  assert.ok(st.justification(design, 'AGE-R-03').startsWith('- **Origin:**\n  - D5 "vlasnik odobrava svaki upit"'));
+  assert.ok(st.justification(design, 'AGE-R-03').endsWith('- **Functional not included:** otkazivanje upita (AGE-R-05)'));  // stops at ## Stories
+  assert.ok(st.devNotes(design, 'AGE-R-01').startsWith('- **Complexity vs. effort:** popis i obrazac · effort: small'));
+  assert.ok(st.devNotes(design, 'AGE-R-03').endsWith('— Vlasnik'));  // the last block runs to the end
+  assert.strictEqual(st.storyBlock(design, 'Ugovori', 'AGE-R-01'), '');
+  assert.strictEqual(st.justification(design, 'AGE-R-99'), '');
+  assert.strictEqual(st.justification('# x\n\n## Stories\n\n### AGE-R-01 A\n- y\n', 'AGE-R-01'), '');
+  assert.strictEqual(st.storyEffort(design, 'AGE-R-03'), 'medium');
+  assert.strictEqual(st.storyEffort(design, 'AGE-R-99'), '');
+  assert.ok(st.hasMadeUp(design, 'AGE-R-03') && !st.hasMadeUp(design, 'AGE-R-01'));
+});
+
+test('stories v4: the page - effort in the header, Justification between Tasks and Dev notes, ⚠ on Made up', () => {
+  const st = require('../src/stories');
+  const { f } = storiesV4();
+  const [a, b] = st.changeStories(f);
+  const page = st.storyPage(b, 2, f);
+  assert.ok(page.startsWith('**P2 · AGE-R-03 · medium**'), page);
+  const at = (h: string) => page.indexOf(h);
+  assert.ok(at('### Acceptance criteria') < at('### Tasks') && at('### Tasks') < at('### Justification') && at('### Justification') < at('### Dev notes'), page);
+  assert.ok(page.includes('- ⚠ **Made up:** rok od 24 sata za odluku - bez roka upit visi zauvijek'), page);
+  assert.ok(!page.includes('- **Sources:**'), page);  // its own Origin says where it comes from
+  assert.ok(page.includes('### Dev notes\n\n- **Complexity vs. effort:** zauzetost u transakciji · effort: medium'), page);
+  // No Origin: the spec's Sources line is the origin, at the top of Justification.
+  const pa = st.storyPage(a, 1, f);
+  assert.ok(pa.startsWith('**P1 · AGE-R-01 · small**'), pa);
+  assert.ok(pa.includes('### Justification\n\n- **Sources:** S1 §2\n- **Requested by:** vlasnik Ivo'), pa);
+  assert.ok(!pa.includes('⚠'), pa);
+  const ov = st.overviewPage([a, b], f);
+  assert.ok(ov.includes('1. **[Agencije](#story-1--agencije)** · P1 · small — Vlasnik vodi agencije.'), ov);
+  assert.ok(ov.includes('2. **[Upit i odluka vlasnika](#story-2--upit-i-odluka-vlasnika)** · P2 · medium · ⚠ made up — Agencija šalje upit.'), ov);
+});
+
+test('stories v4: the justification rules on schema 4, none of them on schema 3', () => {
+  const st = require('../src/stories');
+  const { root, f } = storiesV4();
+  assert.strictEqual(st.storiesSchemaVersion(f.dir), 4);
+  assert.deepStrictEqual(st.storyIssues(f), []);
+  const design = fs.readFileSync(f.design, 'utf8');
+  // Each rule broken once.
+  fs.writeFileSync(f.design, design
+    .replace('- **Requested by:** vlasnik Ivo, na sastanku 3.12., "agencije trebaju svoje korisnike"\n', '')
+    .replace('- **Functional not included:** otkazivanje upita (AGE-R-05)\n', '')
+    .replace('popis i obrazac · effort: small', 'popis i obrazac')
+    .replace('- **Technical work:** `GET /api/agencies`, prazan popis, 360 px\n', '')
+    .replace('- **Technical not included:** none\n', ''));
+  const issues = st.storyIssues(f);
+  assert.deepStrictEqual(issues, [
+    'AGE-R-01 Agencije: the justification says where the story comes from - Origin, Requested by or Made up',
+    'AGE-R-01 Agencije: dev notes need "Complexity vs. effort: … · effort: tiny | small | medium | large"',
+    'AGE-R-01 Agencije: dev notes need Technical work (endpoints, DTOs, components, states, 360 px, errors, edge cases, reuse)',
+    'AGE-R-03 Upit i odluka vlasnika: Functional not included is missing ("none" when there is none)',
+    'AGE-R-03 Upit i odluka vlasnika: dev notes need Technical not included (work owned by other task IDs, or "none")',
+  ]);
+  // A story without its block; then the section after ## Stories; then no section at all.
+  fs.writeFileSync(f.design, design.replace(/### AGE-R-01 Agencije\n- \*\*Requested by[\s\S]*?\n\n/, ''));
+  assert.deepStrictEqual(st.storyIssues(f), ['design.md: no justification "### AGE-R-01 Agencije" under ## Justification']);
+  const [head, rest] = design.split('## Justification\n'); const [just, dev] = rest.split('## Stories\n');
+  fs.writeFileSync(f.design, head + '## Stories\n' + dev + '\n## Justification\n' + just);
+  assert.deepStrictEqual(st.storyIssues(f), ['design.md: ## Justification comes before ## Stories']);
+  fs.writeFileSync(f.design, head + '## Stories\n' + dev);
+  assert.deepStrictEqual(st.storyIssues(f), ['design.md: no ## Justification section - per story where it comes from (SP 18.6)']);
+  // Schema 3 (or no stories schema in the project): none of these.
+  const schema = path.join(root, 'openspec', 'schemas', 'stories', 'schema.yaml');
+  fs.writeFileSync(schema, fs.readFileSync(schema, 'utf8').replace('version: 4', 'version: 3'));
+  assert.strictEqual(st.storiesSchemaVersion(f.dir), 3);
+  assert.deepStrictEqual(st.storyIssues(f), []);
+  fs.rmSync(schema);
+  assert.strictEqual(st.storiesSchemaVersion(f.dir), 3);
+  assert.deepStrictEqual(st.storyIssues(f), []);
 });
 
 test('links in the editor: the heading an anchor names', () => {

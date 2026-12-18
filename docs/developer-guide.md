@@ -526,10 +526,22 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 - **Netmedia's `stories` schema** (the specs are the stories: a requirement with `**Story_Purpose**:`, `**Story_Details**:` and `**Story_EntryPoints**:` lines - three paragraphs shown in that order; the old one-line `**Story**:` still reads - is a
   story, its scenarios the acceptance criteria): the change lists its stories first (*Story 2 – Upit i odluka
   vlasnika*, P1), then Tasks and Open questions, and the rest under **Technical** (Brief, Specs, Models, Research,
-  Design). Read opens on **Stories**: the brief with the story list, then every story's page - its paragraph, the
-  acceptance criteria numbered as sentences, its tasks from `tasks.md` (their scenario IDs as AC numbers) and its dev
-  notes from `design.md`. A click on a story opens Read at it. Scope shows a living spec of stories the same way.
-  Validate also checks the story rules and lists what is wrong in the LazySpec output.
+  Design). Read opens on **Stories**: the story list (priority, effort, ⚠ *made up* when part of a story was
+  inferred), then the brief, then every story's page:
+  - its header (*P1 · AGE-R-03 · medium*: priority, ID and effort), its paragraphs, and the acceptance criteria
+    numbered as sentences
+  - **Tasks** from `tasks.md`, their scenario IDs as AC numbers
+  - **Justification** from `design.md`'s `## Justification` → `### <ID> <title>`: where the story comes from
+    (*Origin*, *Requested by*, *Made up* marked ⚠ until the spec approver confirms it) and *Functional not
+    included*. Without its own *Origin*, the spec's `**Sources**:` line is shown here as the origin.
+  - **Dev notes** from `design.md`'s `## Stories` → `### <ID> <title>`: *Complexity vs. effort* (with the effort:
+    tiny, small, medium, large), *Technical work*, *Technical not included*, then data, routes, decisions and open
+    questions
+
+  A click on a story opens Read at it. Scope shows a living spec of stories the same way. Validate also checks the
+  story rules and lists what is wrong in the LazySpec output; with a stories schema of version 4 or higher
+  (`openspec/schemas/stories/schema.yaml`), also the justification and the dev notes (SP 18.6), as `stories.py`
+  does.
 - In Read, links stay in the panel: another document of the change or a heading opens its tab at that heading.
 - In the formatted editor, **Ctrl+click** (Cmd+click) opens a link: the web in the browser, a document of the project
   at the heading its anchor names, `#…` a heading of the same document.
