@@ -164,6 +164,10 @@ export async function run(): Promise<void> {
       if (li) { li.click(); }
       const head = [...document.querySelectorAll('.edit-head')].find(x => x.textContent.includes('AGE-R-03'));
       if (head) { head.click(); }
+      // The lists keep their marks: a bullet in Justification, a number in the criteria.
+      const bullet = [...document.querySelectorAll('section.story li')].find(x => x.textContent.includes('Functional not included'));
+      document.body.dataset.bullet = bullet ? getComputedStyle(bullet).listStyleType : 'no li';
+      document.body.dataset.number = li ? getComputedStyle(li).listStyleType : 'no li';
       document.body.dataset.posted = JSON.stringify(window.__posted || []);
       document.body.dataset.crit = li ? li.dataset.item || 'none' : 'no li';
       document.body.dataset.head = head ? head.dataset.item || 'none' : 'no head';
@@ -176,6 +180,7 @@ export async function run(): Promise<void> {
       if (!dom.trim()) { console.log('        (the headless browser gave no page: skipped)'); return; }
       const attr = (n: string) => { const m = new RegExp(`data-${n}="([^"]*)"`).exec(dom); return m ? m[1].replace(/&quot;/g, '"') : ''; };
       assert.ok(/<section class="part story"/.test(dom), 'the story pages are marked editable');
+      assert.deepStrictEqual([attr('bullet'), attr('number')], ['disc', 'decimal'], 'a story page\'s lists keep their bullets and numbers');
       assert.ok(/class="name edit-head"[^>]*>Story 2 – AGE-R-03 Upit i odluka vlasnika</.test(dom), 'the heading shows the ID and opens the story');
       const posted = JSON.parse(attr('posted') || '[]') as { cmd: string; ids: number[] }[];
       const crit = Number(attr('crit')), head = Number(attr('head'));

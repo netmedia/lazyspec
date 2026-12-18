@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.1
+
+- **Bullets and numbers back in Read:** a story page's lists (Justification, Dev notes, acceptance criteria) and other
+  list items you can click (an open question, a decision) show their bullet or number again; only a task shows its
+  checkbox in its place.
+
 ## 0.24.0
 
 - **The story's ID in its title:** *Story 2 – AGE-R-03 Upit i odluka vlasnika* in the tree, on its page and in the

@@ -263,7 +263,8 @@ section.story .item:hover { outline: 1px dashed var(--vscode-focusBorder); outli
 section.story .item:hover::after { content: '✎ Edit'; position: absolute; right: 4px; top: 2px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--vscode-textLink-foreground); }
 .edit-head { cursor: pointer; border-radius: 3px; padding: 0 4px; margin-left: -4px; }
 .edit-head:hover { background: var(--vscode-list-hoverBackground); outline: 1px dashed var(--vscode-focusBorder); }
-li.item { list-style: none; margin-left: -1.4em; padding-left: 4px; }
+/* A task: its checkbox in place of the bullet. Other list items (a story's, an open question) keep their mark. */
+li.item.task { list-style: none; margin-left: -1.4em; padding-left: 4px; }
 li.item input[type=checkbox] { appearance: none; width: 16px; height: 16px; margin: -3px 8px 0 0; vertical-align: middle; border-radius: 3px; cursor: pointer; display: inline-grid; place-content: center;
   border: 1px solid var(--vscode-checkbox-border, var(--vscode-panel-border)); background: var(--vscode-checkbox-background, transparent); }
 li.item input[type=checkbox]:checked { background: var(--nm-green); border-color: var(--nm-green); }
@@ -312,6 +313,7 @@ document.querySelectorAll('section.part').forEach(sec => {
     if (target.dataset.item) { return; }
     target.dataset.item = id; target.classList.add('item');
     if (kinds[id].kind === 'task') {
+      target.classList.add('task');
       const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
       const t = walker.nextNode();
       if (t) { t.textContent = t.textContent.replace(/^\\s*\\[[ xX]\\]\\s*/, ''); }
