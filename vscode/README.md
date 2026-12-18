@@ -300,13 +300,16 @@ From the root of the LazySpec repository:
 
 ```
 .\install-vscode.exe                  # Windows: every VS Code, Cursor, Windsurf, VSCodium found
-.\install-vscode.exe -Editor cursor    # only these
-./install-vscode.sh                   # macOS, Linux
+.\install-vscode.exe -Editor cursor    # only these editors
+.\install-vscode.exe -Extension md     # only these extensions (lazyspec, md)
+./install-vscode.sh                   # macOS, Linux (--only md for one extension)
 ```
 
-For each editor it runs `<editor> --install-extension vscode/lazyspec.vsix --force`. `-Uninstall`
-(`--uninstall`) removes it. After a `git pull`, run it again to update. Or in the editor: **Extensions: Install
-from VSIX...** and pick `vscode/lazyspec.vsix`.
+It installs both extensions of the repository: LazySpec (`vscode/lazyspec.vsix`) and netmedia.md (the newest
+`netmedia-md/releases/netmedia.md-<version>.vsix`). For each editor and extension it runs
+`<editor> --install-extension <vsix> --force`, and shows the version it had and the one it has now. `-Uninstall`
+(`--uninstall`) removes them. After a `git pull`, run it again to update. Or in the editor: **Extensions: Install
+from VSIX...** and pick the `.vsix`.
 
 To build it yourself: `cd vscode`, `npm install`, `npm run package`.
 

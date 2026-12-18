@@ -643,8 +643,13 @@ files: you can switch between the two at any time.
 ### Install
 
 1. From the LazySpec repository's root: `.\install-vscode.exe` (macOS, Linux: `./install-vscode.sh`). It installs
-   `vscode/lazyspec.vsix` in every VS Code, Cursor, Windsurf and VSCodium it finds (`-Editor cursor`: only that one).
-2. Run it again after a `git pull` to update.
+   both VS Code extensions of the repository in every VS Code, Cursor, Windsurf and VSCodium it finds, and shows
+   each one's version before and after (*LazySpec: 0.22.2 → 0.23.1*):
+   - **LazySpec** - `vscode/lazyspec.vsix`
+   - **netmedia.md** - Markdown edited as a document, the newest `netmedia-md/releases/netmedia.md-<version>.vsix`
+
+   `-Editor cursor`: only that editor; `-Extension md` (`--only md`): only that extension (`lazyspec`, `md`).
+2. Run it again after a `git pull` to update them.
 3. Open the project's folder (`code .` there). The LazySpec sidebar opens by itself when the folder has `openspec/`.
 4. Exports use the project's own `tools/lazyspec/lazyspec.ps1` when it has one, else the copy built into the
    extension; on macOS install PowerShell 7 (`brew install powershell`).

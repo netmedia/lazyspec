@@ -27,7 +27,8 @@ try {
   const temporary = join(staging, filename);
   const args = ['package', '--no-dependencies', '--allow-missing-repository', '--skip-license', '-o', temporary];
   if (preview) args.push('--pre-release');
-  execFileSync('vsce', args, { cwd: root, stdio: 'inherit' });
+  // vsce's own script through Node: on Windows `vsce` on the PATH is a .cmd shim that execFileSync can't start.
+  execFileSync(process.execPath, [join(root, 'node_modules', '@vscode', 'vsce', 'vsce'), ...args], { cwd: root, stdio: 'inherit' });
   renameSync(temporary, join(releaseDir, filename));
 } finally {
   rmSync(staging, { recursive: true, force: true });
