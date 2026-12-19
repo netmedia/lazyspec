@@ -524,8 +524,8 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
 - The schema's `language:` sets the export language (`hr`, `en`, `de`, `nl`).
 - An artifact of several files lists them in reading order (numbers as numbers), each under its title.
 - **Netmedia's `stories` schema** (the specs are the stories: a requirement with `**Story_Purpose**:`, `**Story_Details**:` and `**Story_EntryPoints**:` lines - three paragraphs shown in that order; the old one-line `**Story**:` still reads - is a
-  story, its scenarios the acceptance criteria): the change lists its stories first (*Story 2 – AGE-R-03 Upit i odluka
-  vlasnika*, P1: number, ID and title), then Tasks and Open questions, and the rest under **Technical** (Brief, Specs, Models, Research,
+  story, its scenarios the acceptance criteria): the change lists its stories first (*AGE-R-03 Upit i odluka
+  vlasnika*, P1: ID and title), then Tasks and Open questions, and the rest under **Technical** (Brief, Specs, Models, Research,
   Design). Read opens on **Stories**: the story list (priority, effort, ⚠ *made up* when part of a story was
   inferred), then the brief, then every story's page:
   - its header (*P1 · AGE-R-03 · medium*: priority, ID and effort), its paragraphs, and the acceptance criteria
@@ -538,10 +538,11 @@ Command line: `lazyspec -Export Pdf -Groups 1,3` (with the groups they require),
     tiny, small, medium, large), *Technical work*, *Technical not included*, then data, routes, decisions and open
     questions
 
-  A story's page is edited where it is read: moving over a part of it outlines it (*✎ Edit*), and a click opens
-  that item in the editor - the story's heading, header, paragraphs and *Acceptance criteria* its requirement, a
-  criterion its scenario, a task the task, *Justification* and *Dev notes* their `### <ID>` section in `design.md`.
-  Ctrl+click (Cmd+click) selects it instead, for Delete or the agent.
+  A story's page is edited where it is read: moving over a line of it outlines it (*✎ Edit*), and a click opens
+  the file it comes from at that very line - the story's heading and header the requirement, a paragraph its
+  `**Story_...**` line, a criterion its scenario, a task the task, a line of *Justification* or *Dev notes* that
+  line in `design.md`, the *Sources* the spec's `**Priority**` line. Ctrl+click (Cmd+click) selects its item
+  instead, for Delete or the agent.
 
   A click on a story opens Read at it. Scope shows a living spec of stories the same way. Validate also checks the
   story rules and lists what is wrong in the LazySpec output; with a stories schema of version 4 or higher
@@ -800,6 +801,7 @@ terminal UI. **Export This...** on a change or spec, **Export Groups...** and **
 | `Ctrl+Alt+H` | `⌃⌥H` | Back to the open document |
 | `Ctrl+Alt+Enter` | `⌃⌥Enter` | Read the selected change, spec or group |
 | `Ctrl+Alt+T` | `⌃⌥T` | Find (anywhere) |
+| `Ctrl+F` | `⌘F` | Find, in LazySpec's views and in Read |
 | `Ctrl+Alt+Y` | `⌃⌥Y` | Out of date: update, or mark in sync |
 | `Ctrl+Alt+A` | `⌃⌥A` | The agent: change or write again |
 | `Ctrl+Alt+R` | `⌃⌥R` | Refresh (also in the documents and in Read) |

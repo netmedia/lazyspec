@@ -168,6 +168,8 @@ export async function run(): Promise<void> {
       const bullet = [...document.querySelectorAll('section.story li')].find(x => x.textContent.includes('Functional not included'));
       document.body.dataset.bullet = bullet ? getComputedStyle(bullet).listStyleType : 'no li';
       document.body.dataset.number = li ? getComputedStyle(li).listStyleType : 'no li';
+      // Ctrl+F: LazySpec's find.
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
       document.body.dataset.posted = JSON.stringify(window.__posted || []);
       document.body.dataset.crit = li ? li.dataset.item || 'none' : 'no li';
       document.body.dataset.head = head ? head.dataset.item || 'none' : 'no head';
@@ -181,10 +183,16 @@ export async function run(): Promise<void> {
       const attr = (n: string) => { const m = new RegExp(`data-${n}="([^"]*)"`).exec(dom); return m ? m[1].replace(/&quot;/g, '"') : ''; };
       assert.ok(/<section class="part story"/.test(dom), 'the story pages are marked editable');
       assert.deepStrictEqual([attr('bullet'), attr('number')], ['disc', 'decimal'], 'a story page\'s lists keep their bullets and numbers');
-      assert.ok(/class="name edit-head"[^>]*>Story 2 – AGE-R-03 Upit i odluka vlasnika</.test(dom), 'the heading shows the ID and opens the story');
-      const posted = JSON.parse(attr('posted') || '[]') as { cmd: string; ids: number[] }[];
+      assert.ok(/class="name edit-head"[^>]*>AGE-R-03 Upit i odluka vlasnika</.test(dom), 'the heading is the ID and the title, and opens the story');
+      // A click opens the file at the line it shows: the scenario's, the requirement's; Ctrl+F asks for find.
+      const posted = JSON.parse(attr('posted') || '[]') as { cmd: string; file?: string; line?: number }[];
+      const spec = path.join(dir, 'specs', 'agency-access', 'spec.md');
+      const lineOf = (text: string) => fs.readFileSync(spec, 'utf8').split(/\r?\n/).findIndex(l => l.includes(text)) + 1;
+      assert.deepStrictEqual(posted.map(p => [p.cmd, p.file && path.relative(dir, p.file), p.line]), [
+        ['editAt', path.join('specs', 'agency-access', 'spec.md'), lineOf('#### Scenario: AGE-S-20')],
+        ['editAt', path.join('specs', 'agency-access', 'spec.md'), lineOf('### Requirement: AGE-R-03')],
+        ['find', undefined, undefined]], attr('posted'));
       const crit = Number(attr('crit')), head = Number(attr('head'));
-      assert.deepStrictEqual(posted, [{ cmd: 'edit', ids: [crit] }, { cmd: 'edit', ids: [head] }], attr('posted'));
       // The ids are the panel's items: the scenario AGE-S-20 and the requirement AGE-R-03 in the spec.
       const e = (i: number) => panel.entries[i] as { kind: string; id?: string; path: string };
       assert.deepStrictEqual([e(crit).kind, e(crit).id], ['scn', 'AGE-S-20']);
@@ -193,6 +201,16 @@ export async function run(): Promise<void> {
       const items = [...dom.matchAll(/<(?:li|p|h3)[^>]*data-item="(\d+)"[^>]*>([\s\S]{0,60})/g)].map(m => ({ e: e(Number(m[1])), text: m[2] }));
       const made = items.find(x => x.text.includes('Made up'));
       assert.ok(made && made.e.kind === 'sec' && made.e.path.endsWith('design.md'), JSON.stringify(made));
+      // lazyspec.openAtLine: the file, the cursor on that line (here in the source).
+      const cfg = vscode.workspace.getConfiguration('lazyspec');
+      const was = cfg.inspect('documents')?.globalValue;
+      await cfg.update('documents', 'source', vscode.ConfigurationTarget.Global);
+      try {
+        await vscode.commands.executeCommand('lazyspec.openAtLine', spec, lineOf('#### Scenario: AGE-S-20'));
+        const ed = vscode.window.activeTextEditor;
+        assert.ok(ed && path.relative(dir, ed.document.uri.fsPath) === path.join('specs', 'agency-access', 'spec.md'), ed?.document.uri.fsPath);
+        assert.strictEqual(ed!.selection.active.line + 1, lineOf('#### Scenario: AGE-S-20'));
+      } finally { await cfg.update('documents', was, vscode.ConfigurationTarget.Global); await vscode.commands.executeCommand('workbench.action.closeActiveEditor'); }
     } finally {
       fs.rmSync(page, { force: true }); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* the browser may still hold it */ }
       fs.rmSync(dir, { recursive: true, force: true }); api.reload();

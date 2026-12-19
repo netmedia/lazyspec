@@ -20,6 +20,7 @@ const KEYS: { title: string; note?: string; rows: [string, string, string][] }[]
     title: 'Anywhere',
     rows: [
       ['Find a task, requirement, scenario or section', 'Ctrl+Alt+T', '⌃⌥T'],
+      ['Find, in LazySpec (its views and Read)', 'Ctrl+F', '⌘F'],
       ['All commands (type "LazySpec")', 'Ctrl+Shift+P', '⌘⇧P'],
       ['Show or hide the side bar', 'Ctrl+B', '⌘B'],
       ['To the side bar / to the editor', 'Ctrl+0 / Ctrl+1', '⌘0 / ⌘1'],

@@ -186,13 +186,15 @@ and `PgDn` work right away; the Plan keeps its selection.
 | `Ctrl+Alt+Y` | `⌃⌥Y` | out of date: update, or mark in sync (the change selected) |
 | `Ctrl+Alt+R` | `⌃⌥R` | refresh (also in the documents and in Read) |
 | `Ctrl+Alt+T` | `⌃⌥T` | Find (anywhere) |
+| `Ctrl+F` | `⌘F` | Find, in LazySpec's views and in Read |
 
 VS Code's own: `Ctrl+B` / `⌘B` shows or hides the side bar, `Ctrl+0` / `⌘0` goes to it, `Ctrl+1` / `⌘1`
 to the editor.
 
 ## Find
 
-`Ctrl+Alt+T` (Mac `⌃⌥T`) finds tasks, requirements, scenarios and sections as you type.
+`Ctrl+Alt+T` (Mac `⌃⌥T`), or `Ctrl+F` (`⌘F`) in LazySpec's views and in Read, finds tasks, requirements, scenarios
+and sections as you type.
 
 - Each result has a small second line: the document it is in (TASKS, DESIGN, SPECS, OPEN QUESTIONS ...),
   what it is (task, requirement, scenario, section) and its requirement or task group.

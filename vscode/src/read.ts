@@ -145,6 +145,8 @@ export class ReadPanel {
       case 'tab': this.tab = m.tab || 0; void this.render(); break;
       case 'write': if (this.target.kind === 'change') { void vscode.commands.executeCommand('lazyspec.writeDoc', { root: this.target.project.root, name: this.target.change.name, how: m.href || undefined }); } break;
       case 'edit': if (sel[0]) { void this.actions.edit(sel[0]); } break;
+      case 'editAt': if (m.file) { void vscode.commands.executeCommand('lazyspec.openAtLine', m.file, m.line || 0); } break;
+      case 'find': void vscode.commands.executeCommand('lazyspec.find'); break;
       case 'delete': if (sel.length) { void this.actions.remove(sel); } break;
       case 'toggle': for (const e of sel.filter(x => x.kind === 'task')) { void this.actions.toggle(e); } break;
       case 'agent': if (sel.length) { void this.actions.agent(sel); } break;
@@ -188,12 +190,13 @@ export class ReadPanel {
     this.entries = searchIndex(t.project, true).filter(e => files.has(e.path));
     const itemsByFile: Record<string, Record<number, number>> = {};
     this.entries.forEach((e, i) => { (itemsByFile[e.path] ||= {})[e.line] = i; });
-    // A story page: its lines (0-based, as data-line) → the item each shows; its heading → its requirement.
-    const pageItems: Record<string, Record<number, number>> = {}, headItems: Record<string, number> = {};
+    // A story page: its lines (0-based, as data-line) → the line of the file each comes from (a click opens it
+    // there) and the item it shows (-1: none; Ctrl+click selects it); its heading → its requirement.
+    type At = { i: number; f: string; l: number };
+    const pageItems: Record<string, Record<number, At>> = {}, headItems: Record<string, At> = {};
     for (const p of shown) {
-      for (const r of p.refs || []) { const id = itemsByFile[r.file]?.[r.at]; if (id !== undefined) { (pageItems[p.file] ||= {})[r.line] = id; } }
-      const hid = p.edit ? itemsByFile[p.edit.file]?.[p.edit.at] : undefined;
-      if (hid !== undefined) { headItems[p.file] = hid; }
+      for (const r of p.refs || []) { (pageItems[p.file] ||= {})[r.line] = { i: itemsByFile[r.file]?.[r.at] ?? -1, f: r.file, l: r.src }; }
+      if (p.edit) { headItems[p.file] = { i: itemsByFile[p.edit.file]?.[p.edit.at] ?? -1, f: p.edit.file, l: p.edit.at }; }
     }
     let body = '';
     for (const part of tabs[this.tab]?.parts || []) {
@@ -201,8 +204,8 @@ export class ReadPanel {
       // Pictures next to the document.
       html = html.replace(/(<img[^>]*\ssrc=")(?![a-z]+:|data:|#)([^"]+)"/gi, (_m, pre, src) => `${pre}${this.panel.webview.asWebviewUri(vscode.Uri.file(path.resolve(path.dirname(part.file), decodeURIComponent(src))))}"`);
       const src = part.src ?? (part.md === undefined ? part.file : '');
-      const hid = headItems[part.file];
-      const name = hid !== undefined ? `<span class="name edit-head" data-item="${hid}" title="Edit the story (its requirement)">${esc(part.heading)}</span>` : `<span class="name" title="${esc(src || part.heading)}">${esc(part.heading)}</span>`;
+      const h = headItems[part.file];
+      const name = h ? `<span class="name edit-head"${h.i >= 0 ? ` data-item="${h.i}"` : ''} data-at-file="${esc(h.f)}" data-at-line="${h.l}" title="Edit the story (its requirement)">${esc(part.heading)}</span>` : `<span class="name" title="${esc(src || part.heading)}">${esc(part.heading)}</span>`;
       body += `<section class="part${part.refs ? ' story' : ''}" data-file="${esc(part.file)}">${part.heading ? `<div class="part-head">${icon(part.icon || 'file')}${name}${src ? `<a href="#" class="src" data-src="${esc(src)}">${icon('code')}Source</a>` : ''}</div>` : ''}${html}</section>`;
     }
     if (!body) {
@@ -259,8 +262,10 @@ hr { border: none; border-top: 1px solid var(--vscode-panel-border); }
 .item.sel { background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-editor-selectionBackground)); }
 .item.sel::before { background: var(--nm-accent); }
 /* A story page: what it shows is editable - each part outlined on hover, a click edits it. */
-section.story .item:hover { outline: 1px dashed var(--vscode-focusBorder); outline-offset: 2px; }
-section.story .item:hover::after { content: '✎ Edit'; position: absolute; right: 4px; top: 2px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--vscode-textLink-foreground); }
+section.story .item:hover:not(:has(.item:hover)) { outline: 1px dashed var(--vscode-focusBorder); outline-offset: 2px; }
+section.story .item:hover:has(.item:hover) { background: none; }
+section.story .item:hover:has(.item:hover)::before { background: transparent; }
+section.story .item:hover:not(:has(.item:hover))::after { content: '✎ Edit'; position: absolute; right: 4px; top: 2px; font-family: var(--vscode-font-family); font-size: 11px; color: var(--vscode-textLink-foreground); }
 .edit-head { cursor: pointer; border-radius: 3px; padding: 0 4px; margin-left: -4px; }
 .edit-head:hover { background: var(--vscode-list-hoverBackground); outline: 1px dashed var(--vscode-focusBorder); }
 /* A task: its checkbox in place of the bullet. Other list items (a story's, an open question) keep their mark. */
@@ -324,18 +329,19 @@ document.querySelectorAll('section.part').forEach(sec => {
     }
     els[id] = target;
   });
-  // A story page: every line it shows from an item is that item (a block of several lines: each line).
+  // A story page: each line it shows comes from a line of a file (a click opens it there) and an item (selected
+  // with Ctrl+click): a block of several lines, each line its own.
   const pm = pageMap[sec.dataset.file];
   if (pm) {
     sec.querySelectorAll('[data-line]').forEach(el => {
-      const id = pm[Number(el.dataset.line)];
-      if (id === undefined || el.dataset.item || /^(UL|OL|TABLE|BLOCKQUOTE|PRE)$/.test(el.tagName)) { return; }
+      const at = pm[Number(el.dataset.line)];
+      if (!at || el.dataset.atFile || /^(UL|OL|TABLE|BLOCKQUOTE|PRE)$/.test(el.tagName)) { return; }
       // A list item's paragraph: the list item.
       let target = el;
       if (el.tagName === 'P' && el.parentElement && el.parentElement.tagName === 'LI' && el.parentElement.dataset.line === el.dataset.line) { target = el.parentElement; }
-      if (target.dataset.item) { return; }
-      target.dataset.item = id; target.classList.add('item'); target.title = 'Edit';
-      if (!els[id]) { els[id] = target; }
+      if (target.dataset.atFile) { return; }
+      target.dataset.atFile = at.f; target.dataset.atLine = at.l; target.classList.add('item'); target.title = 'Edit (Ctrl+click: select)';
+      if (at.i >= 0) { target.dataset.item = at.i; if (!els[at.i]) { els[at.i] = target; } }
     });
   }
 });
@@ -361,18 +367,20 @@ document.addEventListener('click', e => {
   if (src) { e.preventDefault(); vscode.postMessage({ cmd: 'source', file: src.dataset.src }); return; }
   const a = e.target.closest('a[href]');
   if (a) { e.preventDefault(); const sec = a.closest('section.part'); vscode.postMessage({ cmd: 'link', href: a.getAttribute('href'), file: sec ? sec.dataset.file : '' }); return; }
-  // A story page and its heading: a click edits what it shows.
-  const sh = e.target.closest('section.story .item, .edit-head');
-  if (sh && !e.ctrlKey && !e.metaKey) { vscode.postMessage({ cmd: 'edit', ids: [Number(sh.dataset.item)] }); return; }
-  const it = e.target.closest('.item');
+  // A story page and its heading: a click opens the file at the line it comes from.
+  const sh = e.target.closest('section.story [data-at-file], .edit-head');
+  if (sh && !e.ctrlKey && !e.metaKey) { vscode.postMessage({ cmd: 'editAt', file: sh.dataset.atFile, line: Number(sh.dataset.atLine) }); return; }
+  const it = e.target.closest('.item[data-item]');
   if (!it) { return; }
   const id = Number(it.dataset.item);
   if (e.ctrlKey || e.metaKey) { sel = sel.includes(id) ? sel.filter(x => x !== id) : sel.concat(id); }
   else { sel = [id]; }
   show();
 });
-document.addEventListener('dblclick', e => { const it = e.target.closest('.item'); if (it) { vscode.postMessage({ cmd: 'edit', ids: [Number(it.dataset.item)] }); } });
+document.addEventListener('dblclick', e => { if (e.target.closest('section.story')) { return; } const it = e.target.closest('.item[data-item]'); if (it) { vscode.postMessage({ cmd: 'edit', ids: [Number(it.dataset.item)] }); } });
 document.addEventListener('keydown', e => {
+  // Ctrl+F (Cmd+F): LazySpec's find, not the page's.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); vscode.postMessage({ cmd: 'find' }); return; }
   if (e.key === 'Escape') { sel = []; show(); return; }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     const o = order(); if (!o.length) { return; }
