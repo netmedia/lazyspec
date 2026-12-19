@@ -57,8 +57,8 @@ Markdown is edited as formatted text, like a word processor: no `**` or `#` to t
 
 - **Edit** on a task, requirement, scenario or section (`F2`, the pencil, Read's **Edit**) opens it alone in
   the **formatted editor**. Its bar has **Save** (`Ctrl+S`), **Cancel** and **Edit in the File** (the Markdown
-  with its lines selected). A main spec's requirement or scenario is saved through a new change
-  (`MODIFIED`), or directly, as you choose.
+  with its lines selected). The cursor is at the end of its text. A main spec's requirement or scenario is saved
+  through a new change (`MODIFIED`), or directly, as you choose.
 - A **document** clicked in the Plan or the Scope opens in the formatted editor too; save it with `Ctrl+S`.
 - So does **everything in it**: a task, task group, requirement, scenario or section clicked in the trees, a
   find result, a link in Details. Its document opens formatted, scrolled to it, and the item is marked for a
@@ -201,13 +201,16 @@ and sections as you type.
 - **By document**: type `in:` and the document's name, or its beginning, with your words: `in:design cache`,
   `in:open` (open questions), `in:tasks 1.3`. Alone, `in:design` lists all of that document's items.
 - **By kind**: `is:task`, `is:open` (open tasks), `is:req`, `is:scenario`, `is:section`.
-- Opening a result puts the keyboard in the document, with the cursor on it, so you can scroll right away.
+- Opening a result puts the keyboard in the document, with the cursor on it, so you can scroll right away. A
+  story (or one of its acceptance criteria) opens its story page in Read.
 
 - What you can type:
   - a task number: `1.3`
   - a change and a number: `01 1.3`
   - an item id or its beginning: `OSN-T-04` (that one first, then `OSN-T-040` ...), `OSN-T-0`, `OSN-T`, `osn`;
     a retired id (`openspec/keys.yaml`): what became of it, then its successors
+  - an id's parts with spaces: `REZ 15` (*REZ-R-15* first), `rez r 15` (only the requirement), `osn 4`
+    (*OSN-T-04*: leading zeros do not matter)
   - words
   - `g1` or `group 1`: one group only
 - The buttons on top switch the kind (tasks, open tasks, requirements, scenarios, sections), the document

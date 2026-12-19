@@ -5268,6 +5268,21 @@ function Get-TextWithoutId([string]$Text, [string]$Id) {
 # begin one (osn: an id's beginning, and text as any word).
 function Test-IdLike([string]$T) { return ($T -match '^[A-Za-z][A-Za-z0-9]{1,5}-([A-Za-z](-\d*)?)?$' -or $T -match '^[A-Za-z][A-Za-z0-9]{1,5}-[A-Za-z]-\d+$') }
 function Test-IdWord([string]$T) { return ($T -match '^[A-Za-z][A-Za-z0-9]{1,5}$') }
+# An id's parts on their own (REZ 15, rez r 15): a number - the id's number or its beginning (15, 015); one letter
+# - its kind (r, t). $Exact: the number in full.
+function Test-InId([string]$Id, [string]$T, [switch]$Exact) {
+    $parts = @(([string]$Id).ToLower().Split('-') | Select-Object -Skip 1)
+    if ($T -match '^\d+$') {
+        $want = $T -replace '^0+(?=\d)', ''
+        foreach ($x in $parts) {
+            if ($x -notmatch '^\d+$') { continue }
+            $have = $x -replace '^0+(?=\d)', ''
+            if ($Exact) { if ($have -eq $want) { return $true } } elseif ($have.StartsWith($want)) { return $true }
+        }
+        return $false
+    }
+    return ($T -match '^[a-z]$' -and $parts.Count -and $parts[0] -eq $T)
+}
 # Ids in order: key, kind, then the number (OSN-T-09, OSN-T-10, OSN-T-040).
 function Get-IdSortKey([string]$Id) {
     $p = $Id.Split('-')
@@ -5465,6 +5480,8 @@ function Find-Search([string]$Query, [string]$Kind, [string]$Art = 'all') {
         $r = @((Get-ProjectKeys).Retired | Where-Object { $_.Id.ToLower() -eq $toks[0] })
         if ($r.Count) { return Get-RetiredResults $r[0] }
     }
+    # One letter with a number (osn t 4): only the id's kind, not any word with a t in it.
+    $numToks = @($toks | Where-Object { $_ -match '^\d+$' })
     $out = New-Object Collections.ArrayList
     foreach ($e in (Get-SearchIndex)) {
         if ($Kind -eq 'tasks' -and $e.Kind -ne 'task') { continue }
@@ -5482,7 +5499,10 @@ function Find-Search([string]$Query, [string]$Kind, [string]$Art = 'all') {
             }
             # An id or its beginning (osn-t-0): the beginning of the item's id; a plain word (osn): that, or its text.
             elseif (Test-IdLike $t) { if (-not ([string]$e.Id).ToLower().StartsWith($t)) { $ok = $false; break } }
-            elseif (-not ($e.Hay.Contains($t) -or ($e.Id -and (Test-IdWord $t) -and ([string]$e.Id).ToLower().StartsWith($t)))) { $ok = $false; break }
+            elseif ($numToks.Count -and $t -match '^[a-z]$') { if (-not ($e.Id -and (Test-InId $e.Id $t))) { $ok = $false; break } }
+            # A number: the id's number, not a digit inside the id (74 is not 4); or the text.
+            elseif ($t -match '^\d+$' -and $e.Id) { if (-not ((Test-InId $e.Id $t) -or $e.Hay.Replace(([string]$e.Id).ToLower(), '').Contains($t))) { $ok = $false; break } }
+            elseif (-not ($e.Hay.Contains($t) -or ($e.Id -and (Test-IdWord $t) -and ([string]$e.Id).ToLower().StartsWith($t)) -or ($e.Id -and (Test-InId $e.Id $t)))) { $ok = $false; break }
         }
         if ($ok) { [void]$out.Add($e) }
     }
@@ -5492,7 +5512,7 @@ function Find-Search([string]$Query, [string]$Kind, [string]$Art = 'all') {
         $own = "$($e.Item.Name) $($e.Where) $($e.Cap) $($e.Group) $($e.Text) $($e.Art)".ToLower()
         $all = $true
         foreach ($t in $toks) {
-            if ($t -match '^\d+(\.\d+)+\.?$' -or (Test-IdLike $t) -or ($e.Id -and ([string]$e.Id).ToLower().StartsWith($t))) { continue }
+            if ($t -match '^\d+(\.\d+)+\.?$' -or (Test-IdLike $t) -or ($e.Id -and ([string]$e.Id).ToLower().StartsWith($t)) -or ($e.Id -and (Test-InId $e.Id $t))) { continue }
             if (-not $own.Contains($t)) { $all = $false; break }
         }
         if ($all) { [void]$first.Add($e) } else { [void]$then.Add($e) }
@@ -5500,16 +5520,24 @@ function Find-Search([string]$Query, [string]$Kind, [string]$Art = 'all') {
     $ordered = @($first) + @($then)
     # By id: the exact id first, then the ids it begins, in id order; then the rest as before.
     $idToks = @($toks | Where-Object { (Test-IdLike $_) -or (Test-IdWord $_) })
-    if (-not $idToks.Count) { return $ordered }
     $exact = @(); $byId = @(); $rest = @()
     foreach ($e in $ordered) {
         $id = ([string]$e.Id).ToLower()
         if ($id -and $idToks -contains $id) { $exact += $e }
-        elseif ($id -and @($idToks | Where-Object { $id.StartsWith($_) }).Count) { $byId += $e }
+        elseif ($id -and $idToks.Count -and @($idToks | Where-Object { $id.StartsWith($_) }).Count) { $byId += $e }
         else { $rest += $e }
     }
     $byId = @($byId | Sort-Object @{ Expression = { Get-IdSortKey $_.Id } })
-    return @($exact) + @($byId) + @($rest)
+    $list = @($exact) + @($byId) + @($rest)
+    if (-not $numToks.Count) { return $list }
+    # Its number typed in full (REZ 15): REZ-R-15 before REZ-R-150 and the rest.
+    $num = @(); $other = @()
+    foreach ($e in $list) {
+        $all = [bool]$e.Id
+        foreach ($t in $numToks) { if ($all -and -not (Test-InId $e.Id $t -Exact)) { $all = $false } }
+        if ($all) { $num += $e } else { $other += $e }
+    }
+    return @($num) + @($other)
 }
 function Start-Search {
     if (-not $script:search) { $script:search = [pscustomobject]@{ Query = ''; Kind = 'all'; Art = 'all'; Index = 0; Focus = 'type'; Marked = [ordered]@{} } }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.26.0
+
+- **Edit puts the cursor at the end of the text:** a task, requirement, scenario or section opened in the formatted
+  editor (Edit, or a click on a story page), or a line opened in the source, has the cursor after its text, ready
+  to go on writing - not at its beginning.
+- **Find opens a story in Read:** a story (its requirement) or one of its acceptance criteria found with Ctrl+F
+  (`Enter`, or the book button) opens its story page, not the spec file.
+- **Find by an ID's parts:** `REZ 15` finds *REZ-R-15* (first, before *REZ-R-150*), `rez r 15` only the
+  requirement, `15` every ID with that number; leading zeros do not matter (`osn 4`: *OSN-T-04*). The same in the
+  terminal.
+
 ## 0.25.0
 
 - **A story's title is its ID and name:** *REZ-R-47 Izmjene: poruka i potvrda čitanja*, without the *Story 7 –* in

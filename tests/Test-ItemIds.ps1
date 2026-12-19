@@ -73,6 +73,11 @@ try {
     Check ($o.StartsWith('OSN-D-04 OSN-Q-02 OSN-R-01 OSN-R-03 OSN-S-01 OSN-S-07 OSN-T-01') -and $f[0] -match 'Osnova') 'osn: every OSN item by id, then text (Osnova)' $f[0]
     Check ((Get-Ids $f[1]) -eq 'ZAJ-T-01 ZAJ-T-02' -and $f[1] -match 'Project tasks') 'project-tasks.md: its tasks, as Project tasks' $f[1]
 
+    $f = Invoke-Keys "t,text:OSN 4,snap,$clear,text:osn t 4,snap"
+    $o = Get-Ids $f[0]
+    Check ($o.StartsWith('OSN-D-04 OSN-T-04 ') -and $o -match 'OSN-T-040') 'OSN 4: the id parts, its number in full first' $f[0]
+    Check ((Get-Ids $f[1]) -eq 'OSN-T-04 OSN-T-040 OSN-T-041') 'osn t 4: t the kind, 4 the number' $f[1]
+
     $f = Invoke-Keys "t,text:OSN-T-11,snap,$clear,text:osn-t-20,snap"
     Check ($f[0] -match 'OSN-T-11 - split into OSN-T-73, OSN-T-74' -and (Get-Ids $f[0] 'OSN-T-7\d') -eq 'OSN-T-73 OSN-T-74' -and $f[0] -match '3 found') 'a retired id: split into, then its successors' $f[0]
     Check ($f[1] -match 'OSN-T-20 - removed' -and $f[1] -match '1 found') 'a removed id: just that' $f[1]

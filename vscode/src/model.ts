@@ -707,6 +707,16 @@ export function find(p: Project, index: Entry[], query: string, kind: FindKind =
   // An id or its beginning (osn-t-0): the beginning of an item's id. A plain word (osn): an id's beginning, or its text.
   const idOf = (e: Entry) => (e.id || '').toLowerCase();
   const isWord = (t: string) => /^[a-z][a-z0-9]{1,5}$/.test(t);
+  // An id's parts on their own (REZ 15, rez r 15): a number - the id's number or its beginning (15, 015);
+  // one letter - its kind (r, t).
+  const idParts = (e: Entry) => idOf(e).split('-').slice(1);
+  const noZeros = (t: string) => t.replace(/^0+(?=\d)/, '');
+  const numToks = toks.filter(t => /^\d+$/.test(t));
+  // One letter with a number (osn t 4): only the id's kind, not any word with a t in it.
+  const kindTok = (t: string) => /^[a-z]$/.test(t) && numToks.length > 0;
+  const inId = (e: Entry, t: string) => /^\d+$/.test(t) ? idParts(e).some(x => /^\d+$/.test(x) && noZeros(x).startsWith(noZeros(t)))
+    : /^[a-z]$/.test(t) && idParts(e)[0] === t;
+  const numExact = (e: Entry) => numToks.length > 0 && numToks.every(t => idParts(e).some(x => /^\d+$/.test(x) && noZeros(x) === noZeros(t)));
   // A retired id: what became of it (keys.yaml), then its successors.
   const retired = toks.length === 1 && grp === null ? p.keys.retired.find(r => r.id.toLowerCase() === toks[0]) : undefined;
   if (retired) {
@@ -728,19 +738,22 @@ export function find(p: Project, index: Entry[], query: string, kind: FindKind =
     return toks.every(t => {
       if (isNum(t)) { const n = t.replace(/\.$/, ''); return e.kind === 'task' && (e.num === n || e.num.startsWith(n + '.')); }
       if (isIdLike(t)) { return idOf(e).startsWith(t); }
-      return e.hay.includes(t) || (isWord(t) && idOf(e).startsWith(t));
+      if (kindTok(t)) { return inId(e, t); }
+      return e.hay.includes(t) || (isWord(t) && idOf(e).startsWith(t)) || inId(e, t);
     });
   });
   // Found by its own words (name, heading, group, change) first; by a section's text only, after.
   const own = (e: Entry) => `${e.item.name} ${e.where} ${e.cap} ${e.context} ${e.text} ${e.art}`.toLowerCase();
-  const first = out.filter(e => toks.every(t => isNum(t) || isIdLike(t) || own(e).includes(t) || (isWord(t) && idOf(e).startsWith(t))));
+  const first = out.filter(e => toks.every(t => isNum(t) || isIdLike(t) || own(e).includes(t) || (isWord(t) && idOf(e).startsWith(t)) || inId(e, t)));
   const ordered = first.concat(out.filter(e => !first.includes(e)));
   // By id: the exact id first, then the ids it begins, in id order; then the rest as before.
   const idToks = toks.filter(t => isIdLike(t) || isWord(t));
-  if (!idToks.length) { return ordered; }
   const exact = ordered.filter(e => e.id && idToks.includes(idOf(e)));
-  const byId = ordered.filter(e => e.id && !exact.includes(e) && idToks.some(t => idOf(e).startsWith(t))).sort((a, b) => compareIds(a.id!, b.id!));
-  return exact.concat(byId, ordered.filter(e => !exact.includes(e) && !byId.includes(e)));
+  const byId = idToks.length ? ordered.filter(e => e.id && !exact.includes(e) && idToks.some(t => idOf(e).startsWith(t))).sort((a, b) => compareIds(a.id!, b.id!)) : [];
+  const list = exact.concat(byId, ordered.filter(e => !exact.includes(e) && !byId.includes(e)));
+  // Its number typed in full (REZ 15): REZ-R-15 before REZ-R-150 and the rest.
+  const num = list.filter(numExact);
+  return num.concat(list.filter(e => !num.includes(e)));
 }
 /** "OSN-T-11 – split into OSN-T-73, OSN-T-74", "OSN-T-20 – removed". */
 export function retiredText(r: RetiredId): string {

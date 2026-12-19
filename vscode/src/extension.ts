@@ -19,7 +19,7 @@ import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex
 import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
 import { isStoryChange, storyFiles } from './links-stories';
-import { storyIssues, storyKey } from './stories';
+import { changeStories, storyIssues, storyKey } from './stories';
 import { changedFileCount, changedFiles, finishReview, initReview, setStaleCheck, onReviewBranch, prState, branchOf, ReviewPanel, ReviewTarget, unsent } from './review';
 import { entryOf, Node, PlanTree, ScopeTree, Settings } from './tree';
 import { HeadContent, showUndo, undoAll, undoNodes, UndoNode, UndoTree } from './undo';
@@ -532,7 +532,8 @@ async function findCommand() {
     const sel = (many ? qp.selectedItems : qp.activeItems).map(i => i.e).filter((e): e is Entry => !!e);
     if (!sel.length) { return; }
     qp.hide();
-    if (!many) { await openAt(sel[0].path, sel[0].line, sel[0].text); return; }
+    // A story: its page in Read; anything else: its document, at it.
+    if (!many) { if (storyPageOf(sel[0])) { await readAt(sel[0]); } else { await openAt(sel[0].path, sel[0].line, sel[0].text); } return; }
     const act = await vscode.window.showQuickPick([
       { label: '$(trash) Delete them', v: 'delete' }, { label: '$(sparkle) The agent: change them, or write them again', v: 'agent' },
       ...(sel.some(e => e.kind === 'task') ? [{ label: '$(check) Tasks: done', v: 'done' }, { label: '$(circle-outline) Tasks: not done', v: 'undone' }] : []),
@@ -563,9 +564,19 @@ function readTargetOf(arg: unknown): ReadTarget | undefined {
   if (t.group !== undefined) { return groupTarget(t.project, [t.group], false); }
   return undefined;
 }
+/** A story's page in Read, for a story change's requirement or one of its acceptance criteria. */
+function storyPageOf(e: Entry): string | undefined {
+  const c = e.item;
+  if (c.type !== 'change' || (e.kind !== 'req' && e.kind !== 'scn') || !isStoryChange(c)) { return undefined; }
+  const st = changeStories(storyFiles(c));
+  const i = st.findIndex(s => s.file === e.path && (s.line === e.line || s.criteria.some(x => x.line === e.line)));
+  return i < 0 ? undefined : storyKey(c.dir, st[i].id || String(i));
+}
 async function readAt(e: Entry) {
   const p = projectOfFile(e.path);
   if (!p) { return; }
+  const story = storyPageOf(e);
+  if (story && e.item.type === 'change') { ReadPanel.show({ kind: 'change', project: p, change: e.item }, readActions, { file: story, line: 0, anchor: '' }); return; }
   const t: ReadTarget = e.item.type === 'spec' ? { kind: 'spec', project: p, spec: e.item } : { kind: 'change', project: p, change: e.item };
   ReadPanel.show(t, readActions, { file: e.path, line: e.line });
 }
@@ -683,7 +694,9 @@ const itemCtx: ItemContext = { projectOfFile: f => projectOfFile(f), reload: () 
 
 async function openFile(file: string, line = 0) {
   const doc = await vscode.workspace.openTextDocument(file);
-  const pos = new vscode.Position(Math.max(0, line - 1), 0);
+  // At its line: the cursor at the end of the line's text (to go on writing).
+  const at = Math.min(Math.max(0, line - 1), doc.lineCount - 1);
+  const pos = new vscode.Position(at, line > 0 ? doc.lineAt(at).text.length : 0);
   await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos), preview: line > 0 });
 }
 /** An item's document opened at it: in the formatted editor (scrolled to it - the nth line with its text up to

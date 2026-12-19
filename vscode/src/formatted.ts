@@ -128,7 +128,11 @@ export function editItemFormatted(ext: vscode.Uri, ctx: ItemContext, e: Entry, v
         { id: 'file', label: 'Edit in the File', title: 'The Markdown itself, its lines selected' },
       ] });
     }
-    else if (m.type === 'ready') { before = now = m.markdown || ''; }
+    else if (m.type === 'ready') {
+      // Focused, the cursor at the end of its text (to go on writing).
+      if (!before) { void panel.webview.postMessage({ type: 'reveal', text: e.text, nth: 0, mark: false }); }
+      before = now = m.markdown || '';
+    }
     else if (m.type === 'change') { now = m.markdown || ''; }
     else if (m.type === 'button' && m.id === 'cancel') { saved = true; panel.dispose(); }
     else if (m.type === 'link' && m.href) { await openLink(m.href, e.path); }
