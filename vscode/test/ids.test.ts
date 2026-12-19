@@ -73,6 +73,18 @@ test('find by id: a prefix, the exact one first, then in id order', () => {
   assert.ok(isIdLike('OSN-') && isIdLike('osn-t-') && isIdLike('OSN-T-0') && !isIdLike('osn') && !isIdLike('sign-up'));
 });
 
+test('find by an id\'s parts: OSN 4, osn t 4 - its number in full first', () => {
+  const p = load();
+  const idx = searchIndex(p, false);
+  const hits = ids(find(p, idx, 'OSN 4'));
+  assert.deepStrictEqual(hits.slice(0, 2).sort(), ['OSN-D-04', 'OSN-T-04']);
+  for (const id of ['OSN-T-040', 'OSN-T-041']) { assert.ok(hits.includes(id), id); }
+  assert.ok(hits.indexOf('OSN-T-040') > hits.indexOf('OSN-T-04'), 'OSN-T-04 before OSN-T-040');
+  assert.deepStrictEqual(ids(find(p, idx, 'osn t 4')).slice(0, 1), ['OSN-T-04']);
+  assert.ok(!ids(find(p, idx, 'osn t 4')).includes('OSN-D-04'), 't: the kind');
+  assert.deepStrictEqual(ids(find(p, idx, 'osn 03', 'requirements')), ['OSN-R-03']);
+});
+
 test('find a retired id: what became of it, then its successors', () => {
   const p = load();
   const idx = searchIndex(p, false);

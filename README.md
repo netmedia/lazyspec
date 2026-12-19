@@ -20,7 +20,8 @@ A project's **OpenSpec** specifications and changes in **one terminal screen** �
 - **Item ids** (`OSN-T-04`: `<KEY>-<KIND>-<nn>`, kinds T task, R requirement, S scenario, Q open question, D
   decision) at the start of a task, a requirement or scenario heading, or a `- OSN-Q-02 ...` list line: shown as a
   label of their own, and found by the id or its beginning - `OSN-T-04` (then `OSN-T-040` ...), `OSN-T-0`, `OSN-T`,
-  `osn`; the exact id first. A retired id (`openspec/keys.yaml`) shows what became of it and its successors.
+  `osn`, or by its parts with spaces - `REZ 15` (REZ-R-15 first), `rez r 15`, `osn 4`; the exact id first. A
+  retired id (`openspec/keys.yaml`) shows what became of it and its successors.
   `openspec/project-tasks.md` (the project's own tasks: pre-project, infra ...) is found as *Project tasks*.
 - **The same keys everywhere**: `t` find, `u` undo, `y` out of date - the letter where nothing is typed,
   `Ctrl+T` `Ctrl+U` `Ctrl+Y` on any screen (`Alt+` too; on a Mac `⌃` or `⌥`).

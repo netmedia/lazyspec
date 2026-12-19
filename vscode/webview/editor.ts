@@ -69,7 +69,7 @@ async function load(markdown: string): Promise<string> {
 }
 
 /** Scrolled to the block with this text (headings, list items, paragraphs, cells; the nth such), marked. */
-function reveal(text: string, nth: number) {
+function reveal(text: string, nth: number, withMark = true) {
   const norm = (t: string) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   const want = norm(text);
   // Focused (the arrows, PgUp, PgDn work straight away); the cursor at the item, when there is one.
@@ -84,12 +84,15 @@ function reveal(text: string, nth: number) {
   el.scrollIntoView({ block: 'center' });
   if (view) {
     try {
-      const pos = view.posAtDOM(el, 0);
-      view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(pos))));
+      // The cursor at the end of its text (a list item: of its own line, not of the list under it).
+      const own = (el.tagName === 'LI' ? el.querySelector(':scope > p, :scope > div > p') as HTMLElement | null : null) || el;
+      const pos = view.posAtDOM(own, own.childNodes.length);
+      view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(pos), -1)));
     } catch { /* the cursor stays where it was */ }
     view.focus();
     el.scrollIntoView({ block: 'center' });
   }
+  if (!withMark) { return; }
   // A mark over it, not on it (the editor puts its own elements back as they were).
   document.querySelectorAll('.lazyspec-hit').forEach(x => x.remove());
   const r = el.getBoundingClientRect();
@@ -102,8 +105,8 @@ function reveal(text: string, nth: number) {
 }
 
 window.addEventListener('message', e => {
-  const m = e.data as { type: string; markdown?: string; buttons?: Button[]; note?: string; text?: string; nth?: number };
-  if (m.type === 'reveal') { setTimeout(() => reveal(m.text || '', m.nth || 0), 50); }
+  const m = e.data as { type: string; markdown?: string; buttons?: Button[]; note?: string; text?: string; nth?: number; mark?: boolean };
+  if (m.type === 'reveal') { setTimeout(() => reveal(m.text || '', m.nth || 0, m.mark !== false), 50); }
   if (m.type === 'load') { buttons = m.buttons || []; bar(m.note || ''); void load(m.markdown || ''); }
   if (m.type === 'get') { vscode.postMessage({ type: 'markdown', markdown: crepe ? crepe.getMarkdown() : '' }); }
 });
