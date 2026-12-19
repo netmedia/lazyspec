@@ -10,7 +10,11 @@ import * as path from 'path';
 import { slug } from './links';
 
 export interface Criterion { id: string; name: string; given: string; when: string; then: string; and: string[]; line: number }
-export interface Story { id: string; title: string; paragraph: string; paragraphs: string[]; priority: string; sources: string; criteria: Criterion[]; file: string; line: number }
+export interface Story {
+  id: string; title: string; paragraph: string; paragraphs: string[]; priority: string; sources: string; criteria: Criterion[]; file: string; line: number;
+  /** The lines (1-based) of its paragraphs and of its Priority / Sources line, in the spec. */
+  paragraphLines?: number[]; priorityLine?: number;
+}
 export interface StoryTask { id: string; text: string; done: boolean; line: number }
 
 const read = (f: string) => { try { return fs.readFileSync(f, 'utf8').replace(/\r/g, ''); } catch { return ''; } };
@@ -26,8 +30,14 @@ const STORY_LABELS = ['Story_Purpose', 'Story_Details', 'Story_EntryPoints'];
 export function parseStories(file: string): Story[] {
   const text = read(file); const out: Story[] = [];
   const lines = text.split('\n'); let cur: Story | null = null; let scn: Criterion | null = null;
-  let parts: Record<string, string> = {}; let open = '';
-  const done = () => { if (cur) { const p = STORY_LABELS.some(k => parts[k]) ? STORY_LABELS.map(k => parts[k]).filter(x => x) : (parts.Story ? [parts.Story] : []); cur.paragraphs = p; cur.paragraph = p[0] || ''; } parts = {}; open = ''; };
+  let parts: Record<string, string> = {}; let at: Record<string, number> = {}; let open = '';
+  const done = () => {
+    if (cur) {
+      const keys = STORY_LABELS.some(k => parts[k]) ? STORY_LABELS.filter(k => parts[k]) : (parts.Story ? ['Story'] : []);
+      cur.paragraphs = keys.map(k => parts[k]); cur.paragraph = cur.paragraphs[0] || ''; cur.paragraphLines = keys.map(k => at[k]);
+    }
+    parts = {}; at = {}; open = '';
+  };
   lines.forEach((l, i) => {
     let m = /^###\s+Requirement:\s*(.+?)\s*$/.exec(l);
     if (m) {
@@ -42,9 +52,9 @@ export function parseStories(file: string): Story[] {
     m = /^####\s+(?:Scenario|Scenarij|Szenario):\s*(.+?)\s*$/.exec(l);
     if (m) { const im = ID.exec(m[1]); scn = { id: im ? im[1] : '', name: im ? im[2] : m[1], given: '', when: '', then: '', and: [], line: i + 1 }; c.criteria.push(scn); return; }
     if (!scn) {
-      if ((m = /^\*\*(Story_Purpose|Story_Details|Story_EntryPoints|Story)\*\*:\s*(.*)$/.exec(l))) { open = m[1]; parts[m[1]] = m[2].trim(); }
-      else if (open && l.trim() && !l.startsWith('**') && !parts[open]) { parts[open] = l.trim(); open = ''; }  // old form: the text on the line below the label
-      else if ((m = /^\*\*Priority\*\*:\s*(P\d)/.exec(l))) { c.priority = m[1]; const s = /\*\*Sources\*\*:\s*(.*)$/.exec(l); c.sources = s ? s[1].trim() : ''; }
+      if ((m = /^\*\*(Story_Purpose|Story_Details|Story_EntryPoints|Story)\*\*:\s*(.*)$/.exec(l))) { open = m[1]; parts[m[1]] = m[2].trim(); at[m[1]] = i + 1; }
+      else if (open && l.trim() && !l.startsWith('**') && !parts[open]) { parts[open] = l.trim(); at[open] = i + 1; open = ''; }  // old form: the text on the line below the label
+      else if ((m = /^\*\*Priority\*\*:\s*(P\d)/.exec(l))) { c.priority = m[1]; c.priorityLine = i + 1; const s = /\*\*Sources\*\*:\s*(.*)$/.exec(l); c.sources = s ? s[1].trim() : ''; }
       return;
     }
     const sc: Criterion = scn;
@@ -151,8 +161,8 @@ export function changeStories(f: ChangeFiles): Story[] {
   return all.map((s, i) => ({ s, i })).sort((a, b) => pos(a.s) - pos(b.s) || a.i - b.i).map(x => x.s);
 }
 
-/** A story's heading: its number, its ID and its title ("Story 2 – AGE-R-03 Upit i odluka vlasnika"). */
-export function storyHeading(s: Story, n: number): string { return `Story ${n} – ${[s.id, s.title].filter(x => x).join(' ')}`; }
+/** A story's heading: its ID and its title ("AGE-R-03 Upit i odluka vlasnika"); without an ID, its number. */
+export function storyHeading(s: Story, n: number): string { return s.id ? `${s.id} ${s.title}` : `Story ${n} – ${s.title}`; }
 /** The key of a story's page in the Read panel: in the change's folder, so its links (models.md) resolve there. */
 export function storyKey(dir: string, id: string): string { return path.join(dir, `#story-${id}`); }
 
@@ -160,19 +170,23 @@ export function storyKey(dir: string, id: string): string { return path.join(dir
  *  (where it comes from; a made-up part marked ⚠) and its dev notes. */
 export function storyPage(s: Story, n: number, f: ChangeFiles | null): string { return storyPageWithRefs(s, n, f).md; }
 
-/** A line of a story page and the item it shows: the file and line (1-based) of a requirement, scenario, task or
- *  design.md section, so Read edits that item. */
-export interface PageRef { line: number; file: string; at: number }
+/** A line of a story page: the item it shows (file:at, 1-based - a requirement, scenario, task or design.md section)
+ *  and the very line of the file it comes from (src), where a click opens the file. */
+export interface PageRef { line: number; file: string; at: number; src: number }
 
 /** A story's page, with the item behind each of its lines (PageRef: its line on the page, 0-based). */
 export function storyPageWithRefs(s: Story, n: number, f: ChangeFiles | null): { md: string; refs: PageRef[] } {
   const L: string[] = []; const refs: PageRef[] = [];
-  // Each line of the text, pointing to the item at file:at (none: a blank or a line of its own).
-  const add = (text: string, file = '', at = 0) => { for (const l of text.split('\n')) { if (file && at && l.trim()) { refs.push({ line: L.length, file, at }); } L.push(l); } };
-  const req = (text: string) => add(text, s.file, s.line);
+  // Each line of the text, pointing to the item at file:at, from the file's line src (a block: src, src + 1, ...).
+  const add = (text: string, file = '', at = 0, src = at) => {
+    text.split('\n').forEach((l, k) => { if (file && at && l.trim()) { refs.push({ line: L.length, file, at, src: src + k }); } L.push(l); });
+  };
+  const req = (text: string, src = s.line) => add(text, s.file, s.line, src);
+  // A design.md block's first line (after its "### <id>" heading at line h, blank lines skipped): its text's first.
+  const blockStart = (design: string, h: number) => { const ls = design.split('\n'); let i = h; while (i < ls.length && !ls[i].trim()) { i++; } return i + 1; };
   const design = f ? read(f.design) : '';
   req(`**${[s.priority, s.id, storyEffort(design, s.id)].filter(x => x).join(' · ')}**`); add('');
-  for (const p of s.paragraphs) { req(p); add(''); }
+  s.paragraphs.forEach((p, k) => { req(p, s.paragraphLines?.[k] || s.line); add(''); });
   req('### Acceptance criteria'); add('');
   s.criteria.forEach((c, i) => add(`${i + 1}. ${criterionText(c)}${c.id ? ` \`${c.id}\`` : ''}`, s.file, c.line || s.line));
   if (f) {
@@ -188,12 +202,12 @@ export function storyPageWithRefs(s: Story, n: number, f: ChangeFiles | null): {
     const src = s.sources && !/^- \*\*Origin:\*\*/m.test(j) ? `- **Sources:** ${s.sources}` : '';
     if (j || src) {
       add(''); add('### Justification', f.design, jl); add('');
-      if (src) { req(src); }
-      if (j) { add(j, f.design, jl); }
+      if (src) { req(src, s.priorityLine || s.line); }
+      if (j) { add(j, f.design, jl, blockStart(design, jl)); }
     }
     const dn = devNotes(design, s.id);
     const dl = storyBlockLine(design, 'Stories', s.id);
-    if (dn) { add(''); add('### Dev notes', f.design, dl); add(''); add(dn, f.design, dl); }
+    if (dn) { add(''); add('### Dev notes', f.design, dl); add(''); add(dn, f.design, dl, blockStart(design, dl)); }
   }
   add('');
   return { md: L.join('\n'), refs };

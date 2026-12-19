@@ -886,6 +886,12 @@ export function activate(context: vscode.ExtensionContext): Api {
   const fileOf = (n?: Node | vscode.Uri) => (n instanceof vscode.Uri ? n.fsPath : n && 'kind' in n ? docFile(n) : vscode.window.activeTextEditor?.document.uri.fsPath || '');
   reg('lazyspec.refresh', () => { projects = findProjects(); watch(); reload(); });
   reg('lazyspec.openFile', (file: string, line = 0) => openFile(file, line));
+  // A line of a file, from Read's story page: opened there, in the formatted editor or the source (lazyspec.documents).
+  reg('lazyspec.openAtLine', (file: string, line = 0) => {
+    const l = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r/g, '').split('\n')[line - 1] : '') || '';
+    const text = l.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/^#+\s+/, '').trim();
+    return openAt(file, line, text);
+  });
   reg('lazyspec.openAt', (file: string, line = 0, text = '') => openAt(file, line, text));
   // The panes: Ctrl+; then P (Plan), S (Scope), D (Details), U (Undo), E (the document) - focused, the arrows work.
   reg('lazyspec.focusPlan', async () => { await vscode.commands.executeCommand('lazyspec.plan.focus'); });

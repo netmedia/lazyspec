@@ -67,8 +67,9 @@ test('the stories schema: a requirement is a story - its page from the spec, tas
   // No ## Justification (schema 3): the spec's Sources are the story's origin, under Justification, not Dev notes.
   assert.ok(page.includes('### Justification\n\n- **Sources:** D5\n\n### Dev notes\n\n- **Routes:**\n  - `POST /api/bookings/{id}/approve` — Vlasnik'), page);
   const ov = st.overviewPage(stories, f);
-  assert.ok(ov.includes('2. **[Upit i odluka vlasnika](#story-2--age-r-03-upit-i-odluka-vlasnika)** · P1 — Agencija šalje upit.'), ov);
-  assert.strictEqual(st.storyHeading(stories[1], 2), 'Story 2 – AGE-R-03 Upit i odluka vlasnika');
+  assert.ok(ov.includes('2. **[Upit i odluka vlasnika](#age-r-03-upit-i-odluka-vlasnika)** · P1 — Agencija šalje upit.'), ov);
+  assert.strictEqual(st.storyHeading(stories[1], 2), 'AGE-R-03 Upit i odluka vlasnika');  // the ID says which one: no "Story 2 –"
+  assert.strictEqual(st.storyHeading({ ...stories[1], id: '' }, 2), 'Story 2 – Upit i odluka vlasnika');
   assert.ok(ov.includes('### Problem'));
   assert.deepStrictEqual(st.storyIssues(f), []);
   fs.writeFileSync(spec, fs.readFileSync(spec, 'utf8').replace('**Story**: Agencija', 'Ova priča: Agencija').replace('- **THEN** upit čeka vlasnika', '- **THEN** upit čeka vlasnika\n- **E1 – x**: y → z'));
@@ -120,8 +121,8 @@ test('stories v4: the page - effort in the header, Justification between Tasks a
   assert.ok(pa.includes('### Justification\n\n- **Sources:** S1 §2\n- **Requested by:** vlasnik Ivo'), pa);
   assert.ok(!pa.includes('⚠'), pa);
   const ov = st.overviewPage([a, b], f);
-  assert.ok(ov.includes('1. **[Agencije](#story-1--age-r-01-agencije)** · P1 · small — Vlasnik vodi agencije.'), ov);
-  assert.ok(ov.includes('2. **[Upit i odluka vlasnika](#story-2--age-r-03-upit-i-odluka-vlasnika)** · P2 · medium · ⚠ made up — Agencija šalje upit.'), ov);
+  assert.ok(ov.includes('1. **[Agencije](#age-r-01-agencije)** · P1 · small — Vlasnik vodi agencije.'), ov);
+  assert.ok(ov.includes('2. **[Upit i odluka vlasnika](#age-r-03-upit-i-odluka-vlasnika)** · P2 · medium · ⚠ made up — Agencija šalje upit.'), ov);
 });
 
 test('story page: every line it shows points to the item to edit (requirement, scenario, task, design.md section)', () => {
@@ -135,11 +136,11 @@ test('story page: every line it shows points to the item to edit (requirement, s
   const lineOf = (file: string, text: string) => fs.readFileSync(file, 'utf8').split('\n').findIndex(l => l.includes(text)) + 1;
   const spec = f.specs[0];
   const req = lineOf(spec, '### Requirement: AGE-R-03');
-  assert.deepStrictEqual(at('**P2 · AGE-R-03 · medium**'), { line: 0, file: spec, at: req });
-  assert.deepStrictEqual(at('Agencija šalje upit.'), { line: lines.indexOf('Agencija šalje upit. Vlasnik odluči.'), file: spec, at: req });
+  assert.deepStrictEqual(at('**P2 · AGE-R-03 · medium**'), { line: 0, file: spec, at: req, src: req });
+  assert.deepStrictEqual(at('Agencija šalje upit.'), { line: lines.indexOf('Agencija šalje upit. Vlasnik odluči.'), file: spec, at: req, src: lineOf(spec, '**Story**: Agencija šalje upit') });
   assert.strictEqual(at('### Acceptance criteria')!.at, req);
-  assert.deepStrictEqual(at('`AGE-S-20`'), { line: lines.findIndex((l: string) => l.includes('`AGE-S-20`')), file: spec, at: lineOf(spec, '#### Scenario: AGE-S-20') });
-  assert.deepStrictEqual(at('AGE-T-20'), { line: lines.findIndex((l: string) => l.includes('AGE-T-20')), file: f.tasks, at: lineOf(f.tasks, 'AGE-T-20') });
+  assert.deepStrictEqual(at('`AGE-S-20`'), { line: lines.findIndex((l: string) => l.includes('`AGE-S-20`')), file: spec, at: lineOf(spec, '#### Scenario: AGE-S-20'), src: lineOf(spec, '#### Scenario: AGE-S-20') });
+  assert.deepStrictEqual(at('AGE-T-20'), { line: lines.findIndex((l: string) => l.includes('AGE-T-20')), file: f.tasks, at: lineOf(f.tasks, 'AGE-T-20'), src: lineOf(f.tasks, 'AGE-T-20') });
   assert.strictEqual(at('### Tasks')!.at, lineOf(f.tasks, '## 2. Upit i odluka vlasnika (AGE-R-03)'));
   // Justification and Dev notes: their heading and every line of the block - design.md's "### AGE-R-03" of that section.
   const design = fs.readFileSync(f.design, 'utf8').split('\n');
@@ -147,12 +148,17 @@ test('story page: every line it shows points to the item to edit (requirement, s
   const jBlock = design.findIndex((l, i) => i > jl && l.startsWith('### AGE-R-03')) + 1, dBlock = design.findIndex((l, i) => i > sl && l.startsWith('### AGE-R-03')) + 1;
   for (const t of ['### Justification', '- **Origin:**', 'S1 §4.2', '⚠ **Made up:**', 'otkazivanje upita (AGE-R-05)']) { assert.deepStrictEqual([t, at(t)!.file, at(t)!.at], [t, f.design, jBlock]); }
   for (const t of ['### Dev notes', 'zauzetost u transakciji', '409 kad je dan zauzet', '— Vlasnik']) { assert.deepStrictEqual([t, at(t)!.file, at(t)!.at], [t, f.design, dBlock]); }
+  // A click opens design.md at the very line: each line of a block is its own line there.
+  for (const t of ['- **Origin:**', 'S1 §4.2', '**Made up:**', 'otkazivanje upita (AGE-R-05)', 'zauzetost u transakciji', '409 kad je dan zauzet', '— Vlasnik']) {
+    assert.strictEqual(at(t)!.src, lineOf(f.design, t), t);
+  }
+  assert.strictEqual(at('### Justification')!.src, jBlock);
   assert.ok(refs.every((r: { line: number }) => lines[r.line].trim()), 'no blank line points anywhere');
   // No Origin (AGE-R-01): its Sources line is the spec's, so it edits the requirement.
   const [a] = st.changeStories(f);
   const pa = st.storyPageWithRefs(a, 1, f), la = pa.md.split('\n');
   const srcLine = la.findIndex((l: string) => l.startsWith('- **Sources:**'));
-  assert.deepStrictEqual(pa.refs.find((r: { line: number }) => r.line === srcLine), { line: srcLine, file: spec, at: lineOf(spec, '### Requirement: AGE-R-01') });
+  assert.deepStrictEqual(pa.refs.find((r: { line: number }) => r.line === srcLine), { line: srcLine, file: spec, at: lineOf(spec, '### Requirement: AGE-R-01'), src: lineOf(spec, '**Priority**: P1 · **Sources**: S1 §2') });
   assert.strictEqual(st.storyBlockLine(fs.readFileSync(f.design, 'utf8'), 'Ugovori', 'AGE-R-01'), 0);
 });
 
