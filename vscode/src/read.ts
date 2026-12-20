@@ -119,6 +119,13 @@ export class ReadPanel {
     if (at) { const i = readTabs(p.target).findIndex(t => t.parts.some(x => x.file === at.file)); if (i >= 0) { p.tab = i; } }
     void p.render(at);
   }
+  /** Back from the editor a story page opened (Escape): the page shown again, where it was; saved: read again. */
+  static back(key: string, saved: boolean) {
+    const p = ReadPanel.panels.get(key);
+    if (!p) { return; }
+    p.panel.reveal();
+    if (saved) { void vscode.commands.executeCommand('lazyspec.refresh'); } else { void p.render(); }
+  }
   /** After the files changed: every Read again, from the reloaded projects. */
   static refreshAll(find: (t: ReadTarget) => ReadTarget | null) {
     for (const p of [...ReadPanel.panels.values()]) {
@@ -134,7 +141,7 @@ export class ReadPanel {
     return `bundle:${t.project.root}:${t.changes.map(c => c.name).join(',')}`;
   }
 
-  private constructor(private readonly panel: vscode.WebviewPanel, private target: ReadTarget, private readonly actions: ReadActions, key: string) {
+  private constructor(private readonly panel: vscode.WebviewPanel, private target: ReadTarget, private readonly actions: ReadActions, private readonly key: string) {
     panel.onDidDispose(() => ReadPanel.panels.delete(key));
     panel.webview.onDidReceiveMessage(m => this.onMessage(m));
   }
@@ -145,7 +152,7 @@ export class ReadPanel {
       case 'tab': this.tab = m.tab || 0; void this.render(); break;
       case 'write': if (this.target.kind === 'change') { void vscode.commands.executeCommand('lazyspec.writeDoc', { root: this.target.project.root, name: this.target.change.name, how: m.href || undefined }); } break;
       case 'edit': if (sel[0]) { void this.actions.edit(sel[0]); } break;
-      case 'editAt': if (m.file) { void vscode.commands.executeCommand('lazyspec.openAtLine', m.file, m.line || 0); } break;
+      case 'editAt': if (m.file) { void vscode.commands.executeCommand('lazyspec.openAtLine', m.file, m.line || 0, this.key); } break;
       case 'find': void vscode.commands.executeCommand('lazyspec.find'); break;
       case 'delete': if (sel.length) { void this.actions.remove(sel); } break;
       case 'toggle': for (const e of sel.filter(x => x.kind === 'task')) { void this.actions.toggle(e); } break;
@@ -370,6 +377,11 @@ function setZoom(z) {
   vscode.setState({ ...(vscode.getState() || {}), zoom });
 }
 setZoom(zoom);
+// Where the page was scrolled (on this tab): put back when it is drawn again (after an edit, a refresh).
+const tabNow = ${this.tab};
+{ const st = vscode.getState() || {}; if (!jump && st.tab === tabNow && st.scroll) { window.scrollTo(0, st.scroll); } }
+let scrollTimer = 0;
+window.addEventListener('scroll', () => { clearTimeout(scrollTimer); scrollTimer = setTimeout(() => vscode.setState({ ...(vscode.getState() || {}), tab: tabNow, scroll: window.scrollY }), 150); });
 document.addEventListener('wheel', e => {
   if (!e.ctrlKey) { return; }
   e.preventDefault();
