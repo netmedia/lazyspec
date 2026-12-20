@@ -1094,6 +1094,12 @@ function find(p, index, query, kind = "all") {
   const isNum = (t) => /^\d+(\.\d+)+\.?$/.test(t);
   const idOf = (e) => (e.id || "").toLowerCase();
   const isWord = (t) => /^[a-z][a-z0-9]{1,5}$/.test(t);
+  const idParts = (e) => idOf(e).split("-").slice(1);
+  const noZeros = (t) => t.replace(/^0+(?=\d)/, "");
+  const numToks = toks.filter((t) => /^\d+$/.test(t));
+  const kindTok = (t) => /^[a-z]$/.test(t) && numToks.length > 0;
+  const inId = (e, t) => /^\d+$/.test(t) ? idParts(e).some((x) => /^\d+$/.test(x) && noZeros(x).startsWith(noZeros(t))) : /^[a-z]$/.test(t) && idParts(e)[0] === t;
+  const numExact = (e) => numToks.length > 0 && numToks.every((t) => idParts(e).some((x) => /^\d+$/.test(x) && noZeros(x) === noZeros(t)));
   const retired = toks.length === 1 && grp === null ? p.keys.retired.find((r) => r.id.toLowerCase() === toks[0]) : void 0;
   if (retired) {
     const into = retired.into.map((x) => x.toLowerCase());
@@ -1131,19 +1137,21 @@ function find(p, index, query, kind = "all") {
       if (isIdLike(t)) {
         return idOf(e).startsWith(t);
       }
-      return e.hay.includes(t) || isWord(t) && idOf(e).startsWith(t);
+      if (kindTok(t)) {
+        return inId(e, t);
+      }
+      return e.hay.includes(t) || isWord(t) && idOf(e).startsWith(t) || inId(e, t);
     });
   });
   const own = (e) => `${e.item.name} ${e.where} ${e.cap} ${e.context} ${e.text} ${e.art}`.toLowerCase();
-  const first = out.filter((e) => toks.every((t) => isNum(t) || isIdLike(t) || own(e).includes(t) || isWord(t) && idOf(e).startsWith(t)));
+  const first = out.filter((e) => toks.every((t) => isNum(t) || isIdLike(t) || own(e).includes(t) || isWord(t) && idOf(e).startsWith(t) || inId(e, t)));
   const ordered = first.concat(out.filter((e) => !first.includes(e)));
   const idToks = toks.filter((t) => isIdLike(t) || isWord(t));
-  if (!idToks.length) {
-    return ordered;
-  }
   const exact = ordered.filter((e) => e.id && idToks.includes(idOf(e)));
-  const byId = ordered.filter((e) => e.id && !exact.includes(e) && idToks.some((t) => idOf(e).startsWith(t))).sort((a, b) => compareIds(a.id, b.id));
-  return exact.concat(byId, ordered.filter((e) => !exact.includes(e) && !byId.includes(e)));
+  const byId = idToks.length ? ordered.filter((e) => e.id && !exact.includes(e) && idToks.some((t) => idOf(e).startsWith(t))).sort((a, b) => compareIds(a.id, b.id)) : [];
+  const list = exact.concat(byId, ordered.filter((e) => !exact.includes(e) && !byId.includes(e)));
+  const num2 = list.filter(numExact);
+  return num2.concat(list.filter((e) => !num2.includes(e)));
 }
 function retiredText(r) {
   const why = r.into.length ? `${r.reason || "replaced"} into ${r.into.join(", ")}` : r.reason || "retired";

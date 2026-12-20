@@ -44,12 +44,15 @@ export class FormattedEditorProvider implements vscode.CustomTextEditorProvider 
   static readonly viewType = 'lazyspec.formatted';
   private static panels = new Map<string, vscode.WebviewPanel>();
   private static pending = new Map<string, { text: string; nth: number }>();
+  /** Documents opened from Read's story page: Escape goes back there (saved: the page is read again). */
+  private static backs = new Map<string, (saved: boolean) => void>();
   constructor(private readonly ext: vscode.Uri) { }
 
   /** The document in the formatted editor, scrolled to an item (its text; nth: which one, when the same text
    *  is there more than once) and marked. */
-  static async openAt(uri: vscode.Uri, text: string, nth = 0) {
+  static async openAt(uri: vscode.Uri, text: string, nth = 0, back?: (saved: boolean) => void) {
     const key = uri.toString();
+    if (back) { FormattedEditorProvider.backs.set(key, back); }
     const panel = FormattedEditorProvider.panels.get(key);
     // Opened (or shown again): focused, at the item - the arrows, PgUp and PgDn scroll it straight away.
     FormattedEditorProvider.pending.set(key, { text, nth });
@@ -81,9 +84,33 @@ export class FormattedEditorProvider implements vscode.CustomTextEditorProvider 
       if (doc.getText().replace(/\r/g, '') === lastSent) { return; }
       load();
     });
-    panel.onDidDispose(() => { sub.dispose(); FormattedEditorProvider.panels.delete(key); });
+    panel.onDidDispose(() => { sub.dispose(); FormattedEditorProvider.panels.delete(key); FormattedEditorProvider.backs.delete(key); });
     panel.webview.onDidReceiveMessage(async (m: Msg) => {
       if (m.type === 'init') { load(); }
+      else if (m.type === 'escape') {
+        // Back to the story page it was opened from: unsaved changes are saved or discarded first (asked).
+        const back = FormattedEditorProvider.backs.get(key);
+        if (!back) { return; }
+        let saved = false;
+        if (doc.isDirty) {
+          const pick = await vscode.window.showWarningMessage(`Save the changes to ${path.basename(doc.fileName)}?`, { modal: true }, 'Save', 'Discard');
+          if (!pick) { return; }
+          if (pick === 'Save') { await doc.save(); saved = true; }
+          else {
+            await vscode.commands.executeCommand('workbench.action.files.revert');
+            if (doc.isDirty) {
+              // The revert did not reach this editor: the file's own text put back.
+              const edit = new vscode.WorkspaceEdit();
+              edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), fs.readFileSync(doc.uri.fsPath, 'utf8'));
+              await vscode.workspace.applyEdit(edit);
+              await doc.save();
+            }
+          }
+        }
+        FormattedEditorProvider.backs.delete(key);
+        panel.dispose();
+        back(saved);
+      }
       else if (m.type === 'ready') {
         if (!before) {
           const at = FormattedEditorProvider.pending.get(key);

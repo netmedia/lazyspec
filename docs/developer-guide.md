@@ -803,6 +803,7 @@ terminal UI. **Export This...** on a change or spec, **Export Groups...** and **
 | `Ctrl+Alt+Enter` | `⌃⌥Enter` | Read the selected change, spec or group |
 | `Ctrl+Alt+T` | `⌃⌥T` | Find (anywhere) |
 | `Ctrl+F` | `⌘F` | Find, in LazySpec's views and in Read |
+| `Ctrl+wheel`, pinch | `⌘wheel`, pinch | Zoom, in Read (also the `-` `100%` `+` buttons) |
 | `Ctrl+Alt+Y` | `⌃⌥Y` | Out of date: update, or mark in sync |
 | `Ctrl+Alt+A` | `⌃⌥A` | The agent: change or write again |
 | `Ctrl+Alt+R` | `⌃⌥R` | Refresh (also in the documents and in Read) |

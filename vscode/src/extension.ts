@@ -701,7 +701,7 @@ async function openFile(file: string, line = 0) {
 }
 /** An item's document opened at it: in the formatted editor (scrolled to it - the nth line with its text up to
  *  its line), else the source at its line (lazyspec.documents). */
-async function openAt(file: string, line = 0, text = '') {
+async function openAt(file: string, line = 0, text = '', back?: (saved: boolean) => void) {
   if (settings().documents !== 'formatted' || !file.toLowerCase().endsWith('.md')) { await openFile(file, line); return; }
   // No item to go to (a document's link): the document, formatted.
   if (!text) { await openDocument(file); return; }
@@ -709,7 +709,7 @@ async function openAt(file: string, line = 0, text = '') {
   const plain = (t: string) => t.replace(/[*_`]/g, '').toLowerCase();
   const want = plain(text).trim();
   const nth = Math.max(0, lines.slice(0, Math.max(0, line - 1)).filter(l => plain(l).includes(want)).length);
-  await FormattedEditorProvider.openAt(vscode.Uri.file(file), text, nth);
+  await FormattedEditorProvider.openAt(vscode.Uri.file(file), text, nth, back);
 }
 /** A document: in the formatted editor, the Markdown preview or its source, as lazyspec.documents says. */
 async function openDocument(file: string, as?: 'formatted' | 'preview' | 'source') {
@@ -900,10 +900,10 @@ export function activate(context: vscode.ExtensionContext): Api {
   reg('lazyspec.refresh', () => { projects = findProjects(); watch(); reload(); });
   reg('lazyspec.openFile', (file: string, line = 0) => openFile(file, line));
   // A line of a file, from Read's story page: opened there, in the formatted editor or the source (lazyspec.documents).
-  reg('lazyspec.openAtLine', (file: string, line = 0) => {
+  reg('lazyspec.openAtLine', (file: string, line = 0, from = '') => {
     const l = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r/g, '').split('\n')[line - 1] : '') || '';
     const text = l.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/^#+\s+/, '').trim();
-    return openAt(file, line, text);
+    return openAt(file, line, text, from ? saved => ReadPanel.back(from, saved) : undefined);
   });
   reg('lazyspec.openAt', (file: string, line = 0, text = '') => openAt(file, line, text));
   // The panes: Ctrl+; then P (Plan), S (Scope), D (Details), U (Undo), E (the document) - focused, the arrows work.

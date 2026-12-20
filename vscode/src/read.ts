@@ -119,6 +119,13 @@ export class ReadPanel {
     if (at) { const i = readTabs(p.target).findIndex(t => t.parts.some(x => x.file === at.file)); if (i >= 0) { p.tab = i; } }
     void p.render(at);
   }
+  /** Back from the editor a story page opened (Escape): the page shown again, where it was; saved: read again. */
+  static back(key: string, saved: boolean) {
+    const p = ReadPanel.panels.get(key);
+    if (!p) { return; }
+    p.panel.reveal();
+    if (saved) { void vscode.commands.executeCommand('lazyspec.refresh'); } else { void p.render(); }
+  }
   /** After the files changed: every Read again, from the reloaded projects. */
   static refreshAll(find: (t: ReadTarget) => ReadTarget | null) {
     for (const p of [...ReadPanel.panels.values()]) {
@@ -134,7 +141,7 @@ export class ReadPanel {
     return `bundle:${t.project.root}:${t.changes.map(c => c.name).join(',')}`;
   }
 
-  private constructor(private readonly panel: vscode.WebviewPanel, private target: ReadTarget, private readonly actions: ReadActions, key: string) {
+  private constructor(private readonly panel: vscode.WebviewPanel, private target: ReadTarget, private readonly actions: ReadActions, private readonly key: string) {
     panel.onDidDispose(() => ReadPanel.panels.delete(key));
     panel.webview.onDidReceiveMessage(m => this.onMessage(m));
   }
@@ -145,7 +152,7 @@ export class ReadPanel {
       case 'tab': this.tab = m.tab || 0; void this.render(); break;
       case 'write': if (this.target.kind === 'change') { void vscode.commands.executeCommand('lazyspec.writeDoc', { root: this.target.project.root, name: this.target.change.name, how: m.href || undefined }); } break;
       case 'edit': if (sel[0]) { void this.actions.edit(sel[0]); } break;
-      case 'editAt': if (m.file) { void vscode.commands.executeCommand('lazyspec.openAtLine', m.file, m.line || 0); } break;
+      case 'editAt': if (m.file) { void vscode.commands.executeCommand('lazyspec.openAtLine', m.file, m.line || 0, this.key); } break;
       case 'find': void vscode.commands.executeCommand('lazyspec.find'); break;
       case 'delete': if (sel.length) { void this.actions.remove(sel); } break;
       case 'toggle': for (const e of sel.filter(x => x.kind === 'task')) { void this.actions.toggle(e); } break;
@@ -223,7 +230,7 @@ export class ReadPanel {
     this.panel.webview.html = ReadPanel.lastHtml = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${this.panel.webview.cspSource} https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
 <style>${BASE_CSS}
-body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)); font-size: var(--vscode-markdown-font-size, 14px); line-height: var(--vscode-markdown-line-height, 1.6); background: var(--vscode-editor-background); }
+body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)); font-size: calc(var(--vscode-markdown-font-size, 14px) * var(--z, 1)); line-height: var(--vscode-markdown-line-height, 1.6); background: var(--vscode-editor-background); }
 .bar { position: sticky; top: 0; z-index: 3; background: var(--vscode-editor-background); border-bottom: 1px solid var(--vscode-panel-border); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); line-height: normal; }
 .bar-in, .page { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .head { display: flex; align-items: center; gap: 8px; padding-top: 14px; }
@@ -238,6 +245,9 @@ body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)
 .tools .hint { margin-left: auto; padding-left: 12px; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools .hint b { color: var(--vscode-foreground); font-weight: 600; }
 .page { padding-bottom: 80px; }
+.zoom { display: inline-flex; align-items: center; gap: 1px; }
+.zoom .act { font: inherit; color: inherit; justify-content: center; }
+.zoom .pct { min-width: 44px; font-variant-numeric: tabular-nums; }
 .part { margin-top: 20px; }
 .part-head { position: sticky; top: var(--bar, 0px); z-index: 2; display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 5px 10px;
   background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background)); border: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border)); border-left: 3px solid var(--nm-accent); border-radius: 3px;
@@ -287,6 +297,8 @@ li.done-task { color: var(--vscode-descriptionForeground); }
   ${act('agent', 'sparkle', 'Agent', 'The agent: change or write it again (A)')}
   ${act('delete', 'trash', 'Delete', 'Delete (Delete)')}
   <span class="hint" id="hint"></span>
+  <span class="sep"></span>
+  <span class="zoom"><button class="act" data-zoom="out" title="Zoom out (Ctrl+mouse wheel, pinch)" aria-label="Zoom out">&minus;</button><button class="act pct" data-zoom="reset" id="pct" title="Back to 100%" aria-label="Reset zoom">100%</button><button class="act" data-zoom="in" title="Zoom in (Ctrl+mouse wheel, pinch)" aria-label="Zoom in">+</button></span>
   <span class="sep"></span>
   ${tool('source', 'code', 'Source (the Markdown itself)')}
   ${tool('export', 'export', 'Export for the client...')}
@@ -356,7 +368,31 @@ function show() {
   document.getElementById('hint').innerHTML = any ? '<b>' + sel.length + '</b> selected &middot; Esc: none' : 'Click a task, requirement, scenario or section (Ctrl/Cmd: several)';
 }
 function order() { return els.map((e, i) => e ? i : -1).filter(i => i >= 0).sort((a, b) => els[a].compareDocumentPosition(els[b]) & 4 ? -1 : 1); }
+// Zoom: the text of the page (not the bar), with the buttons, Ctrl+wheel and a trackpad pinch (a wheel with Ctrl).
+let zoom = (vscode.getState() || {}).zoom || 1;
+function setZoom(z) {
+  zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100));
+  document.documentElement.style.setProperty('--z', zoom);
+  document.getElementById('pct').textContent = Math.round(zoom * 100) + '%';
+  vscode.setState({ ...(vscode.getState() || {}), zoom });
+}
+setZoom(zoom);
+// Where the page was scrolled (on this tab): put back when it is drawn again (after an edit, a refresh).
+const tabNow = ${this.tab};
+{ const st = vscode.getState() || {}; if (!jump && st.tab === tabNow && st.scroll) { window.scrollTo(0, st.scroll); } }
+let scrollTimer = 0;
+window.addEventListener('scroll', () => { clearTimeout(scrollTimer); scrollTimer = setTimeout(() => vscode.setState({ ...(vscode.getState() || {}), tab: tabNow, scroll: window.scrollY }), 150); });
+document.addEventListener('wheel', e => {
+  if (!e.ctrlKey) { return; }
+  e.preventDefault();
+  // Keep the point under the pointer where it is.
+  const y = e.clientY, before = (window.scrollY + y) / zoom;
+  setZoom(zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.01)));
+  window.scrollTo({ top: before * zoom - y });
+}, { passive: false });
 document.addEventListener('click', e => {
+  const zb = e.target.closest('[data-zoom]');
+  if (zb) { const k = zb.dataset.zoom; setZoom(k === 'reset' ? 1 : zoom * (k === 'in' ? 1.1 : 1 / 1.1)); return; }
   const tab = e.target.closest('[data-tab]');
   if (tab) { vscode.postMessage({ cmd: 'tab', tab: Number(tab.dataset.tab) }); return; }
   const act = e.target.closest('[data-act]');

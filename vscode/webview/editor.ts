@@ -131,6 +131,13 @@ window.addEventListener('blur', () => document.body.classList.remove('lazyspec-c
 window.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && buttons.some(b => b.id === 'save')) { e.preventDefault(); vscode.postMessage({ type: 'button', id: 'save' }); }
 }, true);
+// Escape: back to where the editor was opened from (Read's story page), when it was; the extension decides and
+// asks to save or discard. Not when a field (the link's address) or something else took the key.
+window.addEventListener('keydown', e => {
+  const a = document.activeElement as HTMLElement | null;
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) { return; }
+  vscode.postMessage({ type: 'escape' });
+});
 // For tests in a browser: window.lazyspecLoad(md) -> its Markdown as the editor writes it.
 (window as unknown as { lazyspecLoad: (md: string) => Promise<string> }).lazyspecLoad = load;
 // Where the caret is: its block marked at the left (drawn over the page, outside the editor's own DOM).
