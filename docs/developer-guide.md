@@ -727,6 +727,35 @@ change, spec or group) or **Edit** and **Agent** (an item) show; Export and Dele
 
 ![The Plan's ... menu](images/vscode-plan-menu.png)
 
+### Move, rename and add in the Plan
+
+Right-click in the Plan; the same moves work by drag and drop. A story is its requirement (with its scenarios), its
+task group in `tasks.md` and its justification and dev notes in `design.md`: every action keeps the four together,
+and **Undo** shows (and takes back) what changed.
+
+| On | Action | What it does |
+|---|---|---|
+| A story | **Move Story...** | Pick a change (by module) or **New change...** (beside this one: same module and schema). The story's pieces go to the other change - its spec of the same capability (made when it has none), its tasks (numbered on), its design.md sections - and are gone from this one; a spec left without a requirement is deleted. Refused when the target has the story's ID. Several stories at once: `Ctrl`/`Shift`-click. |
+| A story | **Rename Story...** | The title in the requirement, the task group and both design.md blocks; the ID stays. |
+| A change | **Move Change...** | Pick a module, **No module** or **New module...** (added to `config.yaml`): sets `x-group` in its `.openspec.yaml`. A module that comes from the change's title or folder name (`g2-`) cannot be taken away this way (it says so). |
+| A change | **Rename Change...** | Its title (the first heading of its main document) and its folder, the number or `g<id>-` prefix kept; the name in saved wholes (`lazyspec: bundles:`) follows, and other changes' documents that name the folder are updated when you say so. |
+| A change | **Add New Story...** | Title, capability, ID key, priority, a line of text; writes the requirement with a scenario, a task group with a task, its justification (**Made up** until you fill it in) and its dev notes, with the next free IDs of the whole project (`REZ-R-15` → `REZ-R-16`, never one that any document names), and opens it. |
+| A module | **Rename...** | Its name in `config.yaml`'s `groups:` (its id stays: the changes name it). |
+| A module | **Add New Change...** | New Change, in this module. |
+
+**Order:** **Move Up** / **Move Down** (`Alt+Up` / `Alt+Down`) or drag and drop. The order is kept where it is read:
+- **Stories:** the order of their task groups in `tasks.md` (renumbered).
+- **Changes:** by name, so the number in front of the folder (`01-`, after a date or `g<id>-`) is counted again for the
+  changes of the module; the saved wholes and, when you say so, the documents that name them follow. Only with the
+  Plan sorted by name.
+- **Modules:** by their numeric id, so the numbers in use are handed out again in the new order - in `config.yaml`
+  (ids, `requires`, saved wholes), `keys.yaml` and the `x-group` of every change (a module that came from a `g<id>-`
+  folder name gets an `x-group`; the folder keeps its name). It asks first and lists what changes. Only modules whose
+  id is a number.
+
+**Drag and drop:** a story onto a change moves it, onto another story puts it before that one; a change onto a module
+moves it, onto another change puts it before that one (in its module); a module onto a module puts it before it.
+
 ### Read and edit
 
 **Read** (the book button on a change, spec or group, a click on a group, or `Ctrl+Alt+Enter` in the Plan or the
@@ -803,6 +832,7 @@ terminal UI. **Export This...** on a change or spec, **Export Groups...** and **
 | `Ctrl+Alt+Enter` | `⌃⌥Enter` | Read the selected change, spec or group |
 | `Ctrl+Alt+T` | `⌃⌥T` | Find (anywhere) |
 | `Ctrl+F` | `⌘F` | Find, in LazySpec's views and in Read |
+| `Ctrl+Down` / `Ctrl+Up` | `⌘↓` / `⌘↑` | Read: the next / previous story (the toolbar's ‹ › too) |
 | `Ctrl+wheel`, pinch | `⌘wheel`, pinch | Zoom, in Read (also the `-` `100%` `+` buttons) |
 | `Ctrl+Alt+Y` | `⌃⌥Y` | Out of date: update, or mark in sync |
 | `Ctrl+Alt+A` | `⌃⌥A` | The agent: change or write again |

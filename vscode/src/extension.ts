@@ -16,6 +16,7 @@ import { editItemFormatted, FormattedEditorProvider } from './formatted';
 import { showHelp } from './help';
 import { agentItems, deleteItems, editItem, ItemContext, openBlock, toggleTask } from './items';
 import { Change, Entry, find, FindKind, idLabel, itemTitle, Project, searchIndex, Spec } from './model';
+import { registerRestructure } from './restructure-ui';
 import { addConfigGroup, revertPlan, doneSyncPrompts, saveSyncSnapshot, setChangeGroup, setConfigBundle, setConfigValue, setInSync, slug, StaleDoc, syncPromptMany, syncState } from './ops';
 import { ReadPanel, ReadTarget } from './read';
 import { isStoryChange, storyFiles } from './links-stories';
@@ -873,7 +874,9 @@ export function activate(context: vscode.ExtensionContext): Api {
   };
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   status.command = 'workbench.view.extension.lazyspec';
-  planView = vscode.window.createTreeView('lazyspec.plan', { treeDataProvider: plan, showCollapseAll: true, canSelectMany: true });
+  // Moving, renaming and adding in the Plan: the right-click menus and drag and drop (src/restructure-ui.ts).
+  const dnd = registerRestructure(context, { projects: () => projects, reload, newGroup, planSelection: () => planView.selection, sort: () => settings().sort });
+  planView = vscode.window.createTreeView('lazyspec.plan', { treeDataProvider: plan, showCollapseAll: true, canSelectMany: true, dragAndDropController: dnd });
   scopeView = vscode.window.createTreeView('lazyspec.scope', { treeDataProvider: scope, showCollapseAll: true, canSelectMany: true });
   undoView = vscode.window.createTreeView('lazyspec.undo', { treeDataProvider: undoTree, canSelectMany: true });
   const watchers: vscode.FileSystemWatcher[] = [];
@@ -999,7 +1002,7 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (xs.length && await undoNodes(xs)) { reload(); }
   });
   reg('lazyspec.undoAll', async (arg?: { root?: string }) => { const p = await pickProject(arg); if (p && await undoAll(p)) { reload(); } });
-  reg('lazyspec.newChange', async (arg?: { root?: string }) => {
+  reg('lazyspec.newChange', async (arg?: { root?: string; group?: string }) => {
     const p = await pickProject(arg);
     if (!p) { return; }
     const name = await vscode.window.showInputBox({
@@ -1011,8 +1014,8 @@ export function activate(context: vscode.ExtensionContext): Api {
     if (fs.existsSync(path.join(p.osDir, 'changes', n))) { void vscode.window.showWarningMessage(`openspec/changes/${n} is there already.`); return; }
     // Its group (when the project has groups) and its schema (when there is more than one), as in the terminal
     // UI and LazySpec for Claude.
-    let group = '';
-    if (p.config.groups.length) {
+    let group = arg?.group ?? '';
+    if (arg?.group === undefined && p.config.groups.length) {
       const g = await vscode.window.showQuickPick([
         ...p.config.groups.map(x => ({ label: p.groupTitle(x.id), description: x.description, id: x.id })),
         { label: 'No group', description: '', id: '' },

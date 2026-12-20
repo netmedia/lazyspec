@@ -245,6 +245,11 @@ body { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family)
 .tools .hint { margin-left: auto; padding-left: 12px; color: var(--vscode-descriptionForeground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools .hint b { color: var(--vscode-foreground); font-weight: 600; }
 .page { padding-bottom: 80px; }
+.stepnav { display: inline-flex; align-items: center; gap: 1px; margin-right: 6px; }
+.stepnav[hidden] { display: none; }
+.stepnav .act { font: inherit; color: inherit; justify-content: center; }
+.stepnav .pos { min-width: 70px; text-align: center; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
+.part.cur > .part-head { border-left-color: var(--nm-green); box-shadow: 0 0 0 1px var(--vscode-focusBorder); }
 .zoom { display: inline-flex; align-items: center; gap: 1px; }
 .zoom .act { font: inherit; color: inherit; justify-content: center; }
 .zoom .pct { min-width: 44px; font-variant-numeric: tabular-nums; }
@@ -298,6 +303,7 @@ li.done-task { color: var(--vscode-descriptionForeground); }
   ${act('delete', 'trash', 'Delete', 'Delete (Delete)')}
   <span class="hint" id="hint"></span>
   <span class="sep"></span>
+  <span class="stepnav" id="nav" hidden><button class="act" data-step="-1" title="Previous story (Ctrl+Up): the start of this one first, when you are in it" aria-label="Previous story">&lsaquo;</button><span class="pos" id="pos"></span><button class="act" data-step="1" title="Next story (Ctrl+Down)" aria-label="Next story">&rsaquo;</button></span>
   <span class="zoom"><button class="act" data-zoom="out" title="Zoom out (Ctrl+mouse wheel, pinch)" aria-label="Zoom out">&minus;</button><button class="act pct" data-zoom="reset" id="pct" title="Back to 100%" aria-label="Reset zoom">100%</button><button class="act" data-zoom="in" title="Zoom in (Ctrl+mouse wheel, pinch)" aria-label="Zoom in">+</button></span>
   <span class="sep"></span>
   ${tool('source', 'code', 'Source (the Markdown itself)')}
@@ -390,7 +396,33 @@ document.addEventListener('wheel', e => {
   setZoom(zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.01)));
   window.scrollTo({ top: before * zoom - y });
 }, { passive: false });
+// Previous / next story (Ctrl+Up, Ctrl+Down): the page's parts one after another - a story's page under its header -
+// so a review goes story by story. The one in view is marked; the toolbar says which.
+const steps = [...document.querySelectorAll('section.part')];
+const barH = () => document.querySelector('.bar').offsetHeight;
+function curStep() { let c = 0; steps.forEach((p, i) => { if (p.getBoundingClientRect().top <= barH() + 24) { c = i; } }); return c; }
+function markStep() {
+  const c = curStep();
+  steps.forEach((p, i) => p.classList.toggle('cur', i === c && steps.length > 1));
+  const stories = steps.filter(p => p.classList.contains('story'));
+  const at = stories.indexOf(steps[c]);
+  document.getElementById('nav').hidden = steps.length < 2;
+  document.getElementById('pos').textContent = at >= 0 ? 'Story ' + (at + 1) + '/' + stories.length : steps[c] && steps[c].classList.contains('story') ? '' : 'Overview';
+}
+function stepTo(d) {
+  const c = curStep();
+  const top = p => p.getBoundingClientRect().top + window.scrollY - barH() - 6;
+  // Previous, from inside a story: its own start first.
+  const n = d < 0 && steps[c] && steps[c].getBoundingClientRect().top < barH() - 40 ? steps[c] : steps[c + d];
+  if (!n) { return; }
+  window.scrollTo({ top: Math.max(0, top(n)) });
+  requestAnimationFrame(markStep);
+}
+let stepFrame = 0;
+window.addEventListener('scroll', () => { cancelAnimationFrame(stepFrame); stepFrame = requestAnimationFrame(markStep); });
 document.addEventListener('click', e => {
+  const sb = e.target.closest('[data-step]');
+  if (sb) { stepTo(Number(sb.dataset.step)); return; }
   const zb = e.target.closest('[data-zoom]');
   if (zb) { const k = zb.dataset.zoom; setZoom(k === 'reset' ? 1 : zoom * (k === 'in' ? 1.1 : 1 / 1.1)); return; }
   const tab = e.target.closest('[data-tab]');
@@ -417,6 +449,8 @@ document.addEventListener('dblclick', e => { if (e.target.closest('section.story
 document.addEventListener('keydown', e => {
   // Ctrl+F (Cmd+F): LazySpec's find, not the page's.
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); vscode.postMessage({ cmd: 'find' }); return; }
+  // Ctrl+Down / Ctrl+Up (Cmd on a Mac): the next / previous story.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); stepTo(e.key === 'ArrowDown' ? 1 : -1); return; }
   if (e.key === 'Escape') { sel = []; show(); return; }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     const o = order(); if (!o.length) { return; }
@@ -453,6 +487,7 @@ else if (jump) {
   if (id !== undefined && els[id]) { sel = [id]; els[id].scrollIntoView({ block: 'center' }); }
 }
 show();
+markStep();
 </script></body></html>`;
   }
 }

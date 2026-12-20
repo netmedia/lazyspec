@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -414,6 +414,51 @@
         "title": "See the Review Feedback",
         "category": "LazySpec",
         "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "lazyspec.moveStory",
+        "title": "Move Story...",
+        "category": "LazySpec"
+      },
+      {
+        "command": "lazyspec.renameStory",
+        "title": "Rename Story...",
+        "category": "LazySpec"
+      },
+      {
+        "command": "lazyspec.moveChange",
+        "title": "Move Change...",
+        "category": "LazySpec"
+      },
+      {
+        "command": "lazyspec.renameChange",
+        "title": "Rename Change...",
+        "category": "LazySpec"
+      },
+      {
+        "command": "lazyspec.renameGroup",
+        "title": "Rename Module...",
+        "category": "LazySpec"
+      },
+      {
+        "command": "lazyspec.addStory",
+        "title": "Add New Story...",
+        "category": "LazySpec"
+      },
+      {
+        "command": "lazyspec.addChange",
+        "title": "Add New Change...",
+        "category": "LazySpec"
+      },
+      {
+        "command": "lazyspec.moveUp",
+        "title": "Move Up",
+        "category": "LazySpec"
+      },
+      {
+        "command": "lazyspec.moveDown",
+        "title": "Move Down",
+        "category": "LazySpec"
       }
     ],
     "menus": {
@@ -659,6 +704,51 @@
           "command": "lazyspec.openFormatted",
           "when": "viewItem == document",
           "group": "1_open@0"
+        },
+        {
+          "command": "lazyspec.moveStory",
+          "when": "viewItem == story",
+          "group": "4_edit@1"
+        },
+        {
+          "command": "lazyspec.renameStory",
+          "when": "viewItem == story",
+          "group": "4_edit@2"
+        },
+        {
+          "command": "lazyspec.moveChange",
+          "when": "viewItem =~ /^(change|staleChange)$/",
+          "group": "4_edit@1"
+        },
+        {
+          "command": "lazyspec.renameChange",
+          "when": "viewItem =~ /^(change|staleChange)$/",
+          "group": "4_edit@2"
+        },
+        {
+          "command": "lazyspec.addStory",
+          "when": "viewItem =~ /^(change|staleChange)$/",
+          "group": "4_edit@3"
+        },
+        {
+          "command": "lazyspec.renameGroup",
+          "when": "viewItem == group",
+          "group": "4_edit@1"
+        },
+        {
+          "command": "lazyspec.addChange",
+          "when": "viewItem == group",
+          "group": "4_edit@2"
+        },
+        {
+          "command": "lazyspec.moveUp",
+          "when": "viewItem =~ /^(story|change|staleChange|group)$/",
+          "group": "4_edit@8"
+        },
+        {
+          "command": "lazyspec.moveDown",
+          "when": "viewItem =~ /^(story|change|staleChange|group)$/",
+          "group": "4_edit@9"
         }
       ],
       "explorer/context": [
@@ -747,6 +837,42 @@
         {
           "command": "lazyspec.revertCancel",
           "when": "lazyspec.revertPending"
+        },
+        {
+          "command": "lazyspec.moveStory",
+          "when": "false"
+        },
+        {
+          "command": "lazyspec.renameStory",
+          "when": "false"
+        },
+        {
+          "command": "lazyspec.moveChange",
+          "when": "false"
+        },
+        {
+          "command": "lazyspec.renameChange",
+          "when": "false"
+        },
+        {
+          "command": "lazyspec.renameGroup",
+          "when": "false"
+        },
+        {
+          "command": "lazyspec.addStory",
+          "when": "false"
+        },
+        {
+          "command": "lazyspec.addChange",
+          "when": "false"
+        },
+        {
+          "command": "lazyspec.moveUp",
+          "when": "false"
+        },
+        {
+          "command": "lazyspec.moveDown",
+          "when": "false"
         }
       ],
       "editor/title": [
@@ -910,6 +1036,16 @@
         "command": "lazyspec.focusPlan",
         "key": "shift+tab",
         "when": "focusedView == lazyspec.undo"
+      },
+      {
+        "command": "lazyspec.moveUp",
+        "key": "alt+up",
+        "when": "focusedView == lazyspec.plan"
+      },
+      {
+        "command": "lazyspec.moveDown",
+        "key": "alt+down",
+        "when": "focusedView == lazyspec.plan"
       }
     ],
     "configuration": {
@@ -1069,7 +1205,7 @@
     "kit": "node scripts/copy-kit.js",
     "compile": "npm run kit && tsc -p . && node scripts/bundle-webview.js",
     "watch": "tsc -watch -p .",
-    "test": "npm run compile && node --test out/test/association.test.js out/test/model.test.js out/test/ops.test.js out/test/mdmerge.test.js out/test/ids.test.js out/test/feedback.test.js out/test/stories.test.js",
+    "test": "npm run compile && node --test out/test/association.test.js out/test/model.test.js out/test/ops.test.js out/test/mdmerge.test.js out/test/ids.test.js out/test/feedback.test.js out/test/stories.test.js out/test/restructure.test.js",
     "test:vscode": "npm run compile && node out/test/run-vscode.js",
     "package": "npm run compile && vsce package --no-dependencies -o lazyspec.vsix"
   },

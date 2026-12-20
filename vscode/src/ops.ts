@@ -587,9 +587,9 @@ export function setConfigValue(p: Project, key: string, value: string) {
 }
 /** A new group at the end of config.yaml's groups: (the list made when there is none); its id: the next number when
  *  the ids are numbers, else from its name. Returns the id. */
-export function addConfigGroup(p: Project, name: string, description = '', requires: string[] = []): string {
+export function addConfigGroup(p: Project, name: string, description = '', requires: string[] = [], forcedId = ''): string {
   const ids = p.config.groups.map(g => g.id);
-  let id = ids.length && ids.every(x => /^\d+$/.test(x)) ? String(Math.max(...ids.map(Number)) + 1) : slug(name) || `group-${ids.length + 1}`;
+  let id = forcedId || (ids.length && ids.every(x => /^\d+$/.test(x)) ? String(Math.max(...ids.map(Number)) + 1) : slug(name) || `group-${ids.length + 1}`);
   while (ids.includes(id)) { id = `${id}-2`; }
   const { lines, save } = configLines(p);
   let g = lines.findIndex(l => /^groups:\s*(#.*)?$/.test(l));
@@ -612,6 +612,30 @@ export function addConfigGroup(p: Project, name: string, description = '', requi
   lines.splice(end, 0, `${item}- id: ${id}`, `${u}name: ${q(name)}`, ...(description.trim() ? [`${u}description: ${q(description)}`] : []), `${u}requires: [${requires.join(', ')}]`);
   save();
   return id;
+}
+/** A module's name in config.yaml's groups: (its id stays - the changes name it); a module the list does not have
+ *  yet (a change with x-group: 3 only) is added with that id. */
+export function renameConfigGroup(p: Project, id: string, name: string) {
+  const n = name.replace(/\s+/g, ' ').trim();
+  if (!n) { throw new Error('A name is needed.'); }
+  if (!p.config.groups.some(g => g.id === id)) { addConfigGroup(p, n, '', [], id); return; }
+  const { lines, save } = configLines(p);
+  const g = lines.findIndex(l => /^groups:\s*(#.*)?$/.test(l));
+  const q = n.includes('"') ? (n.includes("'") ? `"${n.replace(/"/g, '”')}"` : `'${n}'`) : `"${n}"`;
+  for (let i = g + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.trim() && !l.trimStart().startsWith('#') && indentOf(l) === 0 && !l.startsWith('-')) { break; }
+    const m = /^(\s*)-\s+id:\s*["']?([^"'\s#]+)["']?\s*(#.*)?$/.exec(l);
+    if (!m || m[2] !== id) { continue; }
+    let end = i + 1;
+    while (end < lines.length && lines[end].trim() && !/^\s*-\s/.test(lines[end]) && indentOf(lines[end]) > 0) { end++; }
+    const u = `${m[1]}  `;
+    const at = lines.slice(i + 1, end).findIndex(x => /^\s*name:/.test(x));
+    if (at >= 0) { lines[i + 1 + at] = `${u}name: ${q}`; } else { lines.splice(i + 1, 0, `${u}name: ${q}`); }
+    save();
+    return;
+  }
+  throw new Error(`The ${id} is not in config.yaml's groups.`);
 }
 /** A saved whole under lazyspec: bundles: (replaced when it's there); no changes nor groups: removed. */
 export function setConfigBundle(p: Project, id: string, title: string, changes: string[], groups: string[] = []) {
