@@ -742,6 +742,12 @@ and **Undo** shows (and takes back) what changed.
 | A change | **Add New Story...** | Title, capability, ID key, priority, a line of text; writes the requirement with a scenario, a task group with a task, its justification (**Made up** until you fill it in) and its dev notes, with the next free IDs of the whole project (`REZ-R-15` → `REZ-R-16`, never one that any document names), and opens it. |
 | A module | **Rename...** | Its name in `config.yaml`'s `groups:` (its id stays: the changes name it). |
 | A module | **Add New Change...** | New Change, in this module. |
+| A story, change or module | **Delete...** (`Delete`, Mac `Cmd+Backspace`) | A story: its requirement, task group and design.md blocks, after a modal that counts its criteria and tasks. A change: its folder and its name in the saved wholes, after a modal (files, requirements, tasks done) **and** its name typed in. A module: its entry in `config.yaml` and its number everywhere (requires, saved wholes, `keys.yaml`) - choose to keep its changes (they stay without a module) or delete them too - and its name typed in. |
+| A story, change or module | **Rename** (`F2`) | As the menu says; `F2` edits an item (task, requirement ...) as before. |
+
+**Asked first:** moving a story to another change, a change to another module, reordering changes (their folders are
+renamed) or modules (their numbers change) and deleting each ask in a modal that says what will be written; **Cancel**
+changes nothing, and **Undo** shows (and takes back) what was written.
 
 **Order:** **Move Up** / **Move Down** (`Alt+Up` / `Alt+Down`) or drag and drop. The order is kept where it is read:
 - **Stories:** the order of their task groups in `tasks.md` (renumbered).

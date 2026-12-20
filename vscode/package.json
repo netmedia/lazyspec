@@ -2,7 +2,7 @@
   "name": "lazyspec",
   "displayName": "LazySpec - OpenSpec specs and changes",
   "description": "A project's OpenSpec in your editor: the specifications and the plan (by group), formatted reading, tasks, requirements, scenarios and sections to edit, tick, delete or hand to the agent, find, out-of-date documents, undo, validate, archive, and exports for the client in the company look.",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "publisher": "netmedia",
   "author": {
     "name": "Netmedia",
@@ -749,6 +749,11 @@
           "command": "lazyspec.moveDown",
           "when": "viewItem =~ /^(story|change|staleChange|group)$/",
           "group": "4_edit@9"
+        },
+        {
+          "command": "lazyspec.deleteItems",
+          "when": "viewItem =~ /^(story|change|staleChange|group)$/",
+          "group": "9_delete@1"
         }
       ],
       "explorer/context": [

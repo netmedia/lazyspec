@@ -11,7 +11,7 @@ import { isStoryChange } from './links-stories';
 import { Node } from './tree';
 import { changeStories } from './stories';
 import { storyFiles } from './links-stories';
-import { addStory, createChange, groupIdMap, mentionsOf, moveStory, renameChangeFolder, renameChangeFolders, renamedFolder, renameStory, renumberChanges, renumberGroups, reorderStory, replaceMentions, setChangeTitle, setGroupOf, storyKeyOf } from './restructure';
+import { addStory, createChange, deleteChangeFolder, deleteGroupDef, deleteStory, filesIn, storyWeight, groupIdMap, mentionsOf, moveStory, renameChangeFolder, renameChangeFolders, renamedFolder, renameStory, renumberChanges, renumberGroups, reorderStory, replaceMentions, setChangeTitle, setGroupOf, storyKeyOf } from './restructure';
 
 export interface Deps {
   projects(): Project[];
@@ -40,6 +40,14 @@ export function registerRestructure(context: vscode.ExtensionContext, deps: Deps
   const reg = (id: string, fn: (...a: never[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(id, fn as (...a: unknown[]) => unknown));
   const fail = (e: unknown) => { void vscode.window.showErrorMessage(`Not done: ${(e as Error).message}`); };
   const groupWord = (p: Project) => (p.config.groupLabel || 'Group').toLowerCase();
+  /** A question that must be answered: a modal with what will happen; the button chosen, undefined for Cancel. */
+  const ask = async (message: string, detail: string, ...buttons: string[]): Promise<string | undefined> => vscode.window.showWarningMessage(message, { modal: true, detail }, ...buttons);
+  /** To be sure: the name typed in (what is about to be deleted). */
+  const typed = async (title: string, name: string): Promise<boolean> => {
+    const v = await vscode.window.showInputBox({ title, prompt: `Type  ${name}  to delete it for good (Undo can bring the files back while they are uncommitted work or in git)`, placeHolder: name, ignoreFocusOut: true, validateInput: x => (x.trim() === name ? undefined : `Type exactly: ${name}`) });
+    return v?.trim() === name;
+  };
+  const names = (xs: string[], n = 4) => xs.slice(0, n).join(', ') + (xs.length > n ? `, ... (${xs.length})` : '');
 
   /** The change to move a story to: another active change (by module), or a new one beside the story's own. */
   async function pickChange(p: Project, from: Change, title: string): Promise<Change | 'new' | undefined> {
@@ -52,10 +60,9 @@ export function registerRestructure(context: vscode.ExtensionContext, deps: Deps
     const r = await vscode.window.showQuickPick(items, { title, placeHolder: 'Move to which change?', ignoreFocusOut: true, matchOnDescription: true });
     return !r ? undefined : r.add ? 'new' : r.c;
   }
-  /** A new change beside another: its title asked, its folder from it, the same module, the same schema. */
-  async function newChangeBeside(p: Project, from: Change, group = from.group): Promise<Change | undefined> {
-    const title = (await vscode.window.showInputBox({ title: 'LazySpec: New Change', prompt: 'The new change: its title', ignoreFocusOut: true, validateInput: v => v.trim() ? undefined : 'A title is needed' }))?.trim();
-    if (!title) { return undefined; }
+  /** A new change beside another: its title asked first (nothing is written until the move is confirmed). */
+  const askNewTitle = async () => (await vscode.window.showInputBox({ title: 'LazySpec: New Change', prompt: 'The new change: its title', ignoreFocusOut: true, validateInput: v => v.trim() ? undefined : 'A title is needed' }))?.trim();
+  function makeChangeBeside(p: Project, from: Change, title: string, group = from.group): Change | undefined {
     let name = slug(title) || 'new-change', n = 1;
     while (fs.existsSync(path.join(p.osDir, 'changes', name))) { n++; name = `${slug(title)}-${n}`; }
     const dir = createChange(p.osDir, name, from.workflow.name === 'stories' ? 'stories' : (from.workflow.name || 'stories'), group, title, isHr(from));
@@ -63,12 +70,18 @@ export function registerRestructure(context: vscode.ExtensionContext, deps: Deps
     return deps.projects().flatMap(x => x.changes).find(c => c.dir === dir);
   }
 
-  /** Stories to another change: each with its pieces; the change's own order for the ones that stay. */
-  async function moveStories(stories: StoryNode[], to: Change) {
+  /** Stories to another change (or a new one, by its title): asked first; each with its pieces. */
+  async function moveStories(stories: StoryNode[], to: Change | { newTitle: string }) {
     const from = stories[0].change;
-    for (const s of stories) { moveStory(from.dir, to.dir, s.story.id); }
+    const what = stories.length === 1 ? stories[0].story.id : `${stories.length} stories (${names(stories.map(x => x.story.id))})`;
+    const target = 'newTitle' in to ? `a new change "${to.newTitle}" (${from.group ? stories[0].project.groupTitle(from.group) : 'no module'})` : itemTitle(to);
+    const ok = await ask(`Move ${what} from ${itemTitle(from)} to ${target}?`, 'Each story takes its requirement with its scenarios, its task group and its justification and dev notes with it: they are written into the other change and taken out of this one. Undo shows what changed.', 'Move');
+    if (!ok) { return; }
+    const dest = 'newTitle' in to ? makeChangeBeside(stories[0].project, from, to.newTitle) : to;
+    if (!dest) { throw new Error('The new change was not made.'); }
+    for (const s of stories) { moveStory(from.dir, dest.dir, s.story.id); }
     deps.reload();
-    void vscode.window.showInformationMessage(`Moved ${stories.length === 1 ? stories[0].story.id || stories[0].story.title : `${stories.length} stories`} to ${itemTitle(to)}. Undo shows what changed.`);
+    void vscode.window.showInformationMessage(`Moved ${stories.length === 1 ? stories[0].story.id : `${stories.length} stories`} to ${itemTitle(dest)}. Undo shows what changed.`);
   }
   reg('lazyspec.moveStory', async (n?: Node, ns?: Node[]) => {
     const stories = nodesOf('story', n, ns, deps.planSelection());
@@ -77,7 +90,7 @@ export function registerRestructure(context: vscode.ExtensionContext, deps: Deps
     try {
       let to = await pickChange(p, from, `LazySpec: Move ${stories.length === 1 ? stories[0].story.id : `${stories.length} stories`}`);
       if (!to) { return; }
-      if (to === 'new') { to = await newChangeBeside(p, from); if (!to) { return; } }
+      if (to === 'new') { const title = await askNewTitle(); if (!title) { return; } await moveStories(stories, { newTitle: title }); return; }
       await moveStories(stories, to);
     } catch (e) { fail(e); deps.reload(); }
   });
@@ -91,6 +104,8 @@ export function registerRestructure(context: vscode.ExtensionContext, deps: Deps
 
   /** Changes to another module (x-group), or none; a new module is asked for first. */
   async function moveChanges(p: Project, changes: Change[], group: string) {
+    const ok = await ask(`Move ${changes.length === 1 ? itemTitle(changes[0]) : `${changes.length} changes (${names(changes.map(c => itemTitle(c)))})`} to ${group ? p.groupTitle(group) : `no ${groupWord(p)}`}?`, `Its ${groupWord(p)} is set in its .openspec.yaml (x-group); its documents are not touched. Undo shows what changed.`, 'Move');
+    if (!ok) { return; }
     for (const c of changes) { setGroupOf(c.dir, group); }
     deps.reload();
     const left = deps.projects().flatMap(x => x.changes).filter(c => changes.some(k => k.dir === c.dir) && c.group !== group);
@@ -198,6 +213,58 @@ export function registerRestructure(context: vscode.ExtensionContext, deps: Deps
     await vscode.commands.executeCommand('lazyspec.newChange', { root: n.project.root, group: n.id });
   });
 
+  /** Delete: stories (their pieces), changes (the folder), a module (its entry, and its changes when you say so) -
+   *  asked with what goes, and for a change and a module the name typed in. */
+  reg('lazyspec.deleteStructure', async (n?: Node, ns?: Node[]) => {
+    const sel = (ns && ns.length > 1 ? ns : n ? [n] : [...deps.planSelection()]);
+    const first = sel.find(x => x.kind === 'story' || x.kind === 'change' || x.kind === 'group');
+    if (!first) { return; }
+    try {
+      if (first.kind === 'story') {
+        const ss = (sel.filter(x => x.kind === 'story' && x.change.dir === first.change.dir && x.story.id) as StoryNode[]);
+        if (!ss.length) { return; }
+        const w = ss.map(x => ({ id: x.story.id, ...storyWeight(x.change.dir, x.story.id) }));
+        const ok = await ask(`Delete ${ss.length === 1 ? `the story ${ss[0].story.id} "${ss[0].story.title}"` : `${ss.length} stories (${names(ss.map(x => x.story.id))})`} from ${itemTitle(first.change)}?`,
+          `Taken out of the change: ${w.map(x => `${x.id} - its requirement with ${x.criteria} acceptance criteria, ${x.tasks} task(s) (${x.done} done), its justification and dev notes`).join('; ')}.\n\nThis cannot be taken back from here: Undo (and git) can.`, 'Delete');
+        if (!ok) { return; }
+        for (const x of ss) { deleteStory(x.change.dir, x.story.id); }
+        deps.reload();
+        void vscode.window.showInformationMessage(`Deleted ${ss.length === 1 ? ss[0].story.id : `${ss.length} stories`}. Undo shows what changed.`);
+      } else if (first.kind === 'change') {
+        const cs = (sel.filter(x => x.kind === 'change' && !x.change.archived) as ChangeNode[]);
+        if (!cs.length) { return; }
+        const p = cs[0].project;
+        const detail = cs.map(x => `${x.change.name}: ${filesIn(x.change.dir)} file(s), ${x.change.caps.reduce((k, c) => k + c.requirements.length, 0)} requirement(s), ${x.change.done}/${x.change.total} tasks done`).join('\n');
+        const hits = mentionsOf(p.osDir, cs.map(x => x.change.name), '');
+        const outside = hits.filter(f => !cs.some(x => f.startsWith(x.change.dir + path.sep)));
+        const ok = await ask(`Delete ${cs.length === 1 ? `the change ${itemTitle(cs[0].change)}` : `${cs.length} changes`} with everything in ${cs.length === 1 ? 'its folder' : 'their folders'}?`,
+          `${detail}${outside.length ? `\n\nNamed in other changes' documents (left as they are): ${names(outside.map(f => path.basename(path.dirname(f))))}.` : ''}\n\nThe folder goes, and its name out of the saved wholes. Undo (and git) can bring it back.`, 'Delete');
+        if (!ok) { return; }
+        for (const x of cs) { if (!await typed(`LazySpec: Delete ${x.change.name}`, x.change.name)) { return; } }
+        for (const x of cs) { deleteChangeFolder(p.osDir, x.change.name); }
+        deps.reload();
+        void vscode.window.showInformationMessage(`Deleted ${cs.length === 1 ? cs[0].change.name : `${cs.length} changes`}. Undo shows what changed.`);
+      } else if (first.kind === 'group' && first.id) {
+        const p = first.project, id = first.id;
+        const inside = p.changes.filter(c => !c.archived && c.group === id);
+        const word = groupWord(p);
+        const label = p.groupTitle(id);
+        const pick = await ask(`Delete the ${word} ${label}?`,
+          `${inside.length ? `${inside.length} change(s) are in it: ${names(inside.map(c => itemTitle(c)))}.\n\nChoose: delete only the ${word} (they stay, without one) or the ${word} and all of its changes with everything in them.` : `It has no changes. Its entry in config.yaml goes, and its number out of the other ${word}s' requires, the saved wholes and keys.yaml.`}\n\nUndo (and git) can bring it back.`,
+          ...(inside.length ? [`Delete the ${word} only`, `Delete the ${word} and its ${inside.length} change(s)`] : ['Delete']));
+        if (!pick) { return; }
+        const withChanges = pick.includes('and its');
+        const expect = p.groupDef(id)?.name || label;
+        if (!await typed(`LazySpec: Delete ${label}`, expect)) { return; }
+        const stuck = deleteGroupDef(p.osDir, id, p.changes.map(c => ({ dir: c.dir, group: c.group, groupFrom: c.groupFrom })));
+        if (withChanges) { for (const c of inside) { deleteChangeFolder(p.osDir, c.name); } }
+        deps.reload();
+        if (!withChanges && stuck.length) { void vscode.window.showWarningMessage(`${stuck.join(', ')} stay${stuck.length === 1 ? 's' : ''} in the ${word}: it comes from the title or folder name (g${id}-); rename it to take it out.`); }
+        else { void vscode.window.showInformationMessage(`Deleted ${label}${withChanges ? ` and ${inside.length} change(s)` : ''}. Undo shows what changed.`); }
+      }
+    } catch (e) { fail(e); deps.reload(); }
+  });
+
   /** Where a thing goes in a list: before another (null: last), or one step up or down. */
   type Where = { before: string | null } | { step: -1 | 1 };
   const place = (list: string[], id: string, w: Where): string[] | null => {
@@ -220,12 +287,12 @@ export function registerRestructure(context: vscode.ExtensionContext, deps: Deps
     const renames = renumberChanges(next);
     if (!renames.length) { return; }
     const hits = mentionsOf(p.osDir, renames.map(r => r.from));
-    let rewrite = true;
-    if (hits.length) {
-      const a = await vscode.window.showWarningMessage(`The order of changes is the number in front of their folders: ${renames.length} get a new name (${renames.slice(0, 3).map(r => `${r.from} → ${r.to}`).join(', ')}${renames.length > 3 ? ', ...' : ''}). ${hits.length} document(s) name them: update the names there too?`, { modal: true }, 'Update them', 'Leave them');
-      if (!a) { return; }
-      rewrite = a === 'Update them';
-    }
+    const list2 = `${renames.length} change(s) get a new folder name: ${names(renames.map(r => `${r.from} → ${r.to}`), 3)}.`;
+    const a = hits.length
+      ? await ask('Put the changes in this order?', `The order is the number in front of the folders. ${list2}\n\n${hits.length} document(s) name them (${names(hits.map(f => path.basename(path.dirname(f))))}): update the names there too? The saved wholes follow. Undo shows what changed.`, 'Reorder, update the names', 'Reorder, leave them')
+      : await ask('Put the changes in this order?', `The order is the number in front of the folders. ${list2} The saved wholes follow. Undo shows what changed.`, 'Reorder');
+    if (!a) { return; }
+    const rewrite = a === 'Reorder, update the names';
     if (rewrite && hits.length) { replaceMentions(hits, Object.fromEntries(renames.map(r => [r.from, r.to]))); }
     renameChangeFolders(p.osDir, renames);
     deps.reload();
