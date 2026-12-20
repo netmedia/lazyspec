@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.28.0
+
+- **Move, rename and add in the Plan:** right-click a story - **Move Story...** to another change or a new one (its
+  requirement, task group and design.md blocks go together), **Rename Story...**; a change - **Move Change...** to a
+  module or a new one, **Rename Change...** (title, folder, saved wholes, mentions), **Add New Story...** (the
+  requirement, scenario, task, justification and dev notes with the next free IDs); a module - **Rename...**,
+  **Add New Change...**.
+- **Reorder, by drag and drop or Move Up / Move Down (`Alt+Up`/`Alt+Down`):** stories (tasks.md's order), changes (the
+  number in front of their folders, the saved wholes and mentions with them) and numbered modules (their ids, in
+  config.yaml, keys.yaml and every change's x-group); a story onto a change or a change onto a module moves it.
+- **Next / previous story in Read:** `Ctrl+Down` / `Ctrl+Up` (Mac `Cmd`) or the toolbar's ‹ › go through the stories of a
+  change one by one - the one in view is marked and the toolbar says *Story 3/12*; Previous from inside a story goes
+  to its start first. A review can go story by story.
+- **Rename Module...** in the module's menu (it was *Rename...*).
+
 ## 0.27.0
 
 - **Zoom in Read:** the text of a Read page zooms with the `-` / `100%` / `+` buttons in its toolbar, Ctrl+mouse
