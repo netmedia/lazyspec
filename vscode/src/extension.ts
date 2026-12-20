@@ -952,9 +952,21 @@ export function activate(context: vscode.ExtensionContext): Api {
   });
   reg('lazyspec.removeBundle', removeBundle);
   reg('lazyspec.find', findCommand);
-  reg('lazyspec.editItem', (n?: Node, ns?: Node[]) => { const e = entriesOf(n, ns)[0]; if (e) { return editItem(itemCtx, e); } });
+  // F2: edit an item; on a story, a change or a module: rename it (the standard key for both).
+  const structural = (n?: Node, ns?: Node[]) => (ns && ns.length ? ns : n ? [n] : [...planView.selection]).filter(x => x.kind === 'story' || x.kind === 'change' || (x.kind === 'group' && x.id));
+  reg('lazyspec.editItem', (n?: Node, ns?: Node[]) => {
+    const e = entriesOf(n, ns)[0];
+    if (e) { return editItem(itemCtx, e); }
+    const x = structural(n, ns)[0];
+    if (x) { return vscode.commands.executeCommand(x.kind === 'story' ? 'lazyspec.renameStory' : x.kind === 'change' ? 'lazyspec.renameChange' : 'lazyspec.renameGroup', x); }
+  });
   reg('lazyspec.editItemInFile', (n?: Node, ns?: Node[]) => { const e = entriesOf(n, ns)[0]; if (e) { return openBlock(e); } });
-  reg('lazyspec.deleteItems', (n?: Node, ns?: Node[]) => deleteItems(itemCtx, entriesOf(n, ns)));
+  // Delete: items as before; stories, changes and modules asked about first (lazyspec.deleteStructure).
+  reg('lazyspec.deleteItems', (n?: Node, ns?: Node[]) => {
+    const es = entriesOf(n, ns);
+    if (!es.length && structural(n, ns).length) { return vscode.commands.executeCommand('lazyspec.deleteStructure', n, ns); }
+    return deleteItems(itemCtx, es);
+  });
   reg('lazyspec.agentItems', (n?: Node, ns?: Node[]) => agentItems(itemCtx, entriesOf(n, ns)));
   reg('lazyspec.toggleTask', async (n?: Node, ns?: Node[]) => { for (const e of entriesOf(n, ns).filter(x => x.kind === 'task')) { await toggleTask(itemCtx, e); } });
   reg('lazyspec.readItem', (n?: Node, ns?: Node[]) => { const e = entriesOf(n, ns)[0]; if (e) { return readAt(e); } });

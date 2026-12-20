@@ -27,7 +27,8 @@
         ["19.12.2026", "0.25.0", "A story titled by its ID; a click on a story page opens the file at that line; Ctrl+F finds in LazySpec"],
         ["19.12.2026", "0.26.0", "Edit puts the cursor at the end of the text; Find opens a story in Read and finds by an ID's parts (REZ 15)"],
         ["20.12.2026", "0.27.0", "Zoom in Read: buttons, Ctrl+wheel and trackpad pinch; Escape in the editor opened from a story goes back to it (Save or Discard asked)"],
-        ["20.12.2026", "0.28.0", "Move, rename, add and reorder in the Plan: stories, changes and modules, by right-click, drag and drop and Alt+Up/Down; next and previous story in Read (Ctrl+Down/Up)"]
+        ["20.12.2026", "0.28.0", "Move, rename, add and reorder in the Plan: stories, changes and modules, by right-click, drag and drop and Alt+Up/Down; next and previous story in Read (Ctrl+Down/Up)"],
+        ["20.12.2026", "0.29.0", "Delete a story, a change or a module (Delete, with confirmation); F2 renames them; moves and reorders ask first"]
       ]
     },
     {

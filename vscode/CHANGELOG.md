@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0
+
+- **Delete a story, a change or a module** (menu, `Delete`, Mac `Cmd+Backspace`): a modal says what goes (a story's
+  criteria and tasks; a change's files and tasks done; a module's changes - keep them without a module, or delete them
+  too), a change and a module also need their name typed in. **Rename** with `F2` on them (an item: Edit as before).
+- **Asked first:** moving a story to another change, a change to another module, reordering changes and modules (and
+  by drag and drop) ask in a modal what will be written; Cancel writes nothing.
+
 ## 0.28.0
 
 - **Move, rename and add in the Plan:** right-click a story - **Move Story...** to another change or a new one (its

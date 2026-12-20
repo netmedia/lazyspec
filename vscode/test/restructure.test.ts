@@ -169,3 +169,27 @@ test('reorder modules: the numbers handed out again in order, everywhere a modul
   assert.strictEqual(p.changes.find(c => c.dir === a)!.group, '3');       // Upiti (2) is third now
   assert.strictEqual(p.changes.find(c => c.dir === other)!.group, '1');   // g3- said 3: x-group says 1 now
 });
+
+test('delete: a story with all its pieces, a change with the saved wholes, a module with every mention of its id', () => {
+  const { os: o, a } = project();
+  assert.deepStrictEqual(rs.storyWeight(a, 'AGE-R-03'), { criteria: 1, tasks: 1, done: 0 });
+  rs.deleteStory(a, 'AGE-R-03');
+  assert.deepStrictEqual(ids(a), ['AGE-R-01']);
+  assert.ok(!/AGE-R-03/.test(read(path.join(a, 'tasks.md')) + read(path.join(a, 'design.md'))));
+  assert.throws(() => rs.deleteStory(a, 'AGE-R-03'), /not in/);
+  assert.ok(rs.filesIn(a) >= 4);
+  fs.writeFileSync(path.join(o, 'config.yaml'), 'schema: stories\ngroups:\n  - id: 1\n    name: "Osnova"\n    requires: []\n  - id: 2\n    name: "Upiti"\n    requires: [1]\n  - id: 3\n    name: "Plaćanje"\n    requires:\n      - 1\n      - 2\n  - id: 4\n    name: "Kraj"\n    requires: [2, 3]\nlazyspec:\n  bundles:\n    w:\n      title: "W"\n      groups: 2, 3\n    c:\n      title: "C"\n      changes: agency-booking, other\n');
+  fs.writeFileSync(path.join(o, 'keys.yaml'), 'keys:\n  - { key: AGE, group: 2, name: "Agencije" }\n  - { key: PAY, group: 3, name: "Plaćanje" }\n');
+  const x = rs.createChange(o, 'x-one', 'stories', '2', 'One');
+  const g = rs.createChange(o, 'g2-derived', 'stories', '', 'Derived');
+  const stuck = rs.deleteGroupDef(o, '2', [{ dir: x, group: '2', groupFrom: 'x-group' }, { dir: g, group: '2', groupFrom: 'folder' }]);
+  assert.deepStrictEqual(stuck, ['g2-derived']);
+  const p = new Project(path.dirname(o), env).load();
+  assert.deepStrictEqual(p.config.groups.map(q => [q.id, q.requires.join(',')]), [['1', ''], ['3', '1'], ['4', '3']]);
+  assert.deepStrictEqual(p.config.bundles.find(b => b.id === 'w')!.groups, ['3']);
+  assert.match(read(path.join(o, 'keys.yaml')), /group: "", name: "Agencije"[\s\S]*group: 3,/);
+  assert.ok(!read(path.join(x, '.openspec.yaml')).includes('x-group'));
+  rs.deleteChangeFolder(o, 'agency-booking');
+  assert.ok(!fs.existsSync(a));
+  assert.match(read(path.join(o, 'config.yaml')), /changes: other\n/);
+});

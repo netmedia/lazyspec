@@ -433,3 +433,97 @@ export function renumberGroups(osDir: string, changes: { dir: string; group: str
   lines(path.join(osDir, 'keys.yaml'), l => l.replace(/(\bgroup:\s*)(["']?)([^,"'}\s]+)\2/, (_m, a: string, q: string, v: string) => `${a}${q}${to(v)}${q}`));
   for (const c of changes) { if (map[c.group]) { setGroupOf(c.dir, map[c.group]); } }
 }
+
+// --- deleting -----------------------------------------------------------------------------------------------------
+
+/** A story out of its change: its requirement, task group and design.md blocks, nothing left of it. */
+export function deleteStory(dir: string, id: string) { takeStory(dir, id); }
+
+/** What a story is made of, for asking before it goes: its criteria, its tasks (and the done ones). */
+export function storyWeight(dir: string, id: string): { criteria: number; tasks: number; done: number } {
+  const at = specFileOf(dir, id);
+  const st = at ? parseStories(at.file).find(s => s.id === id) : undefined;
+  const tf = path.join(dir, 'tasks.md');
+  const ls = fs.existsSync(tf) ? readLines(tf) : [];
+  const p = taskPiece(ls, id);
+  const ts = p ? ls.slice(p.start, p.end).filter(l => /^\s*-\s+\[[ xX]\]/.test(l)) : [];
+  return { criteria: st?.criteria.length || 0, tasks: ts.length, done: ts.filter(l => /\[[xX]\]/.test(l)).length };
+}
+/** Files in a folder, all levels (to say how much a deletion takes). */
+export function filesIn(dir: string): number {
+  let n = 0;
+  const walk = (d: string) => { let es: fs.Dirent[] = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { if (e.isDirectory()) { walk(path.join(d, e.name)); } else { n++; } } };
+  walk(dir);
+  return n;
+}
+
+/** A change deleted: its folder, and its name out of the saved wholes (lazyspec: bundles:'s changes: lists). */
+export function deleteChangeFolder(osDir: string, name: string) {
+  const dir = path.join(osDir, 'changes', name);
+  if (!fs.existsSync(dir)) { throw new Error(`openspec/changes/${name} is not there.`); }
+  fs.rmSync(dir, { recursive: true, force: true });
+  const cfg = path.join(osDir, 'config.yaml');
+  if (!fs.existsSync(cfg)) { return; }
+  const raw = fs.readFileSync(cfg, 'utf8');
+  const out = raw.split(/(\r?\n)/).map(l => {
+    const m = /^(\s+changes:\s*)(.*?)(\s*)$/.exec(l);
+    return m ? m[1] + m[2].split(',').map(x => x.trim()).filter(x => x && x !== name).join(', ') + m[3] : l;
+  }).join('');
+  if (out !== raw) { fs.writeFileSync(cfg, out, 'utf8'); }
+}
+
+/** A module taken out of config.yaml (its entry in groups:, its id in the others' requires: and the saved wholes'
+ *  groups:), keys.yaml's group: emptied, and the changes that named it by x-group left without one. A change that
+ *  has it from its title or folder name (g<id>-) is returned: only its own name can change that. */
+export function deleteGroupDef(osDir: string, id: string, changes: { dir: string; group: string; groupFrom: string }[]): string[] {
+  const cfg = path.join(osDir, 'config.yaml');
+  if (fs.existsSync(cfg)) {
+    const raw = fs.readFileSync(cfg, 'utf8');
+    const nl = raw.includes('\r\n') ? '\r\n' : '\n';
+    let ls = raw.replace(/\r/g, '').split('\n');
+    const g = ls.findIndex(l => /^groups:\s*(#.*)?$/.test(l));
+    if (g >= 0) {
+      let end = ls.length;
+      for (let i = g + 1; i < ls.length; i++) { const l = ls[i]; if (l.trim() && !l.trimStart().startsWith('#') && !/^\s/.test(l) && !l.startsWith('-')) { end = i; break; } }
+      const rx = new RegExp(`^(\\s*)-\\s+id:\\s*["']?${esc(id)}["']?\\s*(#.*)?$`);
+      const at = ls.findIndex((l, i) => i > g && i < end && rx.test(l));
+      if (at >= 0) {
+        const ind = rx.exec(ls[at])![1].length;
+        let e = at + 1;
+        while (e < end && !(new RegExp(`^\\s{0,${ind}}-\\s`).test(ls[e]) && ls[e].length - ls[e].trimStart().length <= ind)) { e++; }
+        ls.splice(at, e - at);
+      }
+    }
+    const drop = (v: string) => { const m = /^(\s*\[?)(.*?)(\]?\s*)$/.exec(v)!; return m[1] + m[2].split(',').map(x => x.trim()).filter(x => x && x.replace(/^["']|["']$/g, '') !== id).join(', ') + m[3]; };
+    let top = '', inReq = false;
+    ls = ls.filter(l => {
+      if (l.trim() && !l.trimStart().startsWith('#') && !/^\s/.test(l) && !l.startsWith('-')) { top = /^(groups|lazyspec):/.exec(l)?.[1] || ''; inReq = false; return true; }
+      if (top === 'groups') {
+        if (/^\s*(?:-\s+)?requires:\s*$/.test(l)) { inReq = true; return true; }
+        if (inReq && new RegExp(`^\\s*-\\s+["']?${esc(id)}["']?\\s*$`).test(l)) { return false; }
+        if (/^\s*[\w-]+:/.test(l) || /^\s*-\s+id:/.test(l)) { inReq = false; }
+      }
+      return true;
+    });
+    // requires: [..] and the wholes' groups: lists, line by line (the sections are told apart again).
+    top = '';
+    ls = ls.map(l => {
+      if (l.trim() && !l.trimStart().startsWith('#') && !/^\s/.test(l) && !l.startsWith('-')) { top = /^(groups|lazyspec):/.exec(l)?.[1] || ''; return l; }
+      if (top === 'groups') { const m = /^(\s*(?:-\s+)?requires:\s*)(\[.*\]|\S.*?)(\s*(?:#.*)?)$/.exec(l); if (m) { return m[1] + drop(m[2]) + m[3]; } }
+      if (top === 'lazyspec') { const m = /^(\s+groups:\s*)(.+?)(\s*)$/.exec(l); if (m) { return m[1] + drop(m[2]) + m[3]; } }
+      return l;
+    });
+    fs.writeFileSync(cfg, ls.join(nl), 'utf8');
+  }
+  const keys = path.join(osDir, 'keys.yaml');
+  if (fs.existsSync(keys)) {
+    const raw = fs.readFileSync(keys, 'utf8');
+    const out = raw.replace(new RegExp(`(\\bgroup:\\s*)(["']?)${esc(id)}\\2(?=\\s*[,}])`, 'g'), '$1""');
+    if (out !== raw) { fs.writeFileSync(keys, out, 'utf8'); }
+  }
+  const stuck: string[] = [];
+  for (const c of changes.filter(x => x.group === id)) {
+    if (c.groupFrom === 'x-group') { setGroupOf(c.dir, ''); } else { stuck.push(path.basename(c.dir)); }
+  }
+  return stuck;
+}
