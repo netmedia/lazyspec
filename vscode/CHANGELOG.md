@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0
+
+- **Zoom in Read:** the text of a Read page zooms with the `-` / `100%` / `+` buttons in its toolbar, Ctrl+mouse
+  wheel and a trackpad pinch (50% to 300%); the page keeps it between tabs and refreshes. The bar and file headers
+  keep their size.
+
 ## 0.26.0
 
 - **Edit puts the cursor at the end of the text:** a task, requirement, scenario or section opened in the formatted

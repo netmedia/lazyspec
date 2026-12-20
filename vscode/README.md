@@ -187,6 +187,7 @@ and `PgDn` work right away; the Plan keeps its selection.
 | `Ctrl+Alt+R` | `⌃⌥R` | refresh (also in the documents and in Read) |
 | `Ctrl+Alt+T` | `⌃⌥T` | Find (anywhere) |
 | `Ctrl+F` | `⌘F` | Find, in LazySpec's views and in Read |
+| `Ctrl+wheel`, pinch | `⌘wheel`, pinch | Zoom, in Read (also the `-` `100%` `+` buttons) |
 
 VS Code's own: `Ctrl+B` / `⌘B` shows or hides the side bar, `Ctrl+0` / `⌘0` goes to it, `Ctrl+1` / `⌘1`
 to the editor.
